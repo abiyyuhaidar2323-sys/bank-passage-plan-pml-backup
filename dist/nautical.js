@@ -18,8 +18,11 @@ function nauticalSample(grid,lat,lon){
 setupBathymetry=function(){
  // No relief WMS is mounted: zooming must never reveal the old bathymetry.
  const selector=document.getElementById('maplayer'),status=document.getElementById('mapstatus');
- selector.replaceChildren(new Option('PML · Chart nautik terbuka','nautical',true,true));
- selector.hidden=true;document.getElementById('depthlegend').hidden=true;
+ selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Satelit · Sentinel-2 (2016)','satellite'));
+ selector.hidden=false;document.getElementById('depthlegend').hidden=true;
+ const satellite=L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',{maxNativeZoom:14,maxZoom:19,updateWhenIdle:true,keepBuffer:1,attribution:'<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) · CC BY 4.0'});
+ satellite.on('tileerror',()=>{if(selector.value==='satellite')status.textContent='Sebagian citra belum termuat · coba zoom keluar';});
+ satellite.on('load',()=>{if(selector.value==='satellite')status.textContent='Satelit · mosaik Sentinel-2 2016';});
  document.getElementById('depthtool').onclick=()=>{depthMode=!depthMode;adding=false;document.getElementById('depthtool').classList.toggle('primary',depthMode);toast(depthMode?'Klik peta untuk estimasi kedalaman GEBCO.':'Mode kedalaman dinonaktifkan');};
  const base=L.layerGroup().addTo(map);
  fetch('land.json').then(r=>r.json()).then(data=>L.geoJSON(data,{style:{color:'#b7b29e',weight:.7,fillColor:'#efe8cf',fillOpacity:1},interactive:false}).addTo(base)).catch(()=>{status.textContent='Garis pantai belum termuat';});
@@ -65,7 +68,7 @@ setupBathymetry=function(){
  const credit='Kedalaman © <a href="https://www.gmrt.org/about/terms_of_use.php">GMRT · CC BY 4.0</a> / GEBCO · Simbol © <a href="https://openwaters.io/charts/seamap/">Open Waters: Seamap · CC BY 4.0</a> / <a href="https://www.openstreetmap.org/copyright">OSM contributors · ODbL</a> · Natural Earth · bukan navigasi';
  function color(d){return d<10?'#9ed3dd':d<20?'#b5e0e6':d<50?'#cde9ec':d<100?'#e1f0ef':d<200?'#edf4ee':'#f5f7ed';}
  function draw(){
-  if(!active)return;
+  if(!active||selector.value==='satellite')return;
   const size=map.getSize(),ratio=Math.min(window.devicePixelRatio||1,2);
   L.DomUtil.setPosition(depthPane,map.containerPointToLayerPoint([0,0]));
   canvas.width=size.x*ratio;canvas.height=size.y*ratio;canvas.style.width=size.x+'px';canvas.style.height=size.y+'px';
@@ -101,7 +104,7 @@ setupBathymetry=function(){
   }
  }
  async function refresh(){
-  if(!active)return;
+  if(!active||selector.value==='satellite')return;
   const id=++serial,b=map.getBounds();
   const found=cache.find(g=>b.getWest()>=g.xllcorner&&b.getEast()<g.xllcorner+g.ncols*g.cellsize&&b.getSouth()>=g.yllcorner&&b.getNorth()<g.yllcorner+g.nrows*g.cellsize);
   if(found){grid=found;draw();return;}
@@ -122,7 +125,13 @@ setupBathymetry=function(){
  function moved(){if(!active)return;draw();renderMarks();clearTimeout(timer);timer=setTimeout(()=>{refresh();loadMarks();},1000);}
  map.on('moveend resize',moved);map.on('zoomstart',()=>{canvas.style.visibility='hidden';});map.on('zoomend',()=>{canvas.style.visibility='';});
  selector.onchange=event=>{
-  active=selector.value==='nautical';++serial;controller?.abort();clearTimeout(timer);canvas.hidden=!active;panel.hidden=!active;
+  active=true;const isSatellite=selector.value==='satellite';++serial;controller?.abort();clearTimeout(timer);canvas.hidden=isSatellite;panel.hidden=false;
+  panel.querySelectorAll('input:not([data-layer="marks"])').forEach(input=>input.disabled=isSatellite);
+  document.querySelector('.maplegend').textContent=isSatellite?'Satelit 2016 · bukan citra langsung · simbol OSM & waypoint PML':'≈ Kedalaman model (m) · simbol OpenSeaMap · bukan ENC / navigasi';
+  detail.textContent=isSatellite?'Citra historis 2016 · zoom tinggi dapat terlihat buram.':'Memuat grid kedalaman…';
+  document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite);
+  if(isSatellite){map.removeLayer(base);satellite.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='Satelit · memuat citra 2016';loadMarks();return;}
+  map.removeLayer(satellite);
   if(!active)return;
   base.addTo(map);if(flags.marks)marks.addTo(map);map.attributionControl.addAttribution(credit);
   status.textContent='Chart nautik · simbol OSM';draw();moved();

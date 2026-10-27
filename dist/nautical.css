@@ -1,0 +1,7 @@
+.nautical-canvas{position:absolute;left:0;top:0;pointer-events:none}
+.nautical-options{position:absolute;z-index:600;right:12px;bottom:112px;background:#fffffff2;border:1px solid #cfdbdf;border-radius:10px;padding:10px 12px;box-shadow:0 3px 18px #15364718;max-width:250px;font-size:12px;color:#244451}
+.nautical-options summary{cursor:pointer;font-weight:600;display:list-item}.nautical-options summary span{float:right;margin-left:24px;color:#72909a;font-weight:400}
+.nautical-options label{display:flex;align-items:center;gap:8px;margin-top:12px;line-height:1.5}.nautical-options input{width:16px;height:16px;min-height:0;accent-color:#174c76}.nautical-options p{font-size:11px;color:#667e86;line-height:1.6;margin:12px 0 0}.nautical-data-status{font-size:10px;line-height:1.5;color:#6b7d86;margin-top:6px}
+.nautical-options:not([open]) .nautical-data-status{display:none}
+.mapwrap #map{background:#dcecef}.maptag{border:1px solid #dde8ed}.maplegend{max-width:calc(100% - 70px)}
+@media(max-width:700px){.nautical-options{bottom:120px;right:10px;max-width:225px;padding:9px 11px;font-size:11px}.maplegend{font-size:9px;line-height:1.6}}

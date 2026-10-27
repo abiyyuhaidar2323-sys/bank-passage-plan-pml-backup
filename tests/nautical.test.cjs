@@ -16,3 +16,8 @@ test('missing and out-of-bounds values never become depth numbers',()=>{
  assert.equal(context.nauticalSample(null,-5,110),null);
  assert.throws(()=>context.parseNauticalGrid('ncols 2\nnrows 2\ncellsize 1\n-3'));
 });
+test('depth interpolation keeps a smooth surface without turning missing data into zero',()=>{
+ assert.equal(context.nauticalSmoothSample(grid,-5,111),null);
+ const valid=context.parseNauticalGrid('ncols 2\nnrows 2\nxllcorner 110\nyllcorner -6\ncellsize 1\n-10 -20\n-30 -40\n');
+ assert.equal(context.nauticalSmoothSample(valid,-5,111),-25);
+});

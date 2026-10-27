@@ -18,24 +18,16 @@ function nauticalSample(grid,lat,lon){
 setupBathymetry=function(){
  // No relief WMS is mounted: zooming must never reveal the old bathymetry.
  const selector=document.getElementById('maplayer'),status=document.getElementById('mapstatus');
- selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Satelit · Esri World Imagery','satellite'));
+ selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Satelit Indonesia · BIG 2025','satellite'));
  selector.hidden=false;document.getElementById('depthlegend').hidden=true;
- let esriKey='',satellite=null;
- const esriDialog=document.createElement('dialog');esriDialog.className='route-dialog';esriDialog.style.maxWidth='560px';
- esriDialog.innerHTML='<div class="dialog-head"><h2>Aktifkan satelit Esri</h2><button type="button" data-esri-close aria-label="Tutup pengaturan Esri">×</button></div><p>Gunakan API key ArcGIS untuk aplikasi web, dengan akses basemap. World Imagery memakai layanan terkini Esri; tanggal pengambilan dan resolusi citra berbeda tiap lokasi.</p><p><a href="https://developers.arcgis.com/" target="_blank" rel="noopener">Buka ArcGIS Developer ↗</a></p><label for="esri-key">API key basemap Esri</label><input id="esri-key" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel key aplikasi web"><p class="help">Key hanya disimpan di memori tab ini, tidak disimpan ke Sheets atau kode website. Batasi domain/referrer key ke domain editor PML. Gunakan key untuk aplikasi browser, bukan client secret. Pemakaian mengikuti kuota akun Esri.</p><div role="status" class="error" id="esri-key-error"></div><div class="dialog-actions"><button type="button" data-esri-close>Batal</button><button type="button" class="primary" id="esri-activate">Aktifkan untuk tab ini</button></div>';
- document.body.append(esriDialog);esriDialog.querySelectorAll('[data-esri-close]').forEach(b=>b.onclick=()=>esriDialog.close());
- const configure=document.createElement('button');configure.textContent='Atur Esri';configure.className='esri-settings';configure.onclick=()=>esriDialog.showModal();document.querySelector('.maptag').append(configure);
- esriDialog.querySelector('#esri-activate').onclick=()=>{
-  const input=esriDialog.querySelector('#esri-key'),key=input.value.trim();
-  if(!key||/\s/.test(key)){esriDialog.querySelector('#esri-key-error').textContent='Masukkan API key ArcGIS yang valid.';return;}
-  esriKey=key;input.value='';esriDialog.querySelector('#esri-key-error').textContent='';
-  if(satellite)map.removeLayer(satellite);
-  satellite=L.tileLayer('https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token='+encodeURIComponent(esriKey),{maxNativeZoom:19,maxZoom:21,updateWhenIdle:true,keepBuffer:1,attribution:'Powered by <a href="https://www.esri.com/">Esri</a> · Esri, Vantor, Earthstar Geographics, and the GIS User Community'});
-  let tileFailures=0;
-  satellite.on('tileerror',()=>{if(selector.value==='satellite'){tileFailures++;status.textContent='Citra gagal dimuat · periksa key / kuota / domain';if(tileFailures>=3){selector.value='nautical';selector.onchange();toast('Esri belum dapat dimuat. Chart nautik dipulihkan. Periksa pengaturan Esri.');}}});
-  satellite.on('load',()=>{if(selector.value==='satellite'&&!tileFailures)status.textContent='Esri World Imagery · tanggal citra berbeda tiap lokasi';});
-  esriDialog.close();selector.value='satellite';selector.onchange();
- };
+ const satellite=L.tileLayer.wms('https://ows.piksel.big.go.id/wms',{
+  layers:'s2_geomad_annual_spectral',styles:'rgb',time:'2025-01-01',format:'image/png',transparent:true,version:'1.3.0',tileSize:256,maxNativeZoom:14,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
+  attribution:'<a href="https://piksel.big.go.id/">Piksel · BIG</a> · Sentinel-2 GeoMAD 2025 · contains modified Copernicus Sentinel data 2025 · 10 m'
+ });
+ let satelliteFailed=false;
+ satellite.on('tileerror',()=>{satelliteFailed=true;if(selector.value==='satellite')status.textContent='Sebagian citra BIG 2025 belum termuat · coba zoom keluar';});
+ satellite.on('loading',()=>{satelliteFailed=false;});
+ satellite.on('load',()=>{if(selector.value==='satellite'&&!satelliteFailed)status.textContent='Satelit BIG · komposit 2025 · 10 m';});
  document.getElementById('depthtool').onclick=()=>{depthMode=!depthMode;adding=false;document.getElementById('depthtool').classList.toggle('primary',depthMode);toast(depthMode?'Klik peta untuk estimasi kedalaman GEBCO.':'Mode kedalaman dinonaktifkan');};
  const base=L.layerGroup().addTo(map);
  fetch('land.json').then(r=>r.json()).then(data=>L.geoJSON(data,{style:{color:'#b7b29e',weight:.7,fillColor:'#efe8cf',fillOpacity:1},interactive:false}).addTo(base)).catch(()=>{status.textContent='Garis pantai belum termuat';});
@@ -138,13 +130,13 @@ setupBathymetry=function(){
  function moved(){if(!active)return;draw();renderMarks();clearTimeout(timer);timer=setTimeout(()=>{refresh();loadMarks();},1000);}
  map.on('moveend resize',moved);map.on('zoomstart',()=>{canvas.style.visibility='hidden';});map.on('zoomend',()=>{canvas.style.visibility='';});
  selector.onchange=event=>{
-  if(selector.value==='satellite'&&!satellite){selector.value='nautical';esriDialog.showModal();return;}
+  if(selector.value==='satellite'&&new Date().getFullYear()-2025>3){selector.value='nautical';toast('Citra 2025 melewati batas usia 3 tahun. Sumber perlu diperbarui.');return;}
   active=true;const isSatellite=selector.value==='satellite';++serial;controller?.abort();clearTimeout(timer);canvas.hidden=isSatellite;panel.hidden=false;
   panel.querySelectorAll('input:not([data-layer="marks"])').forEach(input=>input.disabled=isSatellite);
-  document.querySelector('.maplegend').textContent=isSatellite?'Esri World Imagery · bukan live · tanggal citra bervariasi':'≈ Kedalaman model (m) · simbol OpenSeaMap · bukan ENC / navigasi';
-  detail.textContent=isSatellite?'Layanan World Imagery terkini; bukan jaminan citra diambil tahun ini.':'Memuat grid kedalaman…';
+  document.querySelector('.maplegend').textContent=isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':'≈ Kedalaman model (m) · simbol OpenSeaMap · bukan ENC / navigasi';
+  detail.textContent=isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':'Memuat grid kedalaman…';
   document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite);
-  if(isSatellite){map.removeLayer(base);satellite.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='Esri · memuat World Imagery';loadMarks();return;}
+  if(isSatellite){map.removeLayer(base);satellite.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='BIG · memuat citra 2025';loadMarks();return;}
   if(satellite)map.removeLayer(satellite);
   if(!active)return;
   base.addTo(map);if(flags.marks)marks.addTo(map);map.attributionControl.addAttribution(credit);

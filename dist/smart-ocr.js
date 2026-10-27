@@ -1,0 +1,12 @@
+function smartOcrText(text){return String(text).replace(/[º˚]/g,'°').replace(/[’‘`]/g,"'").replace(/[“”]/g,'"').replace(/(\d),(\d)/g,'$1.$2').replace(/\b([NS])\s*([0-9]{2,3}[°\s])/g,'$1 $2');}
+function smartOcrAudit(){
+ const panel=document.getElementById('smart-audit');if(!panel)return;
+ const ps=photoRows.map(r=>({lat:axisCoordinate(r.lat,true),lon:axisCoordinate(r.lon,false)})),legs=ps.map((p,i)=>i&&valid(p)&&valid(ps[i-1])?leg(ps[i-1],p):null),lengths=legs.filter(Boolean).map(l=>l.dist).sort((a,b)=>a-b),median=lengths.length?lengths[Math.floor(lengths.length/2)]:0;
+ const issues=[],changes=[];let total=0;
+ photoRows.forEach((r,i)=>{if(!valid(ps[i]))issues.push('WP '+(i+1)+': koordinat belum valid atau arah belum terbaca; tidak ditebak.');const l=legs[i];if(!l)return;total+=l.dist;if(l.dist<.01)issues.push('WP '+i+'–'+(i+1)+': titik berimpit / hampir sama.');if(l.dist>Math.max(100,median*5))issues.push('WP '+i+'–'+(i+1)+': leg panjang '+l.dist.toFixed(1)+' NM; periksa koordinat dan kelengkapan titik.');
+ const c=String(r.raw||'').match(/(?:COURSE|CRS)\s*[:=]?\s*(\d+(?:\.\d+)?)/i),d=String(r.raw||'').match(/(?:DISTANCE|DIST|LEG)\s*[:=]?\s*(\d+(?:\.\d+)?)/i);
+ if(c){const delta=Math.abs((Number(c[1])-l.course+540)%360-180);if(delta>5)changes.push('WP '+(i+1)+': course sumber '+c[1]+'° → hitung '+l.course.toFixed(1)+'°.');}if(d&&Math.abs(Number(d[1])-l.dist)>Math.max(.5,l.dist*.05))changes.push('WP '+(i+1)+': jarak sumber '+d[1]+' → hitung '+l.dist.toFixed(2)+' NM.');
+ });
+ panel.innerHTML='<h3>Pemeriksaan otomatis</h3><p>Jarak terhitung '+total.toFixed(2)+' NM'+(ps.every(valid)?'':' (parsial)')+'. Course dan jarak di rute memakai perhitungan rhumb dari koordinat.</p>'+ (changes.length?'<p>'+changes.map(esc).join('<br>')+'</p>':'')+(issues.length?'<p class="error">'+issues.map(esc).join('<br>')+'</p>':'<p>Rentang koordinat valid. Tidak ada loncatan ekstrem yang terdeteksi.</p>')+'<p class="help">Pemeriksaan ini tidak membuktikan jalur aman atau koordinat benar. Angka course/jarak foto hanya dibandingkan jika berlabel COURSE/CRS atau DISTANCE/DIST/LEG; kolom tanpa label tidak ditebak. Koreksi koordinat ambigu tetap memerlukan review.</p>';
+ document.querySelectorAll('#photo-rows tr').forEach((tr,i)=>{const l=legs[i],td=document.createElement('td');td.style.fontSize='10px';td.textContent=l?l.course.toFixed(1)+'° / '+l.dist.toFixed(2)+' NM':'—';tr.appendChild(td)});
+}

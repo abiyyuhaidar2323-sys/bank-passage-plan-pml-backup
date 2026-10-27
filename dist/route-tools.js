@@ -35,10 +35,12 @@ function restoreRouteBank(base){
  let cached;try{cached=JSON.parse(localStorage.getItem('pml-sheet-cache'))}catch{}
  // Route yang sudah dihapus dari Master Route tidak boleh hidup kembali dari cache lama.
  // ID ini berasal dari Master Route aktif yang sudah diverifikasi ulang.
- const archived=new Set([800004,800019,800024,800029,800033,36871583]);
+ const archived=new Set([800024,800029,800033,36871583,...pmlArchivedIds()]);
  const source=Array.isArray(cached?.routes)?cached.routes:base;
  return [...source.filter(r=>!archived.has(Number(r.id))),...(Array.isArray(local)?local:[])];
 }
+function pmlArchivedIds(){try{return (JSON.parse(localStorage.getItem('pml-archived-route-ids'))||[]).filter(x=>Number.isInteger(x)&&x>0)}catch{return []}}
+function pmlRememberArchive(id){const ids=new Set(pmlArchivedIds());ids.add(Number(id));localStorage.setItem('pml-archived-route-ids',JSON.stringify([...ids]));}
 function persistCustomRoutes(){try{localStorage.setItem('pml-custom-routes',JSON.stringify(all.filter(r=>typeof r.id==='string')))}catch{toast('Penyimpanan browser penuh; ekspor GPX untuk menyimpan rute.')}}
 function mountRouteTools(){
  document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).close());

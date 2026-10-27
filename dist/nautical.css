@@ -1,5 +1,7 @@
 .nautical-canvas{position:absolute;left:0;top:0;pointer-events:none}
 .seamark-symbol{background:#ffffffbb;border-radius:50%;filter:drop-shadow(0 1px 2px #ffffff);cursor:pointer}
+.esri-settings{display:block;margin-top:7px;padding:4px 8px;min-height:28px;font-size:10px}
+.maptools{top:128px}
 .satellite-mode .wpmarker{box-shadow:0 0 0 2px #ffffffbb,0 2px 8px #0009}.satellite-mode .maplegend{background:#ffffffed}
 .nautical-options{position:absolute;z-index:600;right:12px;bottom:112px;background:#fffffff2;border:1px solid #cfdbdf;border-radius:10px;padding:10px 12px;box-shadow:0 3px 18px #15364718;max-width:250px;font-size:12px;color:#244451}
 .nautical-options summary{cursor:pointer;font-weight:600;display:list-item}.nautical-options summary span{float:right;margin-left:24px;color:#72909a;font-weight:400}

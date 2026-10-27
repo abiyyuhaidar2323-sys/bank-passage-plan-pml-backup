@@ -35,7 +35,7 @@ function restoreRouteBank(base){
  let cached;try{cached=JSON.parse(localStorage.getItem('pml-sheet-cache'))}catch{}
  // Route yang sudah dihapus dari Master Route tidak boleh hidup kembali dari cache lama.
  // ID ini berasal dari Master Route aktif yang sudah diverifikasi ulang.
- const archived=new Set([800004,800019,800024,800029]);
+ const archived=new Set([800004,800019,800024,800029,800033,36871583]);
  const source=Array.isArray(cached?.routes)?cached.routes:base;
  return [...source.filter(r=>!archived.has(Number(r.id))),...(Array.isArray(local)?local:[])];
 }

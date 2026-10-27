@@ -28,10 +28,11 @@ function createChartCoast(map){
    }
    for(const f of data.features.filter(f=>f.layer==='seamark'&&f.type!==1)){
     const type=String(f.tags['seamark:type']||f.tags.type||f.tags.subtype||'');
-    if(!/tss|separation|cable|pipeline|restricted|fairway|pier|breakwater/.test(type))continue;
+    if(!/tss|separation|traffic|navigation_line|recommended_track|precautionary|inshore|cable|pipeline|restricted|fairway|dredged|anchorage|pier|breakwater|shoreline_construction|ferry_route/.test(type))continue;
     ctx.beginPath();for(const part of f.geometry){part.forEach(([x,y],i)=>i?ctx.lineTo(x*256/f.extent,y*256/f.extent):ctx.moveTo(x*256/f.extent,y*256/f.extent));if(f.type===3)ctx.closePath();}
-    const structure=/pier|breakwater/.test(type);ctx.strokeStyle=structure?'#76796c':'#b277a1';ctx.lineWidth=structure?1.3:.8;ctx.setLineDash(structure?[]:[4,3]);ctx.stroke();
-    if(f.type===3&&!structure){ctx.fillStyle='#c084b31c';ctx.fill('evenodd');}ctx.setLineDash([]);
+    const structure=/pier|breakwater|shoreline_construction/.test(type),dredged=/dredged/.test(type),ferry=/ferry_route/.test(type),nav=/tss|separation|traffic|navigation_line|recommended_track|precautionary|inshore|restricted|fairway/.test(type);
+    ctx.strokeStyle=structure?'#636d65':dredged?'#4098a7':ferry?'#7e8790':'#d119ce';ctx.lineWidth=structure?1.5:nav?1.25:1;ctx.setLineDash(structure?[]:ferry?[2,4]:dredged?[6,3]:[8,5]);ctx.stroke();
+    if(f.type===3){ctx.fillStyle=dredged?'#72d2df24':nav?'#e725d217':'#9b7aa818';ctx.fill('evenodd');}ctx.setLineDash([]);
    }
    tile.dataset.chartFeatures=count;done(null,tile);
   }).catch(()=>done(null,tile));return tile;
@@ -58,6 +59,9 @@ function chartSymbol(tags){
  }else if(light){glyph='<path d="M11 26l3-15h4l3 15zM12 7h8v5h-8z" fill="#faf5da"/><path d="M16 1v3M5 9h4M23 9h4M7 1l4 4M25 1l-4 4" stroke="#a62c85"/><circle cx="16" cy="8" r="2" fill="#bd3b9b"/>';
  }else if(/rock|wreck|obstruction/.test(type)){glyph='<path d="M8 9l16 16M8 25l16-16M16 6v22M5 17h22" fill="none"/>';
  }else if(/platform/.test(type)){glyph='<path d="M7 13h18v9h-18zM11 22l-2 6M21 22l2 6M16 13v-9" fill="#e6d2da"/>';
+ }else if(/pilot/.test(type)){glyph='<circle cx="16" cy="16" r="10" fill="#fff"/><path d="M10 16h12M16 10v12" stroke="#b32791" stroke-width="3"/>';
+ }else if(/mooring/.test(type)){glyph='<path d="M16 5v20M8 10h16M7 21q9 11 18 0M5 21h6M21 21h6" fill="none"/>';
+ }else if(/notice|signal_station|radar_transponder|radio_station|fog_signal/.test(type)){glyph='<path d="M10 26V7h12v19M10 11h12" fill="#fff"/><circle cx="16" cy="5" r="2"/><path d="M6 7q-4 9 0 18M26 7q4 9 0 18" fill="none"/>';
  }else{glyph='<path d="M16 6v18M11 12h10M7 20q9 12 18 0M5 20h6M21 20h6" fill="none"/><circle cx="16" cy="5" r="3" fill="none"/>';}
  return '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><g fill="'+color+'" stroke="'+(/harbour|anchorage/.test(type)?'#a3338f':'#252b31')+'" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">'+glyph+top+'<path d="M7 28q4-2 9 0t9 0" stroke="#58676b" stroke-width=".8" fill="none"/></g></svg>';
 }

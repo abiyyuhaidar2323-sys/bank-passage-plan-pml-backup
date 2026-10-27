@@ -4,4 +4,5 @@
 .nautical-options label{display:flex;align-items:center;gap:8px;margin-top:12px;line-height:1.5}.nautical-options input{width:16px;height:16px;min-height:0;accent-color:#174c76}.nautical-options p{font-size:11px;color:#667e86;line-height:1.6;margin:12px 0 0}.nautical-data-status{font-size:10px;line-height:1.5;color:#6b7d86;margin-top:6px}
 .nautical-options:not([open]) .nautical-data-status{display:none}
 .mapwrap #map{background:#dcecef}.maptag{border:1px solid #dde8ed}.maplegend{max-width:calc(100% - 70px)}
+.mapwrap.full-fallback,.mapwrap:fullscreen{height:100dvh!important;min-height:0!important;max-height:none!important;width:100vw!important}
 @media(max-width:700px){.nautical-options{bottom:120px;right:10px;max-width:225px;padding:9px 11px;font-size:11px}.maplegend{font-size:9px;line-height:1.6}}

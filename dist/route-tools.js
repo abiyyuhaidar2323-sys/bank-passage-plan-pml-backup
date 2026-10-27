@@ -33,7 +33,11 @@ function insertAt(lat,lon){remember();const index=Math.min(Math.max(0,insertionI
 function restoreRouteBank(base){
  let local=[];try{local=JSON.parse(localStorage.getItem('pml-custom-routes'))||[]}catch{}
  let cached;try{cached=JSON.parse(localStorage.getItem('pml-sheet-cache'))}catch{}
- return [...(Array.isArray(cached?.routes)?cached.routes:base),...(Array.isArray(local)?local:[])];
+ // Route yang sudah dihapus dari Master Route tidak boleh hidup kembali dari cache lama.
+ // ID ini berasal dari Master Route aktif yang sudah diverifikasi ulang.
+ const archived=new Set([800004,800019]);
+ const source=Array.isArray(cached?.routes)?cached.routes:base;
+ return [...source.filter(r=>!archived.has(Number(r.id))),...(Array.isArray(local)?local:[])];
 }
 function persistCustomRoutes(){try{localStorage.setItem('pml-custom-routes',JSON.stringify(all.filter(r=>typeof r.id==='string')))}catch{toast('Penyimpanan browser penuh; ekspor GPX untuk menyimpan rute.')}}
 function mountRouteTools(){

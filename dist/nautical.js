@@ -25,14 +25,12 @@ function nauticalSmoothSample(g,lat,lon){
 setupBathymetry=function(){
  // No relief WMS is mounted: zooming must never reveal the old bathymetry.
  const selector=document.getElementById('maplayer'),status=document.getElementById('mapstatus');
- selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('OpenStreetMap · OpenFreeMap','osm'),new Option('Satelit Indonesia · BIG 2025','satellite'));
+ selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Peta ringan · nama & objek OSM','osm'),new Option('Satelit Indonesia · BIG 2025','satellite'));
  selector.hidden=false;document.getElementById('depthlegend').hidden=true;
  const satellite=L.tileLayer.wms('https://ows.piksel.big.go.id/wms',{
   layers:'s2_geomad_annual_spectral',styles:'rgb',time:'2025-01-01',format:'image/png',transparent:true,version:'1.3.0',tileSize:256,maxNativeZoom:14,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
   attribution:'<a href="https://piksel.big.go.id/">Piksel · BIG</a> · Sentinel-2 GeoMAD 2025 · contains modified Copernicus Sentinel data 2025 · 10 m'
  });
- const osm=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',interactive:false,padding:0,updateInterval:450,attribution:'OpenFreeMap © OpenMapTiles · Data from OpenStreetMap'});
- const osmEvents=osm.getEvents;osm.getEvents=function(){const events=osmEvents.call(this);delete events.move;events.moveend=this._update;return events;};
  let satelliteFailed=false;
  satellite.on('tileerror',()=>{satelliteFailed=true;if(selector.value==='satellite')status.textContent='Sebagian citra BIG 2025 belum termuat · coba zoom keluar';});
  satellite.on('loading',()=>{satelliteFailed=false;});
@@ -44,7 +42,11 @@ setupBathymetry=function(){
  const marks=L.layerGroup(),labels=L.layerGroup();let seamarkData=[],geographicLabels=[],occupied=[];
  const seamarkPane=map.createPane('seamarkPoints');seamarkPane.style.zIndex=450;
  const labelPane=map.createPane('chartLabels');labelPane.style.zIndex=410;labelPane.style.pointerEvents='none';
- fetch('chart-labels.json').then(r=>r.json()).then(data=>{geographicLabels=data;renderMarks();}).catch(()=>{});
+ const portLabels=[{name:'Kumai',lat:-2.74,lon:111.72,zoom:4,kind:'place',rank:900000},{name:'Kuala Kapuas',lat:-3.001329,lon:114.391577,zoom:4,kind:'place',rank:900000}];
+ fetch('chart-labels.json').then(r=>r.json()).then(data=>{geographicLabels=[...portLabels,...data.map(p=>p.name==='Bandjarmasin'?{...p,name:'Banjarmasin'}:p)];renderMarks();}).catch(()=>{geographicLabels=portLabels;renderMarks();});
+ const placeCache=new Map();let placeSerial=0;
+ async function loadPlaces(){const z=map.getZoom(),b=map.getBounds();if(z<8||b.getNorth()-b.getSouth()>2||b.getEast()-b.getWest()>2)return;const box=[Math.floor(b.getSouth()*2)/2,Math.floor(b.getWest()*2)/2,Math.ceil(b.getNorth()*2)/2,Math.ceil(b.getEast()*2)/2],key=box.join(',');if(placeCache.has(key)){mergePlaces(placeCache.get(key));return;}const id=++placeSerial;try{const query='[out:json][timeout:12];node["place"~"^(city|town|village|hamlet)$"]["name"]('+box.join(',')+');out center 180;';const response=await fetch('https://overpass.kumi.systems/api/interpreter',{method:'POST',body:new URLSearchParams({data:query})});if(!response.ok)return;const data=await response.json();if(id!==placeSerial)return;const places=(data.elements||[]).filter(p=>p.tags?.name&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)).slice(0,180).map(p=>({name:String(p.tags['name:id']||p.tags.name).slice(0,70),lat:p.lat,lon:p.lon,zoom:p.tags.place==='city'?7:p.tags.place==='town'?8:p.tags.place==='village'?9:11,kind:'place',rank:p.tags.place==='city'?50000:p.tags.place==='town'?25000:10000}));placeCache.set(key,places);if(placeCache.size>24)placeCache.delete(placeCache.keys().next().value);mergePlaces(places);}catch{}}
+ function mergePlaces(places){const known=new Set(geographicLabels.map(p=>p.name.toLowerCase()));for(const p of places)if(!known.has(p.name.toLowerCase())){geographicLabels.push(p);known.add(p.name.toLowerCase());}renderMarks();}
  function reserveLabel(x,y,w,h){
   const size=map.getSize();if(x<8||y<8||x+w>size.x-8||y+h>size.y-8||occupied.some(r=>x<r.x+r.w+5&&x+w+5>r.x&&y<r.y+r.h+4&&y+h+4>r.y))return false;
   occupied.push({x,y,w,h});return true;
@@ -175,18 +177,18 @@ setupBathymetry=function(){
   }catch(error){if(id!==serial||!active)return;detail.textContent='Grid belum tersedia. Peta dan simbol tetap tampil; geser peta untuk mencoba lagi.';}
   finally{clearTimeout(timeout);}
  }
- function moved(){if(!active)return;renderMarks();clearTimeout(timer);timer=setTimeout(()=>{refresh();loadMarks();},700);}
+ function moved(){if(!active)return;renderMarks();clearTimeout(timer);timer=setTimeout(()=>{refresh();loadMarks();loadPlaces();},700);}
  map.on('moveend resize',moved);map.on('zoomstart',()=>{canvas.style.visibility='hidden';});map.on('zoomend',()=>{canvas.style.visibility='';});
  selector.onchange=event=>{
   if(selector.value==='satellite'&&new Date().getFullYear()-2025>3){selector.value='nautical';toast('Citra 2025 melewati batas usia 3 tahun. Sumber perlu diperbarui.');return;}
   active=true;const isSatellite=selector.value==='satellite',isOsm=selector.value==='osm';++serial;controller?.abort();clearTimeout(timer);canvas.hidden=isSatellite||isOsm;panel.hidden=false;
   panel.querySelectorAll('input[data-layer="numbers"],input[data-layer="contours"]').forEach(input=>input.disabled=isSatellite||isOsm);
-  document.querySelector('.maplegend').textContent=isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':isOsm?'OpenStreetMap / OpenFreeMap · peta umum · bukan peta navigasi':'≈ Kedalaman model (m) · simbol OpenSeaMap · bukan ENC / navigasi';
-  detail.textContent=isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':isOsm?'Basemap OpenStreetMap aktif. Aktifkan layer cuaca dari tombol Cuaca.':'Memuat grid kedalaman…';
+  document.querySelector('.maplegend').textContent=isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':isOsm?'Peta ringan · garis pantai Natural Earth · nama & objek OSM · bukan navigasi':'≈ Kedalaman model (m) · simbol OpenSeaMap · bukan ENC / navigasi';
+  detail.textContent=isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':isOsm?'Peta ringan aktif · nama tempat dan objek OSM dimuat saat zoom mendekat.':'Memuat grid kedalaman…';
   document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite);
-  map.removeLayer(base);map.removeLayer(satellite);map.removeLayer(osm);
+  map.removeLayer(base);map.removeLayer(satellite);
   if(isSatellite){satellite.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='BIG · memuat citra 2025';renderMarks();loadMarks();return;}
-  if(isOsm){try{osm.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='OpenStreetMap · OpenFreeMap';renderMarks();loadMarks();return;}catch(error){selector.value='nautical';canvas.hidden=false;panel.querySelectorAll('input[data-layer="numbers"],input[data-layer="contours"]').forEach(input=>input.disabled=false);base.addTo(map);status.textContent='Grafis OpenStreetMap tidak tersedia pada browser ini.';renderMarks();return;}}
+  if(isOsm){base.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='Peta ringan · OSM nama & objek';renderMarks();loadMarks();loadPlaces();return;}
   if(!active)return;
   base.addTo(map);if(flags.marks)marks.addTo(map);map.attributionControl.addAttribution(credit);
   status.textContent='Chart nautik · simbol OSM';draw();moved();

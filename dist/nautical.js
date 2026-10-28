@@ -31,7 +31,8 @@ setupBathymetry=function(){
   layers:'s2_geomad_annual_spectral',styles:'rgb',time:'2025-01-01',format:'image/png',transparent:true,version:'1.3.0',tileSize:256,maxNativeZoom:14,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
   attribution:'<a href="https://piksel.big.go.id/">Piksel · BIG</a> · Sentinel-2 GeoMAD 2025 · contains modified Copernicus Sentinel data 2025 · 10 m'
  });
- const osm=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attribution:'OpenFreeMap © OpenMapTiles · Data from OpenStreetMap'});
+ const osm=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',interactive:false,padding:0,updateInterval:450,attribution:'OpenFreeMap © OpenMapTiles · Data from OpenStreetMap'});
+ const osmEvents=osm.getEvents;osm.getEvents=function(){const events=osmEvents.call(this);delete events.move;events.moveend=this._update;return events;};
  let satelliteFailed=false;
  satellite.on('tileerror',()=>{satelliteFailed=true;if(selector.value==='satellite')status.textContent='Sebagian citra BIG 2025 belum termuat · coba zoom keluar';});
  satellite.on('loading',()=>{satelliteFailed=false;});
@@ -185,7 +186,7 @@ setupBathymetry=function(){
   document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite);
   map.removeLayer(base);map.removeLayer(satellite);map.removeLayer(osm);
   if(isSatellite){satellite.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='BIG · memuat citra 2025';renderMarks();loadMarks();return;}
-  if(isOsm){try{osm.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='OpenStreetMap · OpenFreeMap';renderMarks();loadMarks();return;}catch(error){selector.value='nautical';canvas.hidden=false;panel.querySelectorAll('input[data-layer="numbers"],input[data-layer="contours"]').forEach(input=>input.disabled=false);base.addTo(map);status.textContent='Peta OSM memerlukan WebGL. Chart nautik ditampilkan sementara.';detail.textContent='Browser ini tidak dapat membuka grafis OpenStreetMap.';renderMarks();return;}}
+  if(isOsm){try{osm.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='OpenStreetMap · OpenFreeMap';renderMarks();loadMarks();return;}catch(error){selector.value='nautical';canvas.hidden=false;panel.querySelectorAll('input[data-layer="numbers"],input[data-layer="contours"]').forEach(input=>input.disabled=false);base.addTo(map);status.textContent='Grafis OpenStreetMap tidak tersedia pada browser ini.';renderMarks();return;}}
   if(!active)return;
   base.addTo(map);if(flags.marks)marks.addTo(map);map.attributionControl.addAttribution(credit);
   status.textContent='Chart nautik · simbol OSM';draw();moved();

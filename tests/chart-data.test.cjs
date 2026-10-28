@@ -20,3 +20,10 @@ test('incomplete tiles fail cleanly and source-less colours are not invented',()
  assert.equal(c.chartLightDescription({}), '');
  assert.equal(c.chartLightDescription({'seamark:light:character':'Fl','seamark:light:period':'5','seamark:light:range':'12'}),'Fl 5s 12M');
 });
+test('land objects never fall back to an anchorage symbol',()=>{
+ const landmark=c.chartSymbol({'seamark:type':'landmark'}),anchorage=c.chartSymbol({'seamark:type':'anchorage'});
+ assert.ok(landmark.includes('M12 27l3-19'));
+ assert.ok(!landmark.includes('M16 5v20M10 10h12'));
+ assert.ok(anchorage.includes('M16 5v20M10 10h12'));
+ assert.equal(c.chartSymbol({'seamark:type':'unknown'}),'');
+});

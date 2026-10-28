@@ -37,24 +37,6 @@ setupBathymetry=function(){
  satellite.on('load',()=>{if(selector.value==='satellite'&&!satelliteFailed)status.textContent='Satelit BIG · komposit 2025 · 10 m';});
  document.getElementById('depthtool').onclick=()=>{depthMode=!depthMode;adding=false;document.getElementById('depthtool').classList.toggle('primary',depthMode);toast(depthMode?'Klik peta untuk estimasi kedalaman GEBCO.':'Mode kedalaman dinonaktifkan');};
  const base=L.layerGroup().addTo(map),coast=createChartCoast(map);coast.addTo(base);
- const routeGuidePane=map.createPane('routeGuide');routeGuidePane.style.zIndex=405;routeGuidePane.style.pointerEvents='none';
- const routeGuide=L.layerGroup().addTo(map);
- function offsetRoute(source,metres){
-  if(source.length<2)return source;const out=[];
-  for(let i=0;i<source.length;i++){
-   const a=source[Math.max(0,i-1)],b=source[Math.min(source.length-1,i+1)],lat=(a.lat+b.lat)/2*Math.PI/180;
-   const dx=(b.lon-a.lon)*111320*Math.cos(lat),dy=(b.lat-a.lat)*110540,len=Math.hypot(dx,dy)||1;
-   out.push([source[i].lat+(dx/len)*metres/110540,source[i].lon-(dy/len)*metres/(111320*Math.cos(source[i].lat*Math.PI/180))]);
-  }return out;
- }
- function renderRouteGuide(){
-  routeGuide.clearLayers();if(!active||!flags.corridor||map.getZoom()<9||typeof points==='undefined')return;
-  const valid=points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon));if(valid.length<2)return;
-  const width=map.getZoom()>=13?180:map.getZoom()>=11?400:900;
-  for(const side of [-1,1])L.polyline(offsetRoute(valid,side*width),{pane:'routeGuide',color:'#e315d5',weight:2,dashArray:'11 8',opacity:.9,interactive:false}).addTo(routeGuide);
-  L.polyline(valid.map(p=>[p.lat,p.lon]),{pane:'routeGuide',color:'#e315d5',weight:1,dashArray:'2 7',opacity:.72,interactive:false}).addTo(routeGuide);
-  const mid=valid[Math.floor((valid.length-1)/2)];L.marker([mid.lat,mid.lon],{pane:'routeGuide',interactive:false,icon:L.divIcon({className:'route-guide-label',html:'KORIDOR RUTE PML · BUKAN ALUR RESMI',iconSize:[230,20],iconAnchor:[115,-10]})}).addTo(routeGuide);
- }
  const fallbackPane=map.createPane('landFallback');fallbackPane.style.zIndex=220;fallbackPane.style.pointerEvents='none';
  fetch('land.json').then(r=>r.json()).then(data=>L.geoJSON(data,{pane:'landFallback',style:{color:'#a8a58e',weight:.6,fillColor:'#eee4bd',fillOpacity:1},interactive:false}).addTo(base)).catch(()=>{status.textContent='Garis pantai belum termuat';});
  const marks=L.layerGroup(),labels=L.layerGroup();let seamarkData=[],geographicLabels=[],occupied=[];
@@ -79,8 +61,8 @@ setupBathymetry=function(){
   const named=geographicLabels.filter(p=>p.zoom<=z&&map.getBounds().contains([p.lat,p.lon])).sort((a,b)=>a.kind==='sea'&&b.kind!=='sea'?-1:b.rank-a.rank);
   for(const p of named.slice(0,120))addLabel([p.lat,p.lon],p.name,p.kind);
   const visible=seamarkData.filter(p=>map.getBounds().pad(.05).contains([p.lat,p.lon]));
-  const priority=p=>{const t=p.tags['seamark:type']||'';return t==='light_major'?0:/harbour/.test(t)?1:/buoy/.test(t)?2:/beacon/.test(t)?3:4;};
-  const symbolPositions=[],symbolSize=z<7?20:z<9?24:30,separation=z<7?43:z<9?29:8;let displayed=0;
+  const priority=p=>{const t=p.tags['seamark:type']||'';return t==='light_major'?0:/buoy|beacon/.test(t)?1:/rock|wreck|obstruction/.test(t)?2:/harbour|anchorage|pilot/.test(t)?3:4;};
+  const symbolPositions=[],symbolSize=z<7?20:z<9?24:z<12?29:32,separation=z<7?43:z<9?29:z<11?8:3;let displayed=0;
   for(const p of (flags.marks?[...visible].sort((a,b)=>priority(a)-priority(b)):[]).slice(0,600)){
    if(p.layer==='sea_area'){addLabel([p.lat,p.lon],p.tags.name,'sea');continue;}
    const pos=map.latLngToContainerPoint([p.lat,p.lon]);
@@ -88,7 +70,7 @@ setupBathymetry=function(){
    if(z<9&&occupied.some(r=>pos.x>r.x-8&&pos.x<r.x+r.w+8&&pos.y>r.y-8&&pos.y<r.y+r.h+8))continue;
    symbolPositions.push(pos);displayed++;
    const type=p.tags['seamark:type']||(p.tags.man_made==='lighthouse'?'light_major':'unknown');
-   const svg=chartSymbol(p.tags),lightInfo=chartLightDescription(p.tags);
+   const svg=chartSymbol(p.tags),lightInfo=chartLightDescription(p.tags);if(!svg)continue;
    const name=p.tags['seamark:name']||p.tags.name||type.replaceAll('_',' ');
    const marker=L.marker([p.lat,p.lon],{pane:'seamarkPoints',icon:L.divIcon({className:'seamark-symbol',html:svg,iconSize:[symbolSize,symbolSize],iconAnchor:[symbolSize/2,symbolSize*.84]}),title:name,keyboard:true});
    const pxy=map.latLngToContainerPoint([p.lat,p.lon]);occupied.push({x:pxy.x-14,y:pxy.y-27,w:28,h:30});
@@ -98,7 +80,7 @@ setupBathymetry=function(){
    if(z>=9&&(p.tags.name||p.tags['seamark:name']))addLabel([p.lat,p.lon],name+(lightInfo?' · '+lightInfo:''),'aid');
   }
   if(flags.names)labels.addTo(map);
-  draw();renderRouteGuide();
+  draw();
   symbolStatus.textContent=visible.length?'Simbol: '+displayed+' ditampilkan / '+visible.length+' tersedia · zoom mendekat untuk detail.':'Belum ada simbol pada area ini di snapshot OSM.';
  }
  let symbolRequest=0;
@@ -116,12 +98,12 @@ setupBathymetry=function(){
  }
  const depthPane=map.createPane('depthPreview');depthPane.style.zIndex=230;depthPane.style.pointerEvents='none';
  const canvas=document.createElement('canvas');canvas.className='nautical-canvas';canvas.setAttribute('aria-label','Warna, kontur, dan angka estimasi kedalaman GMRT');depthPane.append(canvas);
- let active=false,grid=null,controller=null,timer=null,serial=0,cache=[],flags={numbers:true,contours:true,marks:true,names:true,corridor:true};
- const panel=document.createElement('details');panel.className='nautical-options';panel.innerHTML='<summary>☷ Detail chart <span>5 layer</span></summary><label><input type="checkbox" data-layer="numbers" checked> Angka kedalaman ≈ m</label><label><input type="checkbox" data-layer="contours" checked> Kontur kedalaman</label><label><input type="checkbox" data-layer="marks" checked> Buoy, beacon & pelabuhan</label><label><input type="checkbox" data-layer="names" checked> Nama tempat & perairan</label><label><input type="checkbox" data-layer="corridor" checked> Koridor rute PML (magenta)</label><div class="chart-color-key"><i></i><i></i><i></i><i></i><i></i></div><div class="chart-color-values"><span>0</span><span>10</span><span>20</span><span>50</span><span>200+ m</span></div><p>Garis magenta = panduan visual dari waypoint PML, bukan batas alur resmi.<br>≈ estimasi model GMRT / GEBCO; bukan sounding resmi atau acuan UKC.</p><div class="nautical-data-status" role="status"></div>';
+ let active=false,grid=null,controller=null,timer=null,serial=0,cache=[],flags={numbers:true,contours:true,marks:true,names:true};
+ const panel=document.createElement('details');panel.className='nautical-options';panel.innerHTML='<summary>☷ Detail chart <span>4 layer</span></summary><label><input type="checkbox" data-layer="numbers" checked> Angka kedalaman ≈ m</label><label><input type="checkbox" data-layer="contours" checked> Kontur kedalaman</label><label><input type="checkbox" data-layer="marks" checked> Buoy, beacon & objek nautis</label><label><input type="checkbox" data-layer="names" checked> Nama tempat & perairan</label><div class="chart-color-key"><i></i><i></i><i></i><i></i><i></i></div><div class="chart-color-values"><span>0</span><span>10</span><span>20</span><span>50</span><span>200+ m</span></div><p>Objek ditampilkan hanya bila tersedia pada sumber OpenSeaMap / OSM.<br>≈ estimasi model GMRT / GEBCO; bukan sounding resmi atau acuan UKC.</p><div class="nautical-data-status" role="status"></div>';
  document.querySelector('.mapwrap').append(panel);L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
  const detail=panel.querySelector('.nautical-data-status');
  const symbolStatus=document.createElement('div');symbolStatus.className='nautical-data-status';panel.append(symbolStatus);
- panel.querySelectorAll('input').forEach(input=>input.onchange=()=>{flags[input.dataset.layer]=input.checked;if(input.dataset.layer==='marks'){if(input.checked&&active){marks.addTo(map);loadMarks();}else map.removeLayer(marks);}if(input.dataset.layer==='names'&&!input.checked)map.removeLayer(labels);renderMarks();renderRouteGuide();});
+ panel.querySelectorAll('input').forEach(input=>input.onchange=()=>{flags[input.dataset.layer]=input.checked;if(input.dataset.layer==='marks'){if(input.checked&&active){marks.addTo(map);loadMarks();}else map.removeLayer(marks);}if(input.dataset.layer==='names'&&!input.checked)map.removeLayer(labels);renderMarks();});
  const detailButton=document.createElement('button');detailButton.id='harbour-detail';detailButton.type='button';detailButton.textContent='⚓ Detail area';
  const fitButton=document.getElementById('fit');fitButton.parentNode.insertBefore(detailButton,fitButton);
  detailButton.onclick=()=>{const p=typeof points!=='undefined'&&points[selected]||typeof points!=='undefined'&&points.find(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon));if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)){toast('Pilih waypoint dengan koordinat valid.');return;}map.setView([p.lat,p.lon],13,{animate:true});toast('Detail area dibuka · simbol mengikuti data chart terbuka yang tersedia.');};
@@ -191,7 +173,7 @@ setupBathymetry=function(){
   }catch(error){if(id!==serial||!active)return;detail.textContent='Grid belum tersedia. Peta dan simbol tetap tampil; geser peta untuk mencoba lagi.';}
   finally{clearTimeout(timeout);}
  }
- function moved(){if(!active)return;renderMarks();renderRouteGuide();clearTimeout(timer);timer=setTimeout(()=>{refresh();loadMarks();},700);}
+ function moved(){if(!active)return;renderMarks();clearTimeout(timer);timer=setTimeout(()=>{refresh();loadMarks();},700);}
  map.on('moveend resize',moved);map.on('zoomstart',()=>{canvas.style.visibility='hidden';});map.on('zoomend',()=>{canvas.style.visibility='';});
  selector.onchange=event=>{
   if(selector.value==='satellite'&&new Date().getFullYear()-2025>3){selector.value='nautical';toast('Citra 2025 melewati batas usia 3 tahun. Sumber perlu diperbarui.');return;}

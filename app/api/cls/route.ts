@@ -1,5 +1,4 @@
 import { env } from "cloudflare:workers";
-import { getChatGPTUser } from "../../chatgpt-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -38,8 +37,6 @@ function parsePosition(value: unknown): Position | null {
 }
 
 export async function GET() {
-  const user = await getChatGPTUser();
-  if (!user) return Response.json({ error: "Masuk ke website editor PML dahulu." }, { status: 401 });
   const userName = env.CLS_VMS_USER, password = env.CLS_VMS_PASSWORD;
   if (!userName || !password) {
     return Response.json({ error: "Koneksi CLS belum diaktifkan. Admin perlu memasang kredensial VMS di secret website." }, { status: 503 });

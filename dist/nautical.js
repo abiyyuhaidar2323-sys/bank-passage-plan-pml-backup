@@ -25,12 +25,13 @@ function nauticalSmoothSample(g,lat,lon){
 setupBathymetry=function(){
  // No relief WMS is mounted: zooming must never reveal the old bathymetry.
  const selector=document.getElementById('maplayer'),status=document.getElementById('mapstatus');
- selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Satelit Indonesia · BIG 2025','satellite'));
+ selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('OpenStreetMap · CARTO','osm'),new Option('Satelit Indonesia · BIG 2025','satellite'));
  selector.hidden=false;document.getElementById('depthlegend').hidden=true;
  const satellite=L.tileLayer.wms('https://ows.piksel.big.go.id/wms',{
   layers:'s2_geomad_annual_spectral',styles:'rgb',time:'2025-01-01',format:'image/png',transparent:true,version:'1.3.0',tileSize:256,maxNativeZoom:14,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
   attribution:'<a href="https://piksel.big.go.id/">Piksel · BIG</a> · Sentinel-2 GeoMAD 2025 · contains modified Copernicus Sentinel data 2025 · 10 m'
  });
+ const osm=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxNativeZoom:20,maxZoom:20,updateWhenIdle:true,keepBuffer:1,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · © <a href="https://carto.com/attributions">CARTO</a>'});
  let satelliteFailed=false;
  satellite.on('tileerror',()=>{satelliteFailed=true;if(selector.value==='satellite')status.textContent='Sebagian citra BIG 2025 belum termuat · coba zoom keluar';});
  satellite.on('loading',()=>{satelliteFailed=false;});
@@ -177,13 +178,14 @@ setupBathymetry=function(){
  map.on('moveend resize',moved);map.on('zoomstart',()=>{canvas.style.visibility='hidden';});map.on('zoomend',()=>{canvas.style.visibility='';});
  selector.onchange=event=>{
   if(selector.value==='satellite'&&new Date().getFullYear()-2025>3){selector.value='nautical';toast('Citra 2025 melewati batas usia 3 tahun. Sumber perlu diperbarui.');return;}
-  active=true;const isSatellite=selector.value==='satellite';++serial;controller?.abort();clearTimeout(timer);canvas.hidden=isSatellite;panel.hidden=false;
-  panel.querySelectorAll('input[data-layer="numbers"],input[data-layer="contours"]').forEach(input=>input.disabled=isSatellite);
-  document.querySelector('.maplegend').textContent=isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':'≈ Kedalaman model (m) · simbol OpenSeaMap · bukan ENC / navigasi';
-  detail.textContent=isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':'Memuat grid kedalaman…';
+  active=true;const isSatellite=selector.value==='satellite',isOsm=selector.value==='osm';++serial;controller?.abort();clearTimeout(timer);canvas.hidden=isSatellite||isOsm;panel.hidden=false;
+  panel.querySelectorAll('input[data-layer="numbers"],input[data-layer="contours"]').forEach(input=>input.disabled=isSatellite||isOsm);
+  document.querySelector('.maplegend').textContent=isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':isOsm?'OpenStreetMap / CARTO · peta umum · bukan peta navigasi':'≈ Kedalaman model (m) · simbol OpenSeaMap · bukan ENC / navigasi';
+  detail.textContent=isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':isOsm?'Basemap OpenStreetMap aktif. Aktifkan layer cuaca dari tombol Cuaca.':'Memuat grid kedalaman…';
   document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite);
-  if(isSatellite){map.removeLayer(base);satellite.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='BIG · memuat citra 2025';renderMarks();loadMarks();return;}
-  if(satellite)map.removeLayer(satellite);
+  map.removeLayer(base);map.removeLayer(satellite);map.removeLayer(osm);
+  if(isSatellite){satellite.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='BIG · memuat citra 2025';renderMarks();loadMarks();return;}
+  if(isOsm){osm.addTo(map);if(flags.marks)marks.addTo(map);status.textContent='OpenStreetMap · CARTO Voyager';renderMarks();loadMarks();return;}
   if(!active)return;
   base.addTo(map);if(flags.marks)marks.addTo(map);map.attributionControl.addAttribution(credit);
   status.textContent='Chart nautik · simbol OSM';draw();moved();

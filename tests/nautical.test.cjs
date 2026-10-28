@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const context=vm.createContext({setupBathymetry(){}});
-vm.runInContext(fs.readFileSync('dist/nautical.js','utf8'),context);
+vm.runInContext(fs.readFileSync('public/nautical.js','utf8'),context);
 const grid=context.parseNauticalGrid('ncols 2\nnrows 2\nxllcorner 110\nyllcorner -6\ncellsize 1\nNODATA_value -9999\n-12 -25\n7 -9999\n');
 test('grid rows map north to south, longitude maps west to east',()=>{
  assert.equal(context.nauticalSample(grid,-4.5,110.5),-12);

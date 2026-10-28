@@ -3,8 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const c=vm.createContext({TextDecoder,DataView,Uint8Array,AbortSignal});
-vm.runInContext(fs.readFileSync('dist/seamark-data.js','utf8'),c);
-vm.runInContext(fs.readFileSync('dist/chart-display.js','utf8'),c);
+vm.runInContext(fs.readFileSync('public/seamark-data.js','utf8'),c);
+vm.runInContext(fs.readFileSync('public/chart-display.js','utf8'),c);
 const fixture=fs.readFileSync('tests/fixtures/openwaters-8-208-132.pbf');
 const decoded=c.decodeChartTile(fixture.buffer.slice(fixture.byteOffset,fixture.byteOffset+fixture.byteLength),8,208,132);
 test('real Java tile preserves coastline rings and known lighthouse location',()=>{

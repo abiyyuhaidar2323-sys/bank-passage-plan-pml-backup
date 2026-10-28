@@ -53,13 +53,14 @@ export async function GET() {
   if (vesselIds) url.searchParams.set("vessel", vesselIds);
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(12000), redirect: "error", headers: { Accept: "application/json" } });
-    if (!response.ok) throw new Error("upstream status");
+    if (!response.ok) throw new Error(`CLS_HTTP_${response.status}`);
     const length = Number(response.headers.get("content-length") || 0);
     if (length > 5_000_000) throw new Error("response too large");
     const body = await response.text();
     if (body.length > 5_000_000) throw new Error("response too large");
-    const result = JSON.parse(body) as { data?: unknown };
-    if (!Array.isArray(result.data)) throw new Error("invalid response");
+    const result = JSON.parse(body) as { data?: unknown; error?: unknown };
+    if (result.error) throw new Error("CLS_REJECTED");
+    if (!Array.isArray(result.data)) throw new Error("CLS_FORMAT");
     const groups = new Map<string, Position[]>();
     for (const item of result.data.slice(0, 5000)) {
       const p = parsePosition(item);
@@ -76,7 +77,13 @@ export async function GET() {
     return Response.json({ source: "CLS VMS", fetchedAt: new Date().toISOString(), vessels }, {
       headers: { "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff" },
     });
-  } catch {
-    return Response.json({ error: "Data CLS belum dapat dimuat. Coba lagi sebentar." }, { status: 502 });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    const message = code === "CLS_REJECTED" || code === "CLS_HTTP_401" || code === "CLS_HTTP_403"
+      ? "Login CLS ditolak. Periksa username/password atau minta CLS mengaktifkan akses API."
+      : code === "CLS_FORMAT"
+        ? "Format respons CLS berbeda dari dokumentasi API. Hubungi CLS untuk format API terbaru."
+        : "Server CLS belum dapat dihubungi dari website. Coba lagi sebentar atau konfirmasi whitelist IP/domain ke CLS.";
+    return Response.json({ error: message }, { status: 502 });
   }
 }

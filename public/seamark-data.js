@@ -24,9 +24,9 @@ function decodeChartTile(buffer,z,tx,ty){
  const text=new TextDecoder(),features=[],points=[];
  for(const layer of mvtFields(new Uint8Array(buffer)).filter(f=>f.id===3)){
   const fields=mvtFields(layer.value),name=text.decode(fields.find(f=>f.id===1)?.value);
-  if(!['land','water','waterway','sea_area','wetland','seamark','light'].includes(name))continue;
+  if(!['land','water','waterway','sea_area','wetland','seamark','light','contours','soundings','depare'].includes(name))continue;
   const keys=fields.filter(f=>f.id===3).map(f=>text.decode(f.value));
-  const values=fields.filter(f=>f.id===4).map(f=>{const v=mvtFields(f.value)[0];return v?.id===1?text.decode(v.value):v?.value;});
+  const values=fields.filter(f=>f.id===4).map(f=>{const v=mvtFields(f.value)[0];return v?.id===1?text.decode(v.value):v?.id===6?(v.value%2?-(v.value+1)/2:v.value/2):v?.value;});
   const extent=fields.find(f=>f.id===5)?.value||4096;
   for(const feature of fields.filter(f=>f.id===2)){
    const f=mvtFields(feature.value),type=f.find(v=>v.id===3)?.value;

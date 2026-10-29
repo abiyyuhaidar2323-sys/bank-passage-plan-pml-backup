@@ -7,7 +7,7 @@ async function loadChartTile(z,x,y){
  }).catch(e=>{chartTileCache.delete(key);throw e;});
  chartTileCache.set(key,request);if(chartTileCache.size>100)chartTileCache.delete(chartTileCache.keys().next().value);return request;
 }
-function createChartCoast(map){
+function createChartCoast(map,getFlags=()=>({areas:true})){
  const pane=map.createPane('chartCoast');pane.style.zIndex=240;pane.style.pointerEvents='none';
  const Coast=L.GridLayer.extend({createTile(coords,done){
   const tile=document.createElement('canvas'),ratio=Math.min(window.devicePixelRatio||1,2);tile.width=tile.height=256*ratio;
@@ -17,7 +17,7 @@ function createChartCoast(map){
    for(const layer of ['land','wetland','water','waterway'])for(const f of data.features.filter(f=>f.layer===layer)){
     if(f.type===1)continue;const scale=256/f.extent;
     ctx.beginPath();for(const part of f.geometry){part.forEach(([x,y],i)=>i?ctx.lineTo(x*scale,y*scale):ctx.moveTo(x*scale,y*scale));if(f.type===3)ctx.closePath();}
-    if(f.type===3){ctx.fillStyle=layer==='land'?'#eee4bd':layer==='wetland'?'#dce5c7':'#bbdeea';ctx.fill('evenodd');count++;}
+    if(f.type===3){ctx.fillStyle=layer==='land'?'#f6d17b':layer==='wetland'?'#b7c795':'#bce6ed';ctx.fill('evenodd');count++;}
     // Do not stroke artificial clipped polygon edges at the tile boundary.
     ctx.beginPath();for(const part of f.geometry)for(let i=1;i<part.length;i++){
      const [a,b]=[part[i-1],part[i]],e=f.extent;
@@ -26,7 +26,7 @@ function createChartCoast(map){
     }
     ctx.strokeStyle=layer==='land'?'#8e957b':'#7ca7b3';ctx.lineWidth=layer==='waterway'?.65:.85;ctx.stroke();
    }
-   for(const f of data.features.filter(f=>f.layer==='seamark'&&f.type!==1)){
+   for(const f of data.features.filter(f=>getFlags().areas&&f.layer==='seamark'&&f.type!==1)){
     const type=String(f.tags['seamark:type']||f.tags.type||f.tags.subtype||'');
     if(!/tss|separation|traffic|navigation_line|recommended_track|precautionary|inshore|cable|pipeline|restricted|fairway|dredged|anchorage|pier|breakwater|shoreline_construction|ferry_route/.test(type))continue;
     ctx.beginPath();for(const part of f.geometry){part.forEach(([x,y],i)=>i?ctx.lineTo(x*256/f.extent,y*256/f.extent):ctx.moveTo(x*256/f.extent,y*256/f.extent));if(f.type===3)ctx.closePath();}
@@ -41,7 +41,7 @@ function createChartCoast(map){
    tile.dataset.chartFeatures=count;done(null,tile);
   }).catch(()=>done(null,tile));return tile;
  }});
- return new Coast({pane:'chartCoast',tileSize:256,minZoom:2,maxNativeZoom:12,maxZoom:19,updateWhenIdle:true,keepBuffer:1});
+ return new Coast({pane:'chartCoast',tileSize:256,minZoom:2,maxNativeZoom:12,maxZoom:19,updateWhenIdle:true,keepBuffer:2,updateWhenZooming:false});
 }
 function chartSymbol(tags){
  const type=String(tags['seamark:type']||'unknown'),buoy=type.startsWith('buoy'),beacon=type.startsWith('beacon'),light=type.startsWith('light')||tags.man_made==='lighthouse';

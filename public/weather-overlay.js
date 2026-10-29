@@ -29,7 +29,7 @@
   function selectedDate(){const d=new Date(weatherEpoch);d.setMinutes(0,0,0);d.setHours(d.getHours()+Number(slider.value)*6);return d;}
   function stamp(d){return d.toISOString().slice(0,13)+':00';}
   function updateTime(){const d=selectedDate(),delta=Number(slider.value)*6/24;output.textContent=d.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' WIB · '+(delta===0?'sekarang':delta>0?'+'+delta.toFixed(delta%1?1:0)+' hari':delta.toFixed(delta%1?1:0)+' hari');}
-  function grid(){const b=map.getBounds(),zoom=Math.floor(map.getZoom()),step=360/2**(Math.max(2,zoom)+1);return PMLWeatherField.lattice({north:b.getNorth(),south:b.getSouth(),west:b.getWest(),east:b.getEast()},step);}
+  function grid(coarse=1){const b=map.getBounds(),zoom=Math.floor(map.getZoom()),step=coarse*360/2**(Math.max(2,zoom)+1);return PMLWeatherField.lattice({north:b.getNorth(),south:b.getSouth(),west:b.getWest(),east:b.getEast()},step);}
   function apiConfig(){if(layer==='wind')return {url:'https://api.open-meteo.com/v1/forecast',variables:'wind_speed_10m,wind_direction_10m',speed:'wind_speed_10m',direction:'wind_direction_10m',unit:'kt',factor:.539957,reverse:true};if(layer==='current')return {url:'https://marine-api.open-meteo.com/v1/marine',variables:'ocean_current_velocity,ocean_current_direction',speed:'ocean_current_velocity',direction:'ocean_current_direction',unit:'kt',factor:.539957,reverse:false};return {url:'https://marine-api.open-meteo.com/v1/marine',variables:'wave_height,wave_direction,wave_period',speed:'wave_height',direction:'wave_direction',period:'wave_period',unit:'m',factor:1,reverse:true};}
   const earthCache=new Map();
   async function load(keepView=false){
@@ -65,7 +65,7 @@
    const result={value:data.value,u:data.component1Value??data.u,v:data.component2Value??data.v};if(typeof result.value==='number'){marinePointCache.set(key,result);if(marinePointCache.size>180)marinePointCache.delete(marinePointCache.keys().next().value);}return result;
   }
   async function marineParticles(id,nextMask){
-   const kind=layer,time=marineTime,samples=grid().points;
+   const kind=layer,time=marineTime,samples=grid(2).points;
    requestController=new AbortController();const controller=requestController,deadline=setTimeout(()=>controller.abort(),45000);let cursor=0;const results=[];status.textContent='Copernicus Marine · memuat arah partikel…';
    try{await Promise.all(Array.from({length:3},async()=>{while(cursor<samples.length&&!controller.signal.aborted){const p=samples[cursor++];try{const d=await marinePoint(p,kind,time,controller.signal);if(!Number.isFinite(d.value))continue;let dx,dy;if(kind==='current'){if(!Number.isFinite(d.u)||!Number.isFinite(d.v))continue;const norm=Math.hypot(d.u,d.v);dx=norm?d.u/norm:0;dy=norm?-d.v/norm:0;}else{const dir=await marinePoint(p,kind,time,controller.signal,true);if(!Number.isFinite(dir.value))continue;const angle=(dir.value+180)*Math.PI/180;dx=Math.sin(angle);dy=-Math.cos(angle);}results.push({...p,magnitude:d.value*(kind==='current'?1.943844:1),dx,dy});}catch{}}}));
     if(id!==serial||controller.signal.aborted)return;if(results.length<4){status.textContent='Arah Copernicus belum cukup tersedia di area ini; peta statis tetap ditampilkan.';return;}

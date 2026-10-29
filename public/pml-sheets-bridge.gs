@@ -14,7 +14,7 @@ function PML_owner_() {
  return ss;
 }
 function PML_context_(e) {
- const p=e&&e.parameter||{},mode=p.mode==='archive'?'archive':'read',nonce=String(p.nonce||''),id=Number(p.gid);
+ const p=e&&e.parameter||{},mode=['archive','import'].indexOf(p.mode)>=0?p.mode:'read',nonce=String(p.nonce||''),id=Number(p.gid);
  if(!/^[a-f0-9-]{36}$/.test(nonce))throw new Error('Buka penghubung melalui tombol website PML.');
  if(mode==='archive'&&(!Number.isInteger(id)||id<=0))throw new Error('ID rute tidak valid.');
  return {mode:mode,nonce:nonce,id:mode==='archive'?id:null};
@@ -28,8 +28,9 @@ function doGet(e) {
   const settings=${settings};let result=null,busy=false;
   const el=id=>document.getElementById(id);
   function failed(err){busy=false;el('error').textContent=err.message||String(err);el('action').disabled=false;el('status').textContent='Belum ada konfirmasi berhasil. Jangan ulangi operasi jika status perubahan belum diperiksa.';}
-  google.script.run.withSuccessHandler(info=>{el('heading').textContent=settings.context.mode==='archive'?'Arsipkan rute di Google Sheets?':'Muat rute dari Google Sheets';el('description').textContent=settings.context.mode==='archive'?info.title+' — baris pada Master Route akan dikeluarkan dari daftar aktif. Sheet rute disembunyikan, dengan salinan Master sebagai cadangan.':info.count+' rute aktif akan dikirim ke website PML di browser ini.';el('action').textContent=settings.context.mode==='archive'?'Ya, arsipkan rute ini':'Muat rute ke website';el('action').disabled=false;}).withFailureHandler(failed).pmlPreview(settings.token);
-  el('action').onclick=()=>{if(busy)return;busy=true;el('action').disabled=true;el('error').textContent='';el('status').textContent='Memproses di Google Sheets…';google.script.run.withSuccessHandler(data=>{result=data;busy=false;el('status').textContent=data.archivedId?'Berhasil: rute diarsipkan di Sheets.':'Daftar rute berhasil dibaca.';el('action').style.display='none';el('download').style.display='inline-block';try{const target=window.opener||window.top.opener;if(target)target.postMessage(Object.assign({type:'pml-sheets-result',nonce:settings.context.nonce},data),settings.origin);}catch(e){}el('status').textContent+=' Kembali ke website. Jika daftar belum berubah, download hasil lalu impor di Koneksi Google Sheets.';}).withFailureHandler(failed).pmlExecute(settings.token);};
+  google.script.run.withSuccessHandler(info=>{el('heading').textContent=settings.context.mode==='archive'?'Arsipkan rute di Google Sheets?':settings.context.mode==='import'?'Impor GPX ke Google Sheets':'Muat rute dari Google Sheets';el('description').textContent=settings.context.mode==='archive'?info.title+' — baris pada Master Route akan dikeluarkan dari daftar aktif. Sheet rute disembunyikan, dengan salinan Master sebagai cadangan.':settings.context.mode==='import'?'Menunggu data GPX dari website PML…':info.count+' rute aktif akan dikirim ke website PML di browser ini.';el('action').textContent=settings.context.mode==='archive'?'Ya, arsipkan rute ini':settings.context.mode==='import'?'Ya, simpan ke Sheets':'Muat rute ke website';el('action').disabled=settings.context.mode==='import'&&!importPayload;}).withFailureHandler(failed).pmlPreview(settings.token);
+  let importPayload=null;window.addEventListener('message',event=>{if(event.origin!==settings.origin||event.data?.type!=='pml-import-payload'||event.data?.nonce!==settings.context.nonce)return;importPayload=event.data.payload;el('description').textContent='Simpan '+String(importPayload?.points?.length||0)+' waypoint: '+String(importPayload?.from||'')+' → '+String(importPayload?.to||'')+' ke Master Route dan tab baru Google Sheets.';el('action').disabled=false;});if(settings.context.mode==='import'){el('heading').textContent='Impor GPX ke Google Sheets';el('action').textContent='Ya, simpan ke Sheets';el('action').disabled=true;try{(window.opener||window.top.opener)?.postMessage({type:'pml-sheets-ready',nonce:settings.context.nonce},settings.origin)}catch(e){}}
+  el('action').onclick=()=>{if(busy)return;busy=true;el('action').disabled=true;el('error').textContent='';el('status').textContent='Memproses di Google Sheets…';google.script.run.withSuccessHandler(data=>{result=data;busy=false;el('status').textContent=data.importedId?'Berhasil: rute tersimpan di Sheets.':data.archivedId?'Berhasil: rute diarsipkan di Sheets.':'Daftar rute berhasil dibaca.';el('action').style.display='none';el('download').style.display='inline-block';try{const target=window.opener||window.top.opener;if(target)target.postMessage(Object.assign({type:'pml-sheets-result',nonce:settings.context.nonce},data),settings.origin);}catch(e){}el('status').textContent+=' Kembali ke website. Jika daftar belum berubah, download hasil lalu impor di Koneksi Google Sheets.';}).withFailureHandler(failed).pmlExecute(settings.token,settings.context.mode==='import'?importPayload:null);};
   el('download').onclick=()=>{if(!result)return;const blob=new Blob([JSON.stringify(result,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='PML-hasil-Google-Sheets.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);};
   </script></body></html>`;
   return HtmlService.createHtmlOutput(page).setTitle('PML · Konfirmasi Google Sheets');
@@ -67,10 +68,11 @@ function PML_snapshot_(ss) {
   routes.push({id:r.id,from:String(r.v[1]),to:String(r.v[2]),title:sheet.getName(),distance:String(r.v[3]),vessel:String(r.v[5]||''),status:String(r.v[8]||'PERLU VERIFIKASI'),note:String(r.v[9]||''),points:points});
  });return {spreadsheetId:PML_SHEET_ID,routes:routes,at:new Date().toISOString()};
 }
-function pmlExecute(token) {
+function pmlExecute(token,importPayload) {
  const ss=PML_owner_(),ctx=PML_token_(token),lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Operasi lain sedang berjalan. Coba lagi nanti.');
  try {
-  let archivedId=null;
+  let archivedId=null,importedId=null;
+  if(ctx.mode==='import'){importedId=PML_import_(ss,importPayload);}
   if(ctx.mode==='archive'){
    const props=PropertiesService.getUserProperties(),key='pml-receipt-'+token,done=props.getProperty(key);
    if(done){archivedId=Number(done);}else{
@@ -83,6 +85,20 @@ function pmlExecute(token) {
     catch(err){log.getRange(logRow,7).setValue('PERLU PEMULIHAN: '+err.message);throw new Error('Pengarsipan tidak selesai. Periksa tab Arsip Route dan backup '+backup.getName()+'. Jangan ulangi sebelum memeriksa perubahan.');}
    }
   }
-  try{const result=PML_snapshot_(ss);result.archivedId=archivedId;return result;}catch(err){if(archivedId)return {spreadsheetId:PML_SHEET_ID,archivedId:archivedId,archiveConfirmed:true,routes:null,warning:'Rute diarsipkan, tetapi daftar lengkap belum dimuat: '+err.message};throw err;}
+  try{const result=PML_snapshot_(ss);result.archivedId=archivedId;result.importedId=importedId;return result;}catch(err){if(archivedId)return {spreadsheetId:PML_SHEET_ID,archivedId:archivedId,archiveConfirmed:true,routes:null,warning:'Rute diarsipkan, tetapi daftar lengkap belum dimuat: '+err.message};if(importedId)return {spreadsheetId:PML_SHEET_ID,importedId:importedId,routes:null,warning:'Rute tersimpan, tetapi daftar belum dimuat: '+err.message};throw err;}
  } finally {lock.releaseLock();}
+}
+
+function PML_import_(ss,p){
+ if(!p||typeof p!=='object'||!Array.isArray(p.points)||p.points.length<2||p.points.length>300)throw new Error('Data waypoint GPX tidak valid.');
+ const clean=(v,max)=>String(v||'').trim().slice(0,max).replace(/^[=+@-]/,'’$&');
+ const from=clean(p.from,100),to=clean(p.to,100),vessel=clean(p.vessel,80),title=clean(p.title,100);if(!from||!to)throw new Error('Pelabuhan awal dan tujuan diperlukan.');
+ const points=p.points.map((v,i)=>{const lat=Number(v.lat),lon=Number(v.lon),name=clean(v.name,120);if(!name||!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw new Error('Waypoint '+(i+1)+' tidak valid.');return {name:name,lat:lat,lon:lon};});
+ const master=PML_master_(ss);if(master.rows.length>=300)throw new Error('Bank Route sudah mencapai batas 300 rute.');
+ const same=master.rows.some(r=>String(r.v[1])===from&&String(r.v[2])===to&&ss.getSheetById(r.id)?.getLastRow()===points.length+4);if(same)throw new Error('Rute dengan asal, tujuan, dan jumlah waypoint sama sudah ada. Periksa Master Route sebelum impor ulang.');
+ const name=('GPX '+from+' - '+to).slice(0,85),sheet=ss.insertSheet(name),id=sheet.getSheetId(),total=Number(p.distance);let committed=false;
+ try{sheet.getRange(1,1,4,10).setValues([['=HYPERLINK("#gid=0","← MASTER ROUTE")','','','','','','','','',''],['PASSAGE PLAN | '+from+' → '+to,'','','','','','','','',''],[title+' | '+vessel+' | IMPOR GPX · PERLU VERIFIKASI','','','','','','','','',''],['No','Waypoint','Latitude','Longitude','Course masuk (°)','DTG (NM)','Leg masuk (NM)','Catatan pemeriksaan','Lat desimal','Lon desimal']]);
+ const rows=points.map((v,i)=>[i+1,v.name,v.lat,v.lon,'','','','Impor GPX; verifikasi Master',v.lat,v.lon]);sheet.getRange(5,1,rows.length,10).setValues(rows);sheet.setFrozenRows(4);sheet.getRange(4,1,1,10).setFontWeight('bold').setBackground('#15346f').setFontColor('#ffffff');sheet.autoResizeColumns(1,4);
+ const row=master.sheet.getLastRow()+1,number=Math.max(0,...master.rows.map(r=>Number(r.v[0])||0))+1;master.sheet.getRange(row,1,1,11).setValues([[number,from,to,isFinite(total)&&total>=0?total:'','=HYPERLINK("#gid='+id+'","BUKA PASSAGE PLAN")',vessel,new Date(),'GPX diimpor dari website','PERLU VERIFIKASI','Draft GPX; cek koordinat, datum, course, jarak, dan persetujuan Master.','']]);committed=true;return id;}
+ finally{if(!committed)ss.deleteSheet(sheet)}
 }

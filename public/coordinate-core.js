@@ -4,7 +4,10 @@
  function coordinate(input,latitude){
   const s=normalize(input);if(!s)return null;
   const h=s.match(/[NSEW]/g);if(h&&(h.length!==1||!(latitude?/^[NS]$/:/^[EW]$/).test(h[0])))return null;
-  const body=s.replace(/^[NSEW]\s*|\s*[NSEW]$/g,'').trim();
+  let body=s.replace(/^[NSEW]\s*|\s*[NSEW]$/g,'').trim();
+  // Printed passage tables use DD.MM.mmm / DDD.MM.mmm (decimal minutes).
+  const dotted=body.match(/^([+-]?\d{1,3})\.(\d{2})\.(\d{3,6})$/);
+  if(dotted)body=dotted[1]+'° '+dotted[2]+'.'+dotted[3]+"'";
   if(!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:\s*[°:]\s*|\s+)?(?:\d+(?:\.\d+)?(?:\s*[':]\s*|\s+)?(?:\d+(?:\.\d+)?\s*"?)?)?\s*[°'"]?$/.test(body))return null;
   const n=body.match(/[+-]?(?:\d+(?:\.\d+)?|\.\d+)/g)?.map(Number);if(!n?.length||n.length>3)return null;
   if(n.length===2&&body.includes('"'))return null;
@@ -17,7 +20,7 @@
  function parse(text){
   const rows=[];let rejected=0;const rejectedLines=[];
   const num='[+-]?\\d{1,3}(?:\\.\\d+)?';
-  const angle=num+'(?:\\s*[°:]\\s*|\\s+)(?:\\d{1,2}(?:\\.\\d+)?)(?:\\s*[\x27:]\\s*|\\s+)(?:\\d{1,2}(?:\\.\\d+)?)\\s*"?|'+num+'(?:\\s*[°:]\\s*|\\s+)\\d{1,2}(?:\\.\\d+)?\\s*\x27?|'+num+'\\s*°?';
+  const angle='[+-]?\\d{1,3}\\.\\d{2}\\.\\d{3,6}|'+num+'(?:\\s*[°:]\\s*|\\s+)(?:\\d{1,2}(?:\\.\\d+)?)(?:\\s*[\x27:]\\s*|\\s+)(?:\\d{1,2}(?:\\.\\d+)?)\\s*"?|'+num+'(?:\\s*[°:]\\s*|\\s+)\\d{1,2}(?:\\.\\d+)?\\s*\x27?|'+num+'\\s*°?';
   for(const raw of String(text).slice(0,100000).split(/\r?\n/)){
    const s=normalize(raw);if(!s)continue;
    const candidates=(hemi,prefix)=>{const pattern=prefix?'['+hemi+']\\s*(?:'+angle+')':'(?:'+angle+')\\s*['+hemi+']';return [...s.matchAll(new RegExp('(?<![A-Z0-9.])(?:'+pattern+')(?![A-Z0-9])','g'))].filter(m=>coordinate(m[0],hemi==='NS')!==null);};

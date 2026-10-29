@@ -1,18 +1,31 @@
 /* Chart presentation uses open geographic features, never synthetic aids. */
 const chartTileCache=new Map();
-async function loadChartTile(z,x,y){
- const key=z+'/'+x+'/'+y;if(chartTileCache.has(key))return chartTileCache.get(key);
- const request=fetch('https://tiles.openwaters.io/seamap/'+key+'.pbf',{signal:AbortSignal.timeout(18000)}).then(async r=>{
-  if(!r.ok)throw Error('Chart tile HTTP '+r.status);return decodeChartTile(await r.arrayBuffer(),z,x,y);
- }).catch(e=>{chartTileCache.delete(key);throw e;});
- chartTileCache.set(key,request);if(chartTileCache.size>100)chartTileCache.delete(chartTileCache.keys().next().value);return request;
+function loadChartTile(z,x,y,signal){
+ const key=z+'/'+x+'/'+y;
+ if(signal?.aborted)return Promise.reject(new DOMException('Aborted','AbortError'));
+ let entry=chartTileCache.get(key);
+ if(!entry){
+  const controller=new AbortController();entry={controller,users:0,settled:false};
+  entry.promise=fetch('https://tiles.openwaters.io/seamap/'+key+'.pbf',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(18000)])}).then(async r=>{
+   if(!r.ok)throw Error('Chart tile HTTP '+r.status);return decodeChartTile(await r.arrayBuffer(),z,x,y);
+  }).then(data=>{entry.settled=true;return data;},error=>{entry.settled=true;if(chartTileCache.get(key)===entry)chartTileCache.delete(key);throw error;});
+  chartTileCache.set(key,entry);if(chartTileCache.size>100)chartTileCache.delete(chartTileCache.keys().next().value);
+ }
+ entry.users++;
+ return new Promise((resolve,reject)=>{
+  let finished=false;
+  function finish(fn,value){if(finished)return;finished=true;signal?.removeEventListener('abort',abort);entry.users--;if(!entry.users&&!entry.settled){entry.controller.abort();if(chartTileCache.get(key)===entry)chartTileCache.delete(key);}fn(value);}
+  const abort=()=>finish(reject,new DOMException('Aborted','AbortError'));
+  signal?.addEventListener('abort',abort,{once:true});entry.promise.then(data=>finish(resolve,data),error=>finish(reject,error));
+ });
 }
 function createChartCoast(map,getFlags=()=>({areas:true})){
  const pane=map.createPane('chartCoast');pane.style.zIndex=240;pane.style.pointerEvents='none';
  const Coast=L.GridLayer.extend({createTile(coords,done){
   const tile=document.createElement('canvas'),ratio=Math.min(window.devicePixelRatio||1,2);tile.width=tile.height=256*ratio;
   tile.setAttribute('aria-label','Garis pantai dan perairan OpenStreetMap');
-  loadChartTile(coords.z,coords.x,coords.y).then(data=>{
+  tile._chartAbort=new AbortController();
+  loadChartTile(coords.z,coords.x,coords.y,tile._chartAbort.signal).then(data=>{
    const ctx=tile.getContext('2d');ctx.scale(ratio,ratio);let count=0;
    for(const layer of ['land','wetland','water','waterway'])for(const f of data.features.filter(f=>f.layer===layer)){
     if(f.type===1)continue;const scale=256/f.extent;
@@ -26,22 +39,10 @@ function createChartCoast(map,getFlags=()=>({areas:true})){
     }
     ctx.strokeStyle=layer==='land'?'#8e957b':'#7ca7b3';ctx.lineWidth=layer==='waterway'?.65:.85;ctx.stroke();
    }
-   for(const f of data.features.filter(f=>getFlags().areas&&f.layer==='seamark'&&f.type!==1)){
-    const type=String(f.tags['seamark:type']||f.tags.type||f.tags.subtype||'');
-    if(!/tss|separation|traffic|navigation_line|recommended_track|precautionary|inshore|cable|pipeline|restricted|fairway|dredged|anchorage|pier|breakwater|shoreline_construction|ferry_route/.test(type))continue;
-    ctx.beginPath();for(const part of f.geometry){part.forEach(([x,y],i)=>i?ctx.lineTo(x*256/f.extent,y*256/f.extent):ctx.moveTo(x*256/f.extent,y*256/f.extent));if(f.type===3)ctx.closePath();}
-    const structure=/pier|breakwater|shoreline_construction/.test(type),dredged=/dredged/.test(type),ferry=/ferry_route/.test(type),nav=/tss|separation|traffic|navigation_line|recommended_track|precautionary|inshore|restricted|fairway/.test(type);
-    ctx.strokeStyle=structure?'#636d65':dredged?'#4098a7':ferry?'#7e8790':'#d119ce';ctx.lineWidth=structure?1.5:nav?1.25:1;ctx.setLineDash(structure?[]:ferry?[2,4]:dredged?[6,3]:[8,5]);ctx.stroke();
-    if(f.type===3){ctx.fillStyle=dredged?'#72d2df24':nav?'#e725d217':'#9b7aa818';ctx.fill('evenodd');}ctx.setLineDash([]);
-    if(/anchorage/.test(type)&&f.geometry[0]?.length){
-     const ring=f.geometry[0],scale=256/f.extent,cx=ring.reduce((s,p)=>s+p[0],0)/ring.length*scale,cy=ring.reduce((s,p)=>s+p[1],0)/ring.length*scale;
-     ctx.save();ctx.translate(cx,cy);ctx.strokeStyle='#c622bd';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(0,-5,2.2,0,Math.PI*2);ctx.moveTo(0,-3);ctx.lineTo(0,7);ctx.moveTo(-4,0);ctx.lineTo(4,0);ctx.moveTo(-7,5);ctx.quadraticCurveTo(0,12,7,5);ctx.stroke();ctx.restore();
-    }
-   }
    tile.dataset.chartFeatures=count;done(null,tile);
   }).catch(()=>done(null,tile));return tile;
  }});
- return new Coast({pane:'chartCoast',tileSize:256,minZoom:2,maxNativeZoom:12,maxZoom:19,updateWhenIdle:true,keepBuffer:2,updateWhenZooming:false});
+ const coast=new Coast({pane:'chartCoast',tileSize:256,minZoom:2,maxNativeZoom:12,maxZoom:19,updateWhenIdle:true,keepBuffer:2,updateWhenZooming:false});coast.on('tileunload',e=>e.tile._chartAbort?.abort());return coast;
 }
 function chartSymbol(tags){
  const type=String(tags['seamark:type']||'unknown'),buoy=type.startsWith('buoy'),beacon=type.startsWith('beacon'),light=type.startsWith('light')||tags.man_made==='lighthouse';
@@ -64,6 +65,7 @@ function chartSymbol(tags){
  }else if(/rock|wreck|obstruction/.test(type)){glyph='<path d="M8 9l16 16M8 25l16-16M16 6v22M5 17h22" fill="none"/>';
  }else if(/platform/.test(type)){glyph='<path d="M7 13h18v9h-18zM11 22l-2 6M21 22l2 6M16 13v-9" fill="#e6d2da"/>';
  }else if(/pilot/.test(type)){glyph='<circle cx="16" cy="16" r="10" fill="#fff"/><path d="M10 16h12M16 10v12" stroke="#b32791" stroke-width="3"/>';
+ }else if(/pile/.test(type)){glyph='<path d="M13 5h6v23h-6z" fill="#68605a"/>';
  }else if(/mooring/.test(type)){glyph='<circle cx="16" cy="13" r="5" fill="#fff"/><path d="M16 18v8M10 26h12" fill="none"/>';
  }else if(/anchorage/.test(type)){glyph='<path d="M16 5v20M10 10h12M7 21q9 11 18 0M5 21h6M21 21h6" fill="none"/><circle cx="16" cy="5" r="3" fill="none"/>';
  }else if(/harbour/.test(type)){glyph='<circle cx="16" cy="16" r="10" fill="#fff"/><path d="M11 9v14M21 9v14M11 16h10" fill="none"/>';
@@ -72,6 +74,9 @@ function chartSymbol(tags){
  }else if(/notice/.test(type)){glyph='<path d="M10 27V7h12v14H10" fill="#fff"/><path d="M14 11h4M14 15h4" fill="none"/>';
  }else if(/bridge|gate/.test(type)){glyph='<path d="M5 24h22M7 24V12M25 24V12M7 17q9-10 18 0" fill="none"/>';
  }else return '';
+ if(beacon&&type.includes('cardinal')){const tri=(y,down)=>'<path d="M12 '+(down?y:y+5)+'l4 '+(down?5:-5)+' 4 '+(down?-5:5)+'z" fill="#23242a" stroke="none"/>';top=category==='north'?tri(0,false)+tri(6,false):category==='south'?tri(0,true)+tri(6,true):category==='east'?tri(0,false)+tri(6,true):category==='west'?tri(0,true)+tri(6,false):'';}
+ const topShape=tags['seamark:topmark:shape'];
+ if((buoy||beacon)&&topShape){const shapes={cone:'<path d="M12 8l4-7 4 7z"/>','cone, point up':'<path d="M12 8l4-7 4 7z"/>','cone, point down':'<path d="M12 1l4 7 4-7z"/>',sphere:'<circle cx="16" cy="4" r="3"/>',cylinder:'<path d="M13 1h6v7h-6z"/>','x-shape':'<path d="M12 1l8 8m0-8l-8 8" fill="none"/>'};if(shapes[topShape])top=shapes[topShape];}
  const waterline=buoy||beacon||light||/rock|wreck|obstruction|platform|mooring|anchorage|harbour|pilot/.test(type)?'<path d="M7 28q4-2 9 0t9 0" stroke="#58676b" stroke-width=".8" fill="none"/>':'';
  return '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><g fill="'+color+'" stroke="'+(/harbour|anchorage/.test(type)?'#a3338f':'#252b31')+'" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">'+glyph+top+waterline+'</g></svg>';
 }

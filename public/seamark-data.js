@@ -37,7 +37,7 @@ function decodeChartTile(buffer,z,tx,ty){
    for(const part of geometry)for(const [x,y] of part){
      const {lat,lon}=chartLatLon(x,y,extent,z,tx,ty);
      const subtype=String(tags['seamark:type']||tags.subtype||tags.type||'');
-     if(name!=='sea_area'&&!/buoy|beacon|light|harbour|anchorage|pilot|rock|wreck|obstruction|platform|mooring|landmark|signal_station|radar_transponder|radio_station|fog_signal|notice|bridge|gate|shoreline_construction/i.test(subtype))continue;
+     if(name!=='sea_area'&&!/buoy|beacon|light|harbour|anchorage|pilot|rock|wreck|obstruction|platform|pile|mooring|landmark|signal_station|radar_transponder|radio_station|fog_signal|notice|bridge|gate|shoreline_construction/i.test(subtype))continue;
      const normalized={...tags,'seamark:type':subtype};
      // Do not invent IALA colours or light characteristics absent from the source.
      const color=tags.color||tags.light_color;if(color&&!normalized['seamark:'+subtype+':colour'])normalized['seamark:'+subtype+':colour']=color;

@@ -1,0 +1,117 @@
+[
+  {
+    "name": "Taboneo–Barito–Banjarmasin",
+    "requestedBounds": [
+      114.3,
+      -3.9,
+      114.7,
+      -3.25
+    ],
+    "note": "Counts include complete covering tiles, not exact boundary clipping. Community snapshot, not an official inventory.",
+    "checkedAt": "2026-10-29T17:30:48.728Z",
+    "zoom": 12,
+    "tiles": 54,
+    "failures": 0,
+    "types": {
+      "shoreline_construction / geometry 3": 3,
+      "shoreline_construction / geometry 2": 10,
+      "ferry_route / geometry 2": 11,
+      "restricted_area / geometry 3": 5,
+      "harbour / geometry 1": 2,
+      "landmark / geometry 1": 4,
+      "pontoon / geometry 2": 2
+    },
+    "named": []
+  },
+  {
+    "name": "Gresik/APBS approaches",
+    "requestedBounds": [
+      112.55,
+      -7.2,
+      112.85,
+      -6.85
+    ],
+    "note": "Counts include complete covering tiles, not exact boundary clipping. Community snapshot, not an official inventory.",
+    "checkedAt": "2026-10-29T17:30:55.393Z",
+    "zoom": 12,
+    "tiles": 20,
+    "failures": 0,
+    "types": {
+      "cable_submarine / geometry 2": 2,
+      "ferry_route / geometry 2": 24,
+      "platform / geometry 1": 1,
+      "shoreline_construction / geometry 3": 21,
+      "landmark / geometry 1": 21,
+      "harbour / geometry 1": 2,
+      "shoreline_construction / geometry 2": 32,
+      "light_major / geometry 1": 2,
+      "sector / geometry 2": 2,
+      "beacon_special_purpose / geometry 1": 3,
+      "light_minor / geometry 1": 6,
+      "beacon_lateral / geometry 1": 1,
+      "restricted_area / geometry 3": 1
+    },
+    "named": [
+      {
+        "type": "light_major",
+        "name": "Karang Djamuang",
+        "ref": null
+      },
+      {
+        "type": "beacon_special_purpose",
+        "name": null,
+        "ref": null
+      },
+      {
+        "type": "beacon_special_purpose",
+        "name": null,
+        "ref": null
+      },
+      {
+        "type": "light_minor",
+        "name": "Tepen",
+        "ref": null
+      },
+      {
+        "type": "light_minor",
+        "name": null,
+        "ref": null
+      },
+      {
+        "type": "light_major",
+        "name": "Sembilangan",
+        "ref": null
+      },
+      {
+        "type": "light_minor",
+        "name": "Tandjung Piring",
+        "ref": null
+      },
+      {
+        "type": "beacon_lateral",
+        "name": "Pisang",
+        "ref": null
+      },
+      {
+        "type": "light_minor",
+        "name": "Kessek",
+        "ref": null
+      },
+      {
+        "type": "beacon_special_purpose",
+        "name": "Tanjungan",
+        "ref": null
+      },
+      {
+        "type": "light_minor",
+        "name": null,
+        "ref": null
+      },
+      {
+        "type": "light_minor",
+        "name": null,
+        "ref": null
+      }
+    ]
+  }
+]

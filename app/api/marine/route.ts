@@ -2,7 +2,7 @@ const endpoint='https://wmts.marine.copernicus.eu/teroWmts/';
 const datasets={current:'GLOBAL_ANALYSISFORECAST_PHY_001_024/cmems_mod_glo_phy-cur_anfc_0.083deg_PT6H-i_202406',wave:'GLOBAL_ANALYSISFORECAST_WAV_001_027/cmems_mod_glo_wav_anfc_0.083deg_PT3H-i_202411'};
 export async function GET(request:Request){
  const q=new URL(request.url).searchParams,kind=q.get('kind');if(kind!=='current'&&kind!=='wave')return Response.json({error:'Layer tidak tersedia'},{status:400});
- const dataset=datasets[kind],variable=kind==='current'?'sea_water_velocity':'VHM0';
+ const dataset=datasets[kind],variable=kind==='current'?'sea_water_velocity':q.get('direction')==='1'?'VMDR':'VHM0';
  try{
   const params=new URLSearchParams({SERVICE:'WMTS',VERSION:'1.0.0'});let url;
   if(q.get('mode')==='meta'){params.set('REQUEST','GetCapabilities');url=endpoint+dataset+'?'+params;}

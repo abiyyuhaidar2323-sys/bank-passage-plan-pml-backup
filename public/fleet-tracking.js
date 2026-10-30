@@ -53,9 +53,11 @@
       const title = document.createElement('strong');
       title.textContent = v.name;
       const info = document.createElement('span');
-      info.textContent = `${v.speed === null ? '—' : v.speed.toFixed(1)} kn · ${v.heading === null ? '—' : Math.round(v.heading) + '°'} · ${age(v.timestamp)}`;
+      const speed = Number.isFinite(v.calculatedSpeed) ? v.calculatedSpeed : v.speed;
+      info.textContent = `${speed === null ? '—' : speed.toFixed(1)} kn · ${v.heading === null ? '—' : Math.round(v.heading) + '°'} · ${age(v.timestamp)}`;
       const time = document.createElement('small');
-      time.textContent = `Posisi ${fmt.format(new Date(v.timestamp))} WIB · ${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}`;
+      const place = [v.port, v.barge ? 'BG ' + v.barge : ''].filter(Boolean).join(' · ');
+      time.textContent = `${place ? place + ' · ' : ''}Posisi ${fmt.format(new Date(v.timestamp))} WIB · ${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}`;
       item.append(title, info, time);
       item.onclick = () => { highlight(v); renderList(v.txid); };
       list.append(item);
@@ -73,7 +75,7 @@
       if (!response.ok) throw new Error(data.error || 'Koneksi CLS gagal.');
       fleet = Array.isArray(data.vessels) ? data.vessels : [];
       count.textContent = String(fleet.length);
-      status.textContent = `${fleet.length} kapal · diperbarui ${fmt.format(new Date(data.fetchedAt))} WIB`;
+      status.textContent = `${fleet.length} kapal · histori 1 jam · diperbarui ${fmt.format(new Date(data.fetchedAt))} WIB`;
       paint();
     } catch (error) {
       status.textContent = error.message || 'Data CLS belum tersedia.';

@@ -12,6 +12,9 @@ type Position = {
   timestamp: string;
   imo: string | null;
   mmsi: string | null;
+  port: string | null;
+  barge: string | null;
+  calculatedSpeed: number | null;
 };
 
 const finite = (value: unknown, min: number, max: number): number | null => {
@@ -33,6 +36,9 @@ function parsePosition(value: unknown): Position | null {
     lat, lon, speed: finite(row.speed, 0, 100), heading: finite(row.heading, 0, 360),
     timestamp: stamp.toISOString(), imo: row.IMO ? String(row.IMO).slice(0, 20) : null,
     mmsi: row.MMSI ? String(row.MMSI).slice(0, 20) : null,
+    port: row.port ? String(row.port).trim().slice(0, 100) : null,
+    barge: row.Barge ? String(row.Barge).trim().slice(0, 100) : null,
+    calculatedSpeed: finite(row.calcspeed, 0, 100),
   };
 }
 
@@ -48,11 +54,17 @@ export async function GET() {
   const url = new URL("https://www.vms.web.id/vmap/api/get.php");
   url.searchParams.set("user", userName);
   url.searchParams.set("pass", password);
-  url.searchParams.set("type", "3");
-  url.searchParams.set("n", "8");
+  // CLS type=1 returns the recent position history. Keep credentials server-side;
+  // the browser only receives the normalized fields below.
+  url.searchParams.set("type", "1");
+  url.searchParams.set("d", "0");
+  url.searchParams.set("h", "1");
   if (vesselIds) url.searchParams.set("vessel", vesselIds);
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(12000), redirect: "error", headers: { Accept: "application/json" } });
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(45000), redirect: "error",
+      headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0", Referer: "https://www.vms.web.id/" },
+    });
     if (!response.ok) throw new Error(`CLS_HTTP_${response.status}`);
     const length = Number(response.headers.get("content-length") || 0);
     if (length > 5_000_000) throw new Error("response too large");
@@ -62,20 +74,21 @@ export async function GET() {
     if (result.error) throw new Error("CLS_REJECTED");
     if (!Array.isArray(result.data)) throw new Error("CLS_FORMAT");
     const groups = new Map<string, Position[]>();
-    for (const item of result.data.slice(0, 5000)) {
+    for (const item of result.data.slice(0, 10000)) {
       const p = parsePosition(item);
       if (!p) continue;
       const positions = groups.get(p.txid) || [];
-      if (positions.length < 20) positions.push(p);
+      positions.push(p);
       groups.set(p.txid, positions);
     }
     const vessels = [...groups.values()].map(track => {
       track.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-      const last = track.at(-1)!;
-      return { ...last, track: track.map(({ lat, lon, timestamp }) => ({ lat, lon, timestamp })) };
+      const compact = track.filter((p, i) => i === 0 || p.timestamp !== track[i - 1].timestamp || p.lat !== track[i - 1].lat || p.lon !== track[i - 1].lon).slice(-60);
+      const last = compact.at(-1)!;
+      return { ...last, track: compact.map(({ lat, lon, timestamp }) => ({ lat, lon, timestamp })) };
     }).sort((a, b) => a.name.localeCompare(b.name, "id"));
     return Response.json({ source: "CLS VMS", fetchedAt: new Date().toISOString(), vessels }, {
-      headers: { "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff" },
+      headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" },
     });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";

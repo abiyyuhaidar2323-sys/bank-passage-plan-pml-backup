@@ -31,5 +31,5 @@
 #fleet-detail{border-top:2px solid #1b8bae;margin-top:10px;padding-top:5px}
 #fleet-detail h3{margin:4px 0 8px}
 #fleet-detail button{font-size:11px;padding:4px;margin:3px 2px 0 0}
-.map-tool-panel{position:absolute;z-index:690;left:14px;top:90px;max-width:calc(100% - 28px);background:#fff;padding:8px;border:1px solid #c7d5e7;border-radius:8px}
+.map-tool-panel{position:absolute;z-index:690;left:14px;bottom:112px;max-width:calc(100% - 28px);background:#fff;padding:8px;border:1px solid #c7d5e7;border-radius:8px}
 #measure-result{display:block;max-height:120px;overflow:auto;margin-bottom:5px}

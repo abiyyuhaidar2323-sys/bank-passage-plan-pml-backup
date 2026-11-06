@@ -1,97 +1,220 @@
 (() => {
-  const toggle = document.getElementById('fleet-toggle');
-  const panel = document.getElementById('fleet-panel');
-  const list = document.getElementById('fleet-list');
-  const status = document.getElementById('fleet-status');
-  const count = document.getElementById('fleet-count');
-  const search = document.getElementById('fleet-search');
-  let fleet = [], vesselLayer, trackLayer, ready = false, loading = false;
-  const fmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
-
-  function boot() {
-    if (ready || typeof map === 'undefined' || !map) return;
-    vesselLayer = L.layerGroup().addTo(map);
-    trackLayer = L.layerGroup().addTo(map);
-    ready = true;
-    if (!panel.hidden) refresh();
-  }
-
-  function age(iso) {
-    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
-    return minutes < 60 ? minutes + ' menit lalu' : minutes < 1440 ? Math.floor(minutes / 60) + ' jam lalu' : Math.floor(minutes / 1440) + ' hari lalu';
-  }
-
-  function highlight(v) {
-    trackLayer.clearLayers();
-    const coords = (v.track || []).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon)).map(p => [p.lat, p.lon]);
-    if (coords.length > 1) L.polyline(coords, { color: '#0d789b', weight: 3, dashArray: '6 5', opacity: .9 }).addTo(trackLayer);
-    map.setView([v.lat, v.lon], Math.max(10, map.getZoom()), { animate: true });
-  }
-
-  function paint() {
-    if (!ready) return;
-    vesselLayer.clearLayers();
-    for (const v of fleet) {
-      const stale = Date.now() - Date.parse(v.timestamp) > 6 * 3600000;
-      const icon = L.divIcon({ className: 'cls-ship-icon' + (stale ? ' stale' : ''), html: '<span>▲</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
-      const marker = L.marker([v.lat, v.lon], { icon }).addTo(vesselLayer);
-      marker.getElement()?.querySelector('span')?.style.setProperty('transform', `rotate(${v.heading ?? 0}deg)`);
-      marker.bindTooltip(v.name + ' · ' + age(v.timestamp), { direction: 'top' });
-      marker.on('click', () => { panel.hidden = false; toggle.setAttribute('aria-expanded', 'true'); highlight(v); renderList(v.txid); });
-    }
-    renderList();
-  }
-
-  function renderList(activeId) {
-    list.replaceChildren();
-    const q = search.value.trim().toLocaleLowerCase('id');
-    const shown = fleet.filter(v => (v.name + ' ' + v.txid).toLocaleLowerCase('id').includes(q));
-    for (const v of shown) {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'fleet-item' + (v.txid === activeId ? ' active' : '');
-      const title = document.createElement('strong');
-      title.textContent = v.name;
-      const info = document.createElement('span');
-      const speed = Number.isFinite(v.calculatedSpeed) ? v.calculatedSpeed : v.speed;
-      info.textContent = `${speed === null ? '—' : speed.toFixed(1)} kn · ${v.heading === null ? '—' : Math.round(v.heading) + '°'} · ${age(v.timestamp)}`;
-      const time = document.createElement('small');
-      const place = [v.port, v.barge ? 'BG ' + v.barge : ''].filter(Boolean).join(' · ');
-      time.textContent = `${place ? place + ' · ' : ''}Posisi ${fmt.format(new Date(v.timestamp))} WIB · ${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}`;
-      item.append(title, info, time);
-      item.onclick = () => { highlight(v); renderList(v.txid); };
-      list.append(item);
-    }
-    if (!shown.length && fleet.length) list.textContent = 'Kapal tidak ditemukan.';
-  }
-
-  async function refresh() {
-    if (!ready || loading) return;
-    loading = true;
-    status.textContent = 'Memuat posisi dari CLS…';
-    try {
-      const response = await fetch('/api/cls', { credentials: 'same-origin', cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Koneksi CLS gagal.');
-      fleet = Array.isArray(data.vessels) ? data.vessels : [];
-      count.textContent = String(fleet.length);
-      status.textContent = `${fleet.length} kapal · histori 1 jam · diperbarui ${fmt.format(new Date(data.fetchedAt))} WIB`;
-      paint();
-    } catch (error) {
-      status.textContent = error.message || 'Data CLS belum tersedia.';
-      if (!fleet.length) count.textContent = '—';
-    } finally { loading = false; }
-  }
-
-  toggle.onclick = () => {
-    panel.hidden = !panel.hidden;
-    toggle.setAttribute('aria-expanded', String(!panel.hidden));
-    if (!panel.hidden) { boot(); refresh(); }
+  const el = id => document.getElementById('fleet-' + id);
+  const panel = el('panel'), mode = el('mode'), detail = el('detail'), status = el('status');
+  const selected = new Set();
+  const results = new Map();
+  let roster = [], rosterLoaded = false, configured = false, loading = false;
+  let sort = 'name', direction = 1, vessels, track;
+  const fmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Jakarta' });
+  const wib = value => fmt.format(new Date(value)) + ' WIB';
+  const age = p => Math.max(0, Math.floor((Date.now() - Date.parse(p.timestamp)) / 60000));
+  const positionStatus = p => age(p) >= 360 ? 'Posisi lama' : 'Posisi tersedia';
+  const unit = (value, suffix) => value == null ? 'N/A' : value + suffix;
+  const button = (label, action) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.onclick = action;
+    return b;
   };
-  document.getElementById('fleet-refresh').onclick = refresh;
-  search.oninput = () => renderList();
-  const timer = setInterval(() => { boot(); if (!panel.hidden && document.visibilityState === 'visible') refresh(); }, 60000);
-  void timer;
-  boot();
-  if (!ready) { const start = setInterval(() => { boot(); if (ready) clearInterval(start); }, 250); }
+
+  async function request(query) {
+    const response = await fetch('/api/cls?' + query, { cache: 'no-store' });
+    if (response.redirected) throw Error('Masuk dengan akun internal PML.');
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Koneksi CLS gagal.');
+    return data;
+  }
+
+  function visible() {
+    const q = el('search').value.trim().toLowerCase(), group = el('group').value;
+    return roster.filter(v => (!group || v.fleet === group) && (v.name + ' ' + v.id).toLowerCase().includes(q))
+      .sort((a, b) => direction * a[sort].localeCompare(b[sort], 'id', { numeric: true }));
+  }
+
+  function render() {
+    const rows = el('rows');
+    rows.replaceChildren();
+    const shown = visible(), eligible = shown.filter(v => v.verified);
+    const all = el('all');
+    all.disabled = !eligible.length;
+    all.checked = !!eligible.length && eligible.every(v => selected.has(v.id));
+    all.indeterminate = !all.checked && eligible.some(v => selected.has(v.id));
+    el('count').textContent = selected.size + ' dipilih';
+    el('refresh').disabled = loading || !configured || !selected.size;
+    for (const v of shown) {
+      const row = rows.insertRow(), check = document.createElement('input'), result = results.get(v.id);
+      check.type = 'checkbox';
+      check.disabled = !v.verified;
+      check.checked = selected.has(v.id);
+      check.setAttribute('aria-label', v.name);
+      check.onchange = () => { if (check.checked) selected.add(v.id); else selected.delete(v.id); render(); };
+      row.insertCell().append(check);
+      const name = row.insertCell();
+      if (result?.track) name.append(button(v.name, () => show(result, result.track.length - 1)));
+      else name.textContent = v.name;
+      const state = document.createElement('small');
+      state.textContent = result?.track ? positionStatus(result.track.at(-1)) + ' · ' + age(result.track.at(-1)) + ' menit'
+        : result?.state || (v.verified ? 'Siap dicari' : 'ID menunggu verifikasi');
+      name.append(state);
+      row.insertCell().textContent = v.id;
+    }
+  }
+
+  function show(v, index, tab = 'Data', center = true) {
+    const p = v.track[index];
+    if (center) {
+      map.setView([p.lat, p.lon], Math.max(10, map.getZoom()));
+      track.clearLayers();
+      if (v.track.length > 1) {
+        const line = L.polyline(v.track.map(q => [q.lat, q.lon]), { color: '#d05219', dashArray: '5 6', bubblingMouseEvents: false }).addTo(track);
+        line.on('click', event => {
+          if (mapTool) return;
+          let closest = 0, distance = Infinity;
+          v.track.forEach((point, i) => {
+            const candidate = map.distance(event.latlng, [point.lat, point.lon]);
+            if (candidate < distance) { closest = i; distance = candidate; }
+          });
+          show(v, closest, tab);
+        });
+      }
+      L.circleMarker([p.lat, p.lon], { radius: 9, color: '#d05219', fillOpacity: 0, interactive: false }).addTo(track);
+    }
+    detail.hidden = false;
+    detail.replaceChildren();
+    const title = document.createElement('h3');
+    title.textContent = v.name + ' (' + v.id + ')';
+    detail.append(title);
+    for (const label of ['Data', 'Sensor', 'Lokasi', 'Cuaca']) {
+      const b = button(label, () => show(v, index, label, false));
+      b.setAttribute('aria-pressed', String(label === tab));
+      detail.append(b);
+    }
+    const speeds = v.track.filter(q => q.speed != null);
+    const mean = speeds.length >= 2 ? (speeds.reduce((sum, q) => sum + q.speed, 0) / speeds.length).toFixed(2) +
+      ' kn · rata-rata ' + speeds.length + ' laporan · ' + wib(speeds[0].timestamp) + ' – ' + wib(speeds.at(-1).timestamp) : 'N/A';
+    const coords = ddm(p.lat, true) + ' / ' + ddm(p.lon, false);
+    const data = {
+      Data: [['Waktu laporan', wib(p.timestamp)], ['Lat / Lon', coords], ['Kecepatan', unit(p.speed, ' kn')],
+        ['Rata-rata', mean], ['Heading', unit(p.heading, '°')], ['Fuel consumption', unit(p.fuel, '')], ['RPM ME (P/C/S)', p.rpm.map(n => unit(n, '')).join(' / ')]],
+      Sensor: [['Fuel consumption', unit(p.fuel, '')], ['RPM ME (P/C/S)', p.rpm.map(n => unit(n, '')).join(' / ')]],
+      Lokasi: [['Lat / Lon', coords], ['Pelabuhan', p.port || 'N/A'], ['Tongkang', p.barge || 'N/A']],
+      Cuaca: Object.entries(p.weather).map(([key, item]) => [({ ws: 'Angin (kn)', swh: 'Gelombang signifikan (m)', wmp: 'Periode gelombang (s)', psh: 'Swell utama (m)', psp: 'Periode swell utama (s)', wsh: 'Gelombang angin (m)', wsp: 'Periode gelombang angin (s)', csd_0: 'Arus permukaan (cm/s)', st_0: 'Suhu permukaan (°C)', s_0: 'Salinitas permukaan (PSU)' })[key] || key,
+        unit(item.value, '') + (item.direction == null ? '' : ' · ' + item.direction + '°')]),
+    }[tab];
+    const table = document.createElement('table');
+    for (const [label, value] of data.length ? data : [['Data cuaca', 'N/A']]) {
+      const row = table.insertRow();
+      row.insertCell().textContent = label;
+      row.insertCell().textContent = value;
+    }
+    detail.append(table);
+    if (tab === 'Data' || tab === 'Lokasi') detail.append(button('Salin koordinat', async () => {
+      try { await navigator.clipboard.writeText(p.lat + ', ' + p.lon); toast('Koordinat disalin'); }
+      catch { toast('Koordinat desimal ' + p.lat + ', ' + p.lon); }
+    }));
+    if (v.track.length > 1) {
+      const prev = button('‹ Sebelumnya', () => show(v, index - 1, tab));
+      const next = button('Berikutnya ›', () => show(v, index + 1, tab));
+      prev.disabled = index === 0;
+      next.disabled = index === v.track.length - 1;
+      detail.append(prev, ' ' + (index + 1) + '/' + v.track.length + ' ', next);
+    }
+  }
+
+  function period() {
+    const controls = el('period');
+    controls.replaceChildren();
+    const add = (name, type) => {
+      const label = document.createElement('label'), input = document.createElement('input');
+      label.textContent = name;
+      input.type = type;
+      input.required = true;
+      if (type === 'number') { input.min = '1'; input.value = '1'; }
+      label.append(input);
+      controls.append(label);
+    };
+    if (mode.value === 'hours') add('Jam terakhir', 'number');
+    if (mode.value === 'daily') add('Tanggal WIB', 'date');
+    if (mode.value === 'monthly') add('Bulan WIB', 'month');
+    if (mode.value === 'range') { add('Awal WIB', 'datetime-local'); add('Akhir WIB', 'datetime-local'); }
+  }
+
+  function params() {
+    const q = new URLSearchParams({ ids: [...selected].join(','), mode: mode.value });
+    const [a, b] = [...el('period').querySelectorAll('input')].map(input => input.value);
+    if (mode.value === 'hours') q.set('h', a);
+    if (['range', 'daily', 'monthly'].includes(mode.value)) {
+      q.set('mode', 'range');
+      const datetime = value => value.replace('T', ' ') + (value.length === 16 ? ':00' : '');
+      const monthEnd = a.length === 7 ? new Date(Date.UTC(+a.slice(0, 4), +a.slice(5), 0)).getUTCDate() : 0;
+      q.set('d1', b ? datetime(a) : a + (monthEnd ? '-01' : '') + ' 00:00:00');
+      q.set('d2', b ? datetime(b) : a + (monthEnd ? '-' + monthEnd : '') + ' 23:59:59');
+    }
+    return q;
+  }
+
+  el('form').onsubmit = async event => {
+    event.preventDefault();
+    if (loading || !configured || !selected.size || !map) return;
+    loading = true;
+    const q = params(), ids = q.get('ids').split(',');
+    results.clear();
+    vessels ||= L.layerGroup().addTo(map);
+    track ||= L.layerGroup().addTo(map);
+    vessels.clearLayers();
+    track.clearLayers();
+    detail.hidden = true;
+    status.textContent = 'Memuat posisi dari CLS…';
+    render();
+    try {
+      const data = await request(q);
+      for (const id of ids) results.set(id, { state: data.failedIds.includes(id) ? 'Gagal dimuat' : 'Tidak ada posisi' });
+      for (const v of data.vessels) {
+        results.set(v.id, v);
+        const p = v.track.at(-1);
+        const icon = L.divIcon({ className: 'cls-ship-icon' + (age(p) >= 360 ? ' stale' : ''), html: '<span>▲</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
+        const marker = L.marker([p.lat, p.lon], { icon }).addTo(vessels);
+        marker.getElement()?.querySelector('span')?.style.setProperty('transform', `rotate(${p.heading ?? 0}deg)`);
+        marker.bindTooltip(v.name).on('click', () => { panel.hidden = false; el('toggle').setAttribute('aria-expanded', 'true'); show(v, v.track.length - 1); });
+      }
+      if (data.vessels.length) map.fitBounds(data.vessels.map(v => { const p = v.track.at(-1); return [p.lat, p.lon]; }), { maxZoom: 11, padding: [30, 30] });
+      const range = q.has('d1') ? ` · ${q.get('d1')} – ${q.get('d2')} WIB` : q.has('h') ? ` · ${q.get('h')} jam terakhir` : ' · Posisi terakhir';
+      status.textContent = `${data.vessels.length}/${ids.length} kapal · ${data.failedIds.length} gagal${range} · Diambil ${wib(data.fetchedAt)}`;
+    } catch (error) {
+      ids.forEach(id => results.set(id, { state: 'Gagal dimuat' }));
+      status.textContent = error.message;
+    } finally { loading = false; render(); }
+  };
+
+  el('toggle').onclick = async () => {
+    panel.hidden = !panel.hidden;
+    el('toggle').setAttribute('aria-expanded', String(!panel.hidden));
+    if (panel.hidden || rosterLoaded || loading) return;
+    loading = true;
+    status.textContent = 'Memuat daftar kapal…';
+    try {
+      const data = await request('roster=1');
+      roster = data.roster;
+      rosterLoaded = true;
+      configured = data.configured;
+      status.textContent = configured ? 'Pilih kapal terverifikasi untuk mencari posisi.' : 'Kredensial VMS belum tersedia.';
+    } catch (error) { status.textContent = error.message; }
+    finally { loading = false; render(); }
+  };
+  el('all').onchange = () => {
+    for (const v of visible().filter(v => v.verified)) {
+      if (el('all').checked) selected.add(v.id); else selected.delete(v.id);
+    }
+    render();
+  };
+  for (const b of panel.querySelectorAll('[data-sort]')) b.onclick = () => {
+    direction = sort === b.dataset.sort ? -direction : 1;
+    sort = b.dataset.sort;
+    render();
+  };
+  el('group').onchange = render;
+  el('search').oninput = render;
+  mode.onchange = period;
+  render();
 })();

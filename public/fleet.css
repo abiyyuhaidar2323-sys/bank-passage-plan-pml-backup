@@ -17,3 +17,19 @@
 .cls-ship-icon span{display:block;font-size:20px;line-height:1;transform-origin:50% 50%}
 .cls-ship-icon.stale{border-color:#a67832;color:#a67832}
 @media(max-width:600px){.fleet-control{left:10px;bottom:70px}#fleet-panel{max-height:50vh}}
+#fleet-panel{width:min(410px,calc(100vw - 36px));max-height:min(620px,70vh)}
+#fleet-form label{display:block;margin:6px 0}
+#fleet-form select,#fleet-period input{display:block;width:100%;margin-top:3px}
+#fleet-panel table{border-collapse:collapse;width:100%;font-size:12px}
+#fleet-panel td,#fleet-panel th{padding:5px;text-align:left;border-bottom:1px solid #dce6f2}
+#fleet-panel th{position:sticky;top:0;background:#ecf7fb}
+#fleet-panel td button,#fleet-panel th button{font-size:inherit;padding:3px 5px;text-align:left}
+#fleet-panel input[type=checkbox]{width:auto;margin:0}
+#fleet-panel td small{display:block;color:#526782}
+#fleet-list{max-height:210px}
+#fleet-refresh{margin-top:8px}
+#fleet-detail{border-top:2px solid #1b8bae;margin-top:10px;padding-top:5px}
+#fleet-detail h3{margin:4px 0 8px}
+#fleet-detail button{font-size:11px;padding:4px;margin:3px 2px 0 0}
+.map-tool-panel{position:absolute;z-index:690;left:14px;top:90px;max-width:calc(100% - 28px);background:#fff;padding:8px;border:1px solid #c7d5e7;border-radius:8px}
+#measure-result{display:block;max-height:120px;overflow:auto;margin-bottom:5px}

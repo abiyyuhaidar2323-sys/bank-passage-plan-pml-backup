@@ -4,7 +4,7 @@ function setupBathymetry(){
  bathyLayer=L.tileLayer.wms('https://wms.gebco.net/mapserv?',{layers:'GEBCO_LATEST_2',format:'image/png',transparent:false,version:'1.1.1',tileSize:512,updateWhenIdle:true,maxZoom:18}).addTo(map);
  bathyLayer.on('load',()=>{$('#mapstatus').textContent='GEBCO · Batimetri aktif'});bathyLayer.on('tileerror',()=>{$('#mapstatus').textContent='GEBCO gagal dimuat · coba mode geografis'});
  $('#maplayer').onchange=async e=>{if(e.target.value==='gebco'){if(landLayer)map.removeLayer(landLayer);bathyLayer.addTo(map);$('#mapstatus').textContent='GEBCO · Memuat batimetri';$('#depthlegend').hidden=false;}else{map.removeLayer(bathyLayer);if(!landLayer)landLayer=L.geoJSON(await (await fetch('land.json')).json(),{style:{color:'#a6becb',weight:1,fillColor:'#faf8ed',fillOpacity:1},interactive:false});landLayer.addTo(map).bringToBack();$('#mapstatus').textContent='Peta geografis · tanpa kedalaman';$('#depthlegend').hidden=true;}};
- $('#depthtool').onclick=()=>{depthMode=!depthMode;adding=false;$('#depthtool').classList.toggle('primary',depthMode);map.getContainer().style.cursor=depthMode?'crosshair':'';toast(depthMode?'Klik area peta untuk membaca kedalaman grid GEBCO.':'Mode kedalaman dinonaktifkan')};
+ $('#depthtool').onclick=()=>{if(mapTool)stopMapTool();depthMode=!depthMode;adding=false;$('#depthtool').classList.toggle('primary',depthMode);map.getContainer().style.cursor=depthMode?'crosshair':'';toast(depthMode?'Klik area peta untuk membaca kedalaman grid GEBCO.':'Mode kedalaman dinonaktifkan')};
 }
 async function sampleDepth(ll){
  const current=++depthRequest,popup=L.popup().setLatLng(ll).setContent('Mengambil kedalaman GEBCO…').openOn(map),delta=.01;

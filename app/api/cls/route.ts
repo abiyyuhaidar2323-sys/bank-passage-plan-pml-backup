@@ -1,5 +1,8 @@
 import { env } from "cloudflare:workers";
 
+import { getChatGPTUser } from "../../chatgpt-auth";
+import { pmlFleet } from "../../../lib/pml-fleet";
+
 export const dynamic = "force-dynamic";
 
 type Position = {
@@ -14,7 +17,9 @@ type Position = {
   mmsi: string | null;
   port: string | null;
   barge: string | null;
-  calculatedSpeed: number | null;
+  fuel: number | null;
+  rpm: (number | null)[];
+  weather: Record<string, { value: number | null; direction: number | null }>;
 };
 
 const finite = (value: unknown, min: number, max: number): number | null => {
@@ -26,7 +31,7 @@ function parsePosition(value: unknown): Position | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
   const lat = finite(row.lat, -90, 90), lon = finite(row.lon, -180, 180);
-  const txid = String(row.txid ?? row.vessel_id ?? "").trim();
+  const txid = String(row.txid ?? "").trim();
   const date = String(row.date ?? "").trim();
   const stamp = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(date)
     ? new Date(date.replace(" ", "T") + "+07:00") : new Date(NaN);
@@ -38,29 +43,96 @@ function parsePosition(value: unknown): Position | null {
     mmsi: row.MMSI ? String(row.MMSI).slice(0, 20) : null,
     port: row.port ? String(row.port).trim().slice(0, 100) : null,
     barge: row.Barge ? String(row.Barge).trim().slice(0, 100) : null,
-    calculatedSpeed: finite(row.calcspeed, 0, 100),
+    fuel: finite(row.fuel_cons, 0, Number.MAX_SAFE_INTEGER),
+    rpm: [1, 2, 3].map(n => finite(row[`RPM_ME${n}`], 0, 100000)),
+    weather: Object.fromEntries(Object.entries((row.weather || {}) as Record<string, { v?: unknown; d?: unknown }>)
+      .filter(([key]) => /^(ws|swh|wmp|psh|psp|wsh|wsp|csd_0|st_0|s_0)$/.test(key))
+      .map(([key, datum]) => [key, { value: finite(datum?.v, -1000, 1000), direction: finite(datum?.d, 0, 360) }])),
+
   };
 }
 
-export async function GET() {
+const reply = (body: object, status = 200) => Response.json(body, {
+  status, headers: { "Cache-Control": "private, no-store" },
+});
+
+function dateWib(value: string) {
+  if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value)) return NaN;
+  const time = Date.parse(value.replace(" ", "T") + "+07:00");
+  if (!Number.isFinite(time)) return NaN;
+  return new Date(time + 7 * 3600000).toISOString().slice(0, 19).replace("T", " ") === value ? time : NaN;
+}
+
+export async function GET(request: Request) {
+  const user = await getChatGPTUser();
+  if (!user) return reply({ error: "Masuk dengan akun internal PML." }, 401);
+  const allowed = (env.PML_FLEET_USERS || "").split(",").map(email => email.trim().toLowerCase());
+  if (!allowed.includes(user.email.toLowerCase())) return reply({ error: "Akses Fleet Tracking belum diberikan." }, 403);
+
+  const query = new URL(request.url).searchParams;
+  const verified = new Map<string, string>();
+  for (const pair of (env.PML_FLEET_MAPPING || "").split(",")) {
+    const match = /^(\d+):(\d+)$/.exec(pair.trim());
+    if (match) verified.set(match[1], match[2]);
+  }
   const userName = env.CLS_VMS_USER, password = env.CLS_VMS_PASSWORD;
-  if (!userName || !password) {
-    return Response.json({ error: "Koneksi CLS belum diaktifkan. Admin perlu memasang kredensial VMS di secret website." }, { status: 503 });
+  const configured = Boolean(userName && password);
+  if (query.get("roster") === "1") return reply({
+    configured, roster: pmlFleet.map(v => ({ ...v, verified: verified.has(v.id) })),
+  });
+
+  const selected = new Set((query.get("ids") || "").split(",").filter(Boolean));
+  const requested = pmlFleet.filter(v => selected.has(v.id) && verified.has(v.id));
+  if (!requested.length || requested.length !== selected.size) return reply({ error: "Pilih kapal dengan ID tracking terverifikasi." }, 400);
+  if (!configured) return reply({ error: "Kredensial VMS belum tersedia." }, 503);
+
+  const args = new URLSearchParams();
+  const mode = query.get("mode");
+  if (mode === "last") {
+    args.set("type", "3");
+    args.set("n", "1");
+  } else {
+    const maxHours = Number(env.PML_FLEET_MAX_HOURS);
+    if (!Number.isFinite(maxHours) || maxHours <= 0) return reply({ error: "Batas histori menunggu konfirmasi CLS." }, 503);
+    if (mode === "hours") {
+      const hours = Number(query.get("h"));
+      if (!Number.isInteger(hours) || hours < 1 || hours > maxHours) return reply({ error: `Batas histori ${maxHours} jam.` }, 400);
+      args.set("type", "1");
+      args.set("h", String(hours));
+    } else if (mode === "range") {
+      const start = query.get("d1") || "", end = query.get("d2") || "";
+      const duration = dateWib(end) - dateWib(start);
+      if (!(duration >= 0 && duration < maxHours * 3600000)) return reply({ error: `Periode WIB tidak valid atau melebihi ${maxHours} jam.` }, 400);
+      args.set("type", "2");
+      args.set("d1", start);
+      args.set("d2", end);
+    } else return reply({ error: "Mode pencarian tidak valid." }, 400);
   }
-  const vesselIds = String(env.CLS_VMS_VESSELS || "").trim();
-  if (vesselIds && !/^\d+(,\d+)*$/.test(vesselIds)) {
-    return Response.json({ error: "Daftar ID kapal CLS belum valid." }, { status: 503 });
+
+  // Keep each upstream request bounded and preserve successful results from other batches.
+  const batchSize = Math.max(1, Math.min(20, Math.floor(Number(env.PML_FLEET_BATCH_SIZE) || 1)));
+  const vessels = [], failedIds = [];
+  for (let i = 0; i < requested.length; i += batchSize) {
+    const batch = requested.slice(i, i + batchSize);
+    const url = new URL("https://www.vms.web.id/vmap/api/get.php");
+    url.search = args.toString();
+    url.searchParams.set("user", userName!);
+    url.searchParams.set("pass", password!);
+    url.searchParams.set("vessel", batch.map(v => verified.get(v.id)!).join(","));
+    try {
+      const tracks = await getTracks(url);
+      for (const vessel of batch) {
+        const track = tracks.get(verified.get(vessel.id)!);
+        if (track?.length) vessels.push({ ...vessel, track });
+      }
+    } catch {
+      failedIds.push(...batch.map(v => v.id));
+    }
   }
-  const url = new URL("https://www.vms.web.id/vmap/api/get.php");
-  url.searchParams.set("user", userName);
-  url.searchParams.set("pass", password);
-  // CLS type=1 returns the recent position history. Keep credentials server-side;
-  // the browser only receives the normalized fields below.
-  url.searchParams.set("type", "1");
-  url.searchParams.set("d", "0");
-  url.searchParams.set("h", "1");
-  if (vesselIds) url.searchParams.set("vessel", vesselIds);
-  try {
+  return reply({ fetchedAt: new Date().toISOString(), vessels, failedIds });
+}
+
+async function getTracks(url: URL) {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(45000), redirect: "error",
       headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0", Referer: "https://www.vms.web.id/" },
@@ -81,22 +153,10 @@ export async function GET() {
       positions.push(p);
       groups.set(p.txid, positions);
     }
-    const vessels = [...groups.values()].map(track => {
+    for (const [id, track] of groups) {
       track.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-      const compact = track.filter((p, i) => i === 0 || p.timestamp !== track[i - 1].timestamp || p.lat !== track[i - 1].lat || p.lon !== track[i - 1].lon).slice(-60);
-      const last = compact.at(-1)!;
-      return { ...last, track: compact.map(({ lat, lon, timestamp }) => ({ lat, lon, timestamp })) };
-    }).sort((a, b) => a.name.localeCompare(b.name, "id"));
-    return Response.json({ source: "CLS VMS", fetchedAt: new Date().toISOString(), vessels }, {
-      headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" },
-    });
-  } catch (error) {
-    const code = error instanceof Error ? error.message : "";
-    const message = code === "CLS_REJECTED" || code === "CLS_HTTP_401" || code === "CLS_HTTP_403"
-      ? "Login CLS ditolak. Periksa username/password atau minta CLS mengaktifkan akses API."
-      : code === "CLS_FORMAT"
-        ? "Format respons CLS berbeda dari dokumentasi API. Hubungi CLS untuk format API terbaru."
-        : "Server CLS belum dapat dihubungi dari website. Coba lagi sebentar atau konfirmasi whitelist IP/domain ke CLS.";
-    return Response.json({ error: message }, { status: 502 });
-  }
+      groups.set(id, track.filter((p, i) => i === 0 || p.timestamp !== track[i - 1].timestamp ||
+        p.lat !== track[i - 1].lat || p.lon !== track[i - 1].lon));
+    }
+    return groups;
 }

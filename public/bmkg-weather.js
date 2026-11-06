@@ -21,11 +21,6 @@ const PMLBmkg = (() => {
   }
 
   function setup(map,wrap,panel,selectedDate) {
-    const toggle=document.createElement('button');
-    toggle.type='button';
-    toggle.textContent='Prakiraan Maritim BMKG';
-    toggle.setAttribute('aria-pressed','false');
-    panel.querySelector('.weather-source').after(toggle);
     const card=document.createElement('section');
     card.className='bmkg-card';
     card.hidden=true;
@@ -181,14 +176,11 @@ const PMLBmkg = (() => {
       zoneRequest?.abort();
       overlay.clearLayers();
       card.hidden=true;
-      toggle.setAttribute('aria-pressed','false');
     }
-    toggle.onclick=async()=>{
-      if (!card.hidden) return close();
+    async function open() {
+      if (!card.hidden) return;
       card.hidden=false;
       panel.hidden=true;
-      toggle.setAttribute('aria-pressed','true');
-      panel.querySelector('[data-weather=off]').click();
       refreshZones();
       status.textContent='Ketuk laut atau waypoint, atau pilih pelabuhan.';
       result.replaceChildren();
@@ -201,8 +193,12 @@ const PMLBmkg = (() => {
         portIndex=index;
         for (const {properties} of index) ports.add(new Option(properties.name,properties.code));
       } catch {ports.options[0].textContent='Indeks gagal dimuat · buka ulang BMKG';}
+    }
+    card.querySelector('button').onclick=()=>{
+      close();
+      const source=panel.querySelector('[data-provider]');
+      source.value=source.dataset.previous || 'openmeteo';
     };
-    card.querySelector('button').onclick=close;
     ports.onchange=()=>{
       const port=portIndex?.find(f=>f.properties.code===ports.value);
       if (!port) return;
@@ -218,7 +214,7 @@ const PMLBmkg = (() => {
         if (current) render(current.data,current.kind,current.point);
       }
     });
-    return {waypoint:point=>{if (!card.hidden) lookup('perairan',point);}};
+    return {open,close,waypoint:point=>{if (!card.hidden) lookup('perairan',point);}};
   }
   return {setup,areaAt,stamp,wib,show};
 })();

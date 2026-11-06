@@ -53,3 +53,21 @@ h1 { font-size: 19px; margin-bottom: 3px; }
   .metric span { letter-spacing: 0; }
   .metric b { font-size: 16px; overflow-wrap: anywhere; }
 }
+.mapwrap > #mapfull {
+  position:absolute;top:12px;right:12px;z-index:1001;
+  background:#2344d4;color:#fff;border:1px solid #1635b5;
+  font-weight:750;min-height:40px;padding:9px 12px;
+  box-shadow:0 2px 8px #14276e44;
+}
+#passage-route-toggle {
+  position:absolute;top:62px;right:12px;z-index:1000;
+  background:#fff;color:#173b86;border:2px solid #345fd6;
+  font-size:12px;font-weight:700;padding:9px 12px;
+}
+#passage-route-toggle[aria-checked="true"]{background:#e6efff;color:#123eb4}
+.map-tool-menu{position:absolute;top:112px;right:12px;z-index:1000;max-width:calc(100% - 24px)}
+.map-tool-menu > summary{list-style:none;cursor:pointer;background:#fff;border:1px solid #d7e1ef;border-radius:9px;padding:10px 14px;font-size:12px;font-weight:700;text-align:right;box-shadow:0 2px 8px #14276e22}
+.map-tool-menu:not([open]) > .maptools{display:none}
+.mapwrap .map-tool-menu > .maptools{position:static;display:flex;flex-wrap:wrap;width:280px;max-width:100%;max-height:55vh;overflow:auto;background:#fff;padding:8px;margin-top:6px;border:1px solid #d7e1ef;border-radius:10px;justify-content:flex-start}
+.map-tool-menu .maptools button{flex:1 1 110px;box-shadow:none;min-height:38px}
+@media(max-width:500px){.mapwrap .maptag{max-width:44%;padding:7px}.mapwrap .maptag select{max-width:100%}}

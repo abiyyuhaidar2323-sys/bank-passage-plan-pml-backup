@@ -101,6 +101,26 @@
     if(p.trail.length>4){ctx.strokeStyle='rgba(255,255,255,'+Math.min(1,alpha+.15)+')';ctx.lineWidth=1.4;ctx.beginPath();const tail=p.trail.at(-4);ctx.moveTo(tail[0],tail[1]);ctx.lineTo(p.x,p.y);ctx.stroke();}
     if(p.age>p.life||p.x<0||p.y<0||p.x>size.x||p.y>size.y||!isSeaPixel(p.x,p.y)){p.x=Math.random()*size.x;p.y=Math.random()*size.y;p.age=0;p.trail=[];}
    }
+   if (size.x < 700 || reducedMotion) {
+    ctx.strokeStyle = 'rgba(18,48,66,.8)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let y = 34; y < size.y - 16; y += 68) {
+     for (let x = 30; x < size.x - 16; x += 60) {
+      const v = velocityAt(x,y);
+      if (!v || !isSeaPixel(x,y) || Math.hypot(v.dx,v.dy) < .001) continue;
+      const angle = Math.atan2(v.dy,v.dx);
+      const tipX = x + 8 * Math.cos(angle), tipY = y + 8 * Math.sin(angle);
+      ctx.moveTo(x - 8 * Math.cos(angle),y - 8 * Math.sin(angle));
+      ctx.lineTo(tipX,tipY);
+      for (const wing of [-.65,.65]) {
+       ctx.moveTo(tipX,tipY);
+       ctx.lineTo(tipX - 6 * Math.cos(angle + wing),tipY - 6 * Math.sin(angle + wing));
+      }
+     }
+    }
+    ctx.stroke();
+   }
    ctx.save();ctx.globalCompositeOperation='destination-in';ctx.drawImage(seaMask,0,0,size.x,size.y);ctx.restore();
   }
   function animate(){cancelAnimationFrame(frame);if(layer==='off'||!field.length||document.hidden||reducedMotion)return;lastFrame=0;const tick=t=>{if(!lastFrame)lastFrame=t-33;const elapsed=t-lastFrame;if(elapsed>=32){draw(Math.min(2,elapsed/33));lastFrame=t;}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);}

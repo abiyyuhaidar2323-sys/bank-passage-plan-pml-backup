@@ -1,0 +1,146 @@
+const PMLBmkg = (() => {
+  const base = 'https://maritim.bmkg.go.id/marine2026-data/';
+  const format = new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
+  const stamp = value => Date.parse(String(value).replace(' UTC','Z').replace(' ','T'));
+  const wib = value => Number.isFinite(stamp(value)) ? format.format(stamp(value))+' WIB' : 'Tidak tersedia';
+  const show = (value,unit='') => value == null || value === '' ? 'Tidak tersedia' : value+unit;
+
+  function ringContains({lat,lng}, ring) {
+    let inside = false;
+    for (let i=0,j=ring.length-1;i<ring.length;j=i++) {
+      const [x,y]=ring[i], [a,b]=ring[j];
+      if ((y>lat)!==(b>lat) && lng<(a-x)*(lat-y)/(b-y)+x) inside=!inside;
+    }
+    return inside;
+  }
+  function areaAt(features,point) {
+    return features.find(({geometry:g}) => {
+      const polygons=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+      return polygons.some(([outer,...holes])=>ringContains(point,outer)&&!holes.some(r=>ringContains(point,r)));
+    });
+  }
+
+  function setup(map,wrap,panel,selectedDate) {
+    const toggle=document.createElement('button');
+    toggle.type='button';
+    toggle.textContent='Prakiraan Maritim BMKG';
+    toggle.setAttribute('aria-pressed','false');
+    panel.querySelector('.weather-source').after(toggle);
+    const card=document.createElement('section');
+    card.className='bmkg-card';
+    card.hidden=true;
+    card.innerHTML='<div class="bmkg-heading"><strong>Prakiraan Maritim BMKG</strong><button type="button" aria-label="Tutup BMKG">×</button></div><label>Prakiraan pelabuhan<select><option value="">Pilih pelabuhan</option></select></label><p role="status"></p><div data-result></div><p>Sumber: <a href="https://maritim.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a> · <a href="https://maritim.bmkg.go.id/warning/gelombang" target="_blank" rel="noopener">Peringatan gelombang resmi</a></p>';
+    wrap.append(card);
+    L.DomEvent.disableClickPropagation(card);
+    L.DomEvent.disableScrollPropagation(card);
+    const status=card.querySelector('[role=status]'), result=card.querySelector('[data-result]'), ports=card.querySelector('select');
+    const cache=new Map();
+    let controller, portIndex, current;
+    async function read(path,signal) {
+      const saved=cache.get(path);
+      if (saved && Date.now()-saved.at<600000) return saved.data;
+      const response=await fetch(base+path,{signal});
+      if (!response.ok) throw Error('BMKG HTTP '+response.status);
+      const data=await response.json();
+      cache.set(path,{at:Date.now(),data});
+      return data;
+    }
+    function render(data,kind,point) {
+      const rows=[1,2,3,4].flatMap(i=>data['forecast_day'+i]||[]).filter(r=>Number.isFinite(stamp(r.time))).sort((a,b)=>stamp(a.time)-stamp(b.time));
+      const title=document.createElement('strong');
+      title.textContent=(kind==='perairan'?'Perairan · ':'Pelabuhan · ')+data.name;
+      const coord=document.createElement('div');
+      coord.textContent=point.lat.toFixed(5)+', '+point.lng.toFixed(5);
+      const times=document.createElement('select');
+      times.setAttribute('aria-label','Waktu prakiraan BMKG');
+      rows.forEach((r,i)=>times.add(new Option(wib(r.time),i)));
+      const target=+selectedDate();
+      times.selectedIndex=rows.length && target>=stamp(data.valid_from) && target<stamp(data.valid_to)
+        ? rows.reduce((best,r,i)=>Math.abs(stamp(r.time)-target)<Math.abs(stamp(rows[best].time)-target)?i:best,0) : -1;
+      const values=document.createElement('dl');
+      const issued=document.createElement('small');
+      issued.textContent='Terbit '+wib(data.issued);
+      times.onchange=()=>{
+        const row=rows[times.selectedIndex];
+        values.replaceChildren();
+        status.textContent=row?'':rows.length?'Jam pilihan di luar cakupan. Pilih slot BMKG.':'Slot prakiraan tidak tersedia.';
+        if (!row) return;
+        const fields=[
+          ['Cuaca',show(row.weather)],['Angin dari',show(row.wind_from)+' · '+show(row.wind_speed,' kt')],
+          ['Gust',show(row.wind_gust,' kt')],['Arus ke',show(row.current_to)+' · '+show(row.current_speed,' kt')],
+          ['Gelombang',show(row.wave_height,' m')+' · '+show(row.wave_cat)],
+          ['Suhu',show(row.temp_avg,' °C')],['Kelembapan',show(row.rh_avg,'%')]
+        ];
+        if (kind==='pelabuhan') fields.push(['Visibilitas',show(row.visibility,' km')],['Pasang surut',show(row.tides,' m')]);
+        for (const [label,value] of fields) {
+          const dt=document.createElement('dt'),dd=document.createElement('dd');
+          dt.textContent=label;
+          dd.textContent=value;
+          values.append(dt,dd);
+        }
+      };
+      result.replaceChildren(title,coord,times,issued,values);
+      times.onchange();
+    }
+    async function lookup(kind,point,code) {
+      controller?.abort();
+      controller=new AbortController();
+      const {signal}=controller;
+      current=null;
+      result.replaceChildren();
+      status.textContent='Memuat prakiraan BMKG…';
+      try {
+        if (kind==='perairan') {
+          ports.value='';
+          const geo=await read('meta/wilmetos.min.geojson',signal);
+          if (signal.aborted) return;
+          code=areaAt(geo.features,point)?.properties.ID_MAR;
+        }
+        if (!code) {status.textContent='Titik di luar cakupan perairan BMKG.';return;}
+        const data=await read(kind+'/'+encodeURIComponent(code)+'.json',signal);
+        if (signal.aborted) return;
+        current={data,kind,point};
+        render(data,kind,point);
+      } catch {
+        if (!signal.aborted) status.textContent='Prakiraan BMKG gagal dimuat. Coba lagi.';
+      }
+    }
+    function close() {
+      controller?.abort();
+      card.hidden=true;
+      toggle.setAttribute('aria-pressed','false');
+    }
+    toggle.onclick=async()=>{
+      if (!card.hidden) return close();
+      card.hidden=false;
+      panel.hidden=true;
+      toggle.setAttribute('aria-pressed','true');
+      status.textContent='Ketuk laut atau waypoint, atau pilih pelabuhan.';
+      result.replaceChildren();
+      current=null;
+      ports.value='';
+      try {
+        if (portIndex) return;
+        const index=(await read('meta/pelabuhan.json')).features;
+        if (portIndex) return;
+        portIndex=index;
+        for (const {properties} of index) ports.add(new Option(properties.name,properties.code));
+      } catch {ports.options[0].textContent='Indeks gagal dimuat · buka ulang BMKG';}
+    };
+    card.querySelector('button').onclick=close;
+    ports.onchange=()=>{
+      const port=portIndex?.find(f=>f.properties.code===ports.value);
+      if (!port) return;
+      const [lng,lat]=port.geometry.coordinates;
+      lookup('pelabuhan',{lat,lng},ports.value);
+    };
+    map.on('click',event=>{
+      if (!card.hidden && !mapTool && !adding && !editing) lookup('perairan',event.latlng);
+    });
+    panel.querySelector('input[type=range]').addEventListener('input',()=>{
+      if (!card.hidden && current) render(current.data,current.kind,current.point);
+    });
+    return {waypoint:point=>{if (!card.hidden) lookup('perairan',point);}};
+  }
+  return {setup,areaAt,stamp,wib,show};
+})();

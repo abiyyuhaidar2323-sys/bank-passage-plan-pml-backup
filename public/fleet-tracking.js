@@ -21,9 +21,32 @@
   async function request(query) {
     const response = await fetch('/api/cls?' + query, { cache: 'no-store' });
     if (response.redirected) throw Error('Masuk dengan akun internal PML.');
-    const data = await response.json();
+    const data = await response.json().catch(() => { throw Error('Server PML tidak mengembalikan data tracking.'); });
     if (!response.ok) throw Error(data.error || 'Koneksi CLS gagal.');
     return data;
+  }
+
+  async function requestPositions(query, ids) {
+    if (query.get('mode') !== 'last') return request(query);
+    const result = { vessels: [], failedIds: [], fetchedAt: null };
+    let firstError;
+    for (let start = 0; start < ids.length; start += 5) {
+      const group = ids.slice(start, start + 5);
+      const params = new URLSearchParams(query);
+      params.set('ids', group.join(','));
+      try {
+        const data = await request(params);
+        result.vessels.push(...data.vessels);
+        result.failedIds.push(...data.failedIds);
+        result.fetchedAt = data.fetchedAt;
+      } catch (error) {
+        firstError ??= error;
+        result.failedIds.push(...group);
+      }
+      status.textContent = `Memuat posisi dari CLS… ${start + group.length}/${ids.length} diperiksa`;
+    }
+    if (!result.fetchedAt) throw firstError;
+    return result;
   }
 
   function visible() {
@@ -168,7 +191,7 @@
     status.textContent = 'Memuat posisi dari CLS…';
     render();
     try {
-      const data = await request(q);
+      const data = await requestPositions(q, ids);
       for (const id of ids) results.set(id, { state: data.failedIds.includes(id) ? 'Gagal dimuat' : 'Tidak ada posisi' });
       for (const v of data.vessels) {
         results.set(v.id, v);

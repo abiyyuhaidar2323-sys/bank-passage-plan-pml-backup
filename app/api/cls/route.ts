@@ -90,7 +90,8 @@ export async function GET(request: Request) {
   const mode = query.get("mode");
   if (mode === "last") {
     args.set("type", "3");
-    args.set("n", "1");
+    args.set("n", "2");
+    if (requested.length > 5) return reply({ error: "Maksimal 5 kapal per permintaan posisi terakhir." }, 400);
   } else {
     const maxHours = Number(env.PML_FLEET_MAX_HOURS);
     if (!Number.isFinite(maxHours) || maxHours <= 0) return reply({ error: "Batas histori menunggu konfirmasi CLS." }, 503);
@@ -111,9 +112,9 @@ export async function GET(request: Request) {
 
   // Keep each upstream request bounded and preserve successful results from other batches.
   const batchSize = Math.max(1, Math.min(20, Math.floor(Number(env.PML_FLEET_BATCH_SIZE) || 1)));
-  const vessels = [], failedIds = [];
-  for (let i = 0; i < requested.length; i += batchSize) {
-    const batch = requested.slice(i, i + batchSize);
+  const vessels: Array<(typeof pmlFleet)[number] & { track: Position[] }> = [];
+  const failedIds: string[] = [];
+  const fetchBatch = async (batch: typeof requested) => {
     const url = new URL("https://www.vms.web.id/vmap/api/get.php");
     url.search = args.toString();
     url.searchParams.set("user", userName!);
@@ -127,6 +128,13 @@ export async function GET(request: Request) {
       }
     } catch {
       failedIds.push(...batch.map(v => v.id));
+    }
+  };
+  if (mode === "last") {
+    await Promise.all(requested.map(vessel => fetchBatch([vessel])));
+  } else {
+    for (let i = 0; i < requested.length; i += batchSize) {
+      await fetchBatch(requested.slice(i, i + batchSize));
     }
   }
   return reply({ fetchedAt: new Date().toISOString(), vessels, failedIds });

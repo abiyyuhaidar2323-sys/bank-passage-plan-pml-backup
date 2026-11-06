@@ -150,7 +150,7 @@ async function getTracks(url: URL) {
     let response: Response;
     try {
       response = await fetch(url.toString(), {
-        signal: controller.signal, redirect: "error",
+        signal: controller.signal, redirect: "manual",
         headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0", Referer: "https://www.vms.web.id/" },
       });
     } finally {

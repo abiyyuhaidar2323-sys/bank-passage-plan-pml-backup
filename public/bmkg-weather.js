@@ -29,11 +29,11 @@ const PMLBmkg = (() => {
     const card=document.createElement('section');
     card.className='bmkg-card';
     card.hidden=true;
-    card.innerHTML='<div class="bmkg-heading"><strong>Prakiraan Maritim BMKG</strong><button type="button" aria-label="Tutup BMKG">×</button></div><label>Prakiraan pelabuhan<select><option value="">Pilih pelabuhan</option></select></label><p role="status"></p><div data-result></div><p>Sumber: <a href="https://maritim.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a> · <a href="https://maritim.bmkg.go.id/cuaca/peringatan/gelombang" target="_blank" rel="noopener">Peringatan gelombang resmi</a></p>';
+    card.innerHTML='<div class="bmkg-heading"><strong>Prakiraan Maritim BMKG</strong><button type="button" aria-label="Tutup BMKG">×</button></div><label>Layer BMKG per zona <select data-layer><option value="wave_height">Gelombang</option><option value="wind_speed">Angin</option><option value="current_speed">Arus</option></select></label><label>Jam layer <input data-time type="datetime-local" aria-label="Jam layer BMKG WIB"> WIB</label><p data-scale></p><label>Prakiraan pelabuhan<select><option value="">Pilih pelabuhan</option></select></label><p role="status"></p><div data-result></div><p>Sumber: <a href="https://maritim.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a> · <a href="https://maritim.bmkg.go.id/cuaca/peringatan/gelombang" target="_blank" rel="noopener">Peringatan gelombang resmi</a></p>';
     wrap.append(card);
     L.DomEvent.disableClickPropagation(card);
     L.DomEvent.disableScrollPropagation(card);
-    const status=card.querySelector('[role=status]'), result=card.querySelector('[data-result]'), ports=card.querySelector('select');
+    const status=card.querySelector('[role=status]'), result=card.querySelector('[data-result]'), ports=card.querySelector('select:not([data-layer])');
     const cache=new Map();
     let controller, portIndex, current;
     async function read(path,signal) {
@@ -45,6 +45,77 @@ const PMLBmkg = (() => {
       cache.set(path,{at:Date.now(),data});
       return data;
     }
+    const layerChoice=card.querySelector('[data-layer]');
+    const layerTime=card.querySelector('[data-time]');
+    const scale=card.querySelector('[data-scale]');
+    const overlay=L.layerGroup().addTo(map);
+    const colors=['#3186ad','#27a892','#e4b83d','#ed7951','#9c427d'];
+    const thresholds={wave_height:[.5,1,2,4],wind_speed:[5,10,20,30],current_speed:[.4,.8,1.6,2.4]};
+    let zones, zoneRequest;
+    const selectedTime=()=>layerTime.value ? Date.parse(layerTime.value+'+07:00') : +selectedDate();
+    async function refreshZones() {
+      if (card.hidden) return;
+      zoneRequest?.abort();
+      zoneRequest=new AbortController();
+      const {signal}=zoneRequest;
+      overlay.clearLayers();
+      const metric=layerChoice.value, target=selectedTime(), breaks=thresholds[metric];
+      const unit=metric==='wave_height'?'m':'kt';
+      scale.replaceChildren(...colors.map((color,i)=>{
+        const key=document.createElement('span');
+        key.style.cssText='border-bottom:3px solid '+color+';margin-right:7px';
+        key.textContent=(i===0?'<'+breaks[0]:i===4?breaks[3]+'+':breaks[i-1]+'–'+breaks[i])+' '+unit;
+        return key;
+      }));
+      const note=document.createElement('small');
+      note.textContent=' · Memuat zona…';
+      scale.append(note);
+      try {
+        if (!zones) {
+          const geo=await read('meta/wilmetos.min.geojson',signal);
+          if (signal.aborted) return;
+          zones=geo.features.filter(f=>f.properties.ID_MAR).map(feature=>({
+            feature,bounds:L.geoJSON(feature).getBounds()
+          }));
+        }
+        const bounds=map.getBounds(), center=map.getCenter();
+        const visible=zones.filter(z=>z.bounds.intersects(bounds)).sort((a,b)=>
+          center.distanceTo(a.bounds.getCenter())-center.distanceTo(b.bounds.getCenter()));
+        let painted=0;
+        for (let i=0;i<Math.min(24,visible.length);i+=6) {
+          if (signal.aborted) return;
+          await Promise.all(visible.slice(i,Math.min(i+6,24)).map(async ({feature})=>{
+            try {
+              const code=encodeURIComponent(feature.properties.ID_MAR);
+              const data=await read('perairan/'+code+'.json',signal);
+              if (signal.aborted || target<stamp(data.valid_from) || target>=stamp(data.valid_to)) return;
+              const rows=[1,2,3,4].flatMap(day=>data['forecast_day'+day]||[]);
+              const row=rows.reduce((best,item)=>stamp(item.time)<=target &&
+                (!best||stamp(item.time)>stamp(best.time))?item:best,null);
+              const value=row?.[metric];
+              if (!Number.isFinite(value)) return;
+              const color=colors[breaks.filter(limit=>value>=limit).length];
+              const label=document.createElement('span');
+              const direction=metric==='wind_speed'?row.wind_from:metric==='current_speed'?row.current_to:null;
+              label.textContent=data.name+' · '+value+' '+unit+(direction?' · '+direction:'')+' · '+wib(row.time);
+              L.geoJSON(feature,{style:{color,weight:1,fillOpacity:.38},bubblingMouseEvents:false})
+                .bindTooltip(label,{sticky:true}).on('click',event=>lookup('perairan',event.latlng,feature.properties.ID_MAR)).addTo(overlay);
+              painted++;
+            } catch { /* Leave unavailable zones transparent. */ }
+          }));
+        }
+        if (!signal.aborted) note.textContent=painted?' · '+painted+' zona'+(visible.length>24?' · perbesar untuk zona lain':''):' · Tidak ada data untuk area atau jam ini.';
+      } catch {
+        if (!signal.aborted) note.textContent=' · Layer zona gagal dimuat.';
+      }
+    }
+    map.on('moveend',refreshZones);
+    layerChoice.onchange=refreshZones;
+    layerTime.onchange=()=>{
+      refreshZones();
+      if (current) render(current.data,current.kind,current.point);
+    };
+
     function render(data,kind,point) {
       const rows=[1,2,3,4].flatMap(i=>data['forecast_day'+i]||[]).filter(r=>Number.isFinite(stamp(r.time))).sort((a,b)=>stamp(a.time)-stamp(b.time));
       const title=document.createElement('strong');
@@ -54,7 +125,7 @@ const PMLBmkg = (() => {
       const times=document.createElement('select');
       times.setAttribute('aria-label','Waktu prakiraan BMKG');
       rows.forEach((r,i)=>times.add(new Option(wib(r.time),i)));
-      const target=+selectedDate();
+      const target=selectedTime();
       times.selectedIndex=rows.length && target>=stamp(data.valid_from) && target<stamp(data.valid_to)
         ? rows.reduce((best,r,i)=>Math.abs(stamp(r.time)-target)<Math.abs(stamp(rows[best].time)-target)?i:best,0) : -1;
       const values=document.createElement('dl');
@@ -90,8 +161,8 @@ const PMLBmkg = (() => {
       result.replaceChildren();
       status.textContent='Memuat prakiraan BMKG…';
       try {
-        if (kind==='perairan') {
-          ports.value='';
+        if (kind==='perairan') ports.value='';
+        if (kind==='perairan' && !code) {
           const geo=await read('meta/wilmetos.min.geojson',signal);
           if (signal.aborted) return;
           code=areaAt(geo.features,point)?.properties.ID_MAR;
@@ -107,6 +178,8 @@ const PMLBmkg = (() => {
     }
     function close() {
       controller?.abort();
+      zoneRequest?.abort();
+      overlay.clearLayers();
       card.hidden=true;
       toggle.setAttribute('aria-pressed','false');
     }
@@ -115,6 +188,8 @@ const PMLBmkg = (() => {
       card.hidden=false;
       panel.hidden=true;
       toggle.setAttribute('aria-pressed','true');
+      panel.querySelector('[data-weather=off]').click();
+      refreshZones();
       status.textContent='Ketuk laut atau waypoint, atau pilih pelabuhan.';
       result.replaceChildren();
       current=null;
@@ -138,7 +213,10 @@ const PMLBmkg = (() => {
       if (!card.hidden && !mapTool && !adding && !editing) lookup('perairan',event.latlng);
     });
     panel.querySelector('input[type=range]').addEventListener('input',()=>{
-      if (!card.hidden && current) render(current.data,current.kind,current.point);
+      if (!card.hidden && !layerTime.value) {
+        refreshZones();
+        if (current) render(current.data,current.kind,current.point);
+      }
     });
     return {waypoint:point=>{if (!card.hidden) lookup('perairan',point);}};
   }

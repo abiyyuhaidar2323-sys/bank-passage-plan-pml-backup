@@ -29,7 +29,7 @@ const PMLBmkg = (() => {
     const card=document.createElement('section');
     card.className='bmkg-card';
     card.hidden=true;
-    card.innerHTML='<div class="bmkg-heading"><strong>Prakiraan Maritim BMKG</strong><button type="button" aria-label="Tutup BMKG">×</button></div><label>Prakiraan pelabuhan<select><option value="">Pilih pelabuhan</option></select></label><p role="status"></p><div data-result></div><p>Sumber: <a href="https://maritim.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a> · <a href="https://maritim.bmkg.go.id/warning/gelombang" target="_blank" rel="noopener">Peringatan gelombang resmi</a></p>';
+    card.innerHTML='<div class="bmkg-heading"><strong>Prakiraan Maritim BMKG</strong><button type="button" aria-label="Tutup BMKG">×</button></div><label>Prakiraan pelabuhan<select><option value="">Pilih pelabuhan</option></select></label><p role="status"></p><div data-result></div><p>Sumber: <a href="https://maritim.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a> · <a href="https://maritim.bmkg.go.id/cuaca/peringatan/gelombang" target="_blank" rel="noopener">Peringatan gelombang resmi</a></p>';
     wrap.append(card);
     L.DomEvent.disableClickPropagation(card);
     L.DomEvent.disableScrollPropagation(card);

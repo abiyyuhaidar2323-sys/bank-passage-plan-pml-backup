@@ -78,3 +78,4 @@ h1 { font-size: 19px; margin-bottom: 3px; }
 .bmkg-card select{display:block;width:100%;margin:4px 0;padding:5px}
 .bmkg-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:6px 0}
 .bmkg-card dd{margin:0}
+.bmkg-direction-arrow span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff;color:#123453;border:1px solid #123453;font:bold 22px/1 Arial,sans-serif;box-shadow:0 1px 4px #12345360}

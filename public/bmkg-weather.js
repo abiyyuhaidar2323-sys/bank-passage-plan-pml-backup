@@ -46,10 +46,17 @@ const PMLBmkg = (() => {
     const overlay=L.layerGroup().addTo(map);
     const colors=['#3186ad','#27a892','#e4b83d','#ed7951','#9c427d'];
     const thresholds={wave_height:[.5,1,2,4],wind_speed:[5,10,20,30],current_speed:[.4,.8,1.6,2.4]};
-    let zones, zoneRequest;
+    let zones, zoneRequest, active=false;
+    const settings=document.createElement('button');
+    settings.type='button';
+    settings.textContent='Pengaturan BMKG';
+    settings.hidden=true;
+    settings.onclick=()=>open();
+    panel.querySelector('.weather-source').after(settings);
+    const compass=['utara','utara timur laut','timur laut','timur timur laut','timur','timur tenggara','tenggara','selatan tenggara','selatan','selatan barat daya','barat daya','barat barat daya','barat','barat barat laut','barat laut','utara barat laut'];
     const selectedTime=()=>layerTime.value ? Date.parse(layerTime.value+'+07:00') : +selectedDate();
     async function refreshZones() {
-      if (card.hidden) return;
+      if (!active) return;
       zoneRequest?.abort();
       zoneRequest=new AbortController();
       const {signal}=zoneRequest;
@@ -95,6 +102,23 @@ const PMLBmkg = (() => {
               label.textContent=data.name+' · '+value+' '+unit+(direction?' · '+direction:'')+' · '+wib(row.time);
               L.geoJSON(feature,{style:{color,weight:1,fillOpacity:.38},bubblingMouseEvents:false})
                 .bindTooltip(label,{sticky:true}).on('click',event=>lookup('perairan',event.latlng,feature.properties.ID_MAR)).addTo(overlay);
+              const heading=compass.indexOf(String(direction||'').trim().toLowerCase().replace(/\s+/g,' '));
+              if (heading>=0 && value>0) {
+                const extent=L.geoJSON(feature).getBounds();
+                const view=map.getBounds();
+                const south=Math.max(extent.getSouth(),view.getSouth()), north=Math.min(extent.getNorth(),view.getNorth());
+                const west=Math.max(extent.getWest(),view.getWest()), east=Math.min(extent.getEast(),view.getEast());
+                const fractions=[.5,.25,.75,.125,.875];
+                const point=fractions.flatMap(y=>fractions.map(x=>({
+                  lat:south+(north-south)*y,lng:west+(east-west)*x
+                }))).find(point=>areaAt([feature],point));
+                if (point) {
+                  const angle=heading*22.5+(metric==='wind_speed'?180:0);
+                  const icon=L.divIcon({className:'bmkg-direction-arrow',iconSize:[28,28],iconAnchor:[14,14],
+                    html:'<span style="transform:rotate('+angle+'deg)">↑</span>'});
+                  L.marker(point,{icon,interactive:false,keyboard:false}).addTo(overlay);
+                }
+              }
               painted++;
             } catch { /* Leave unavailable zones transparent. */ }
           }));
@@ -172,6 +196,8 @@ const PMLBmkg = (() => {
       }
     }
     function close() {
+      active=false;
+      settings.hidden=true;
       controller?.abort();
       zoneRequest?.abort();
       overlay.clearLayers();
@@ -179,6 +205,8 @@ const PMLBmkg = (() => {
     }
     async function open() {
       if (!card.hidden) return;
+      active=true;
+      settings.hidden=false;
       card.hidden=false;
       panel.hidden=true;
       refreshZones();
@@ -195,9 +223,8 @@ const PMLBmkg = (() => {
       } catch {ports.options[0].textContent='Indeks gagal dimuat · buka ulang BMKG';}
     }
     card.querySelector('button').onclick=()=>{
-      close();
-      const source=panel.querySelector('[data-provider]');
-      source.value=source.dataset.previous || 'openmeteo';
+      controller?.abort();
+      card.hidden=true;
     };
     ports.onchange=()=>{
       const port=portIndex?.find(f=>f.properties.code===ports.value);

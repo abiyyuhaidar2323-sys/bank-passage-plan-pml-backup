@@ -75,7 +75,7 @@ export async function GET(request: Request) {
     const match = /^(\d+):(\d+)$/.exec(pair.trim());
     if (match) verified.set(match[1], match[2]);
   }
-  const userName = env.CLS_VMS_USER, password = env.CLS_VMS_PASSWORD;
+  const userName = env.CLS_VMS_USER?.trim(), password = env.CLS_VMS_PASSWORD;
   const configured = Boolean(userName && password);
   if (query.get("roster") === "1") return reply({
     configured, roster: pmlFleet.map(v => ({ ...v, verified: verified.has(v.id) })),
@@ -126,7 +126,11 @@ export async function GET(request: Request) {
         const track = tracks.get(verified.get(vessel.id)!);
         if (track?.length) vessels.push({ ...vessel, track });
       }
-    } catch {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const reason = /^CLS_(HTTP_[0-9]{3}|REJECTED|FORMAT|JSON)$/.test(message)
+        ? message : error instanceof Error ? error.name : "UnknownError";
+      console.warn("CLS upstream request failed", { reason, mode, count: batch.length });
       failedIds.push(...batch.map(v => v.id));
     }
   };
@@ -141,16 +145,28 @@ export async function GET(request: Request) {
 }
 
 async function getTracks(url: URL) {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(45000), redirect: "error",
-      headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0", Referer: "https://www.vms.web.id/" },
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        signal: controller.signal, redirect: "error",
+        headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0", Referer: "https://www.vms.web.id/" },
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
     if (!response.ok) throw new Error(`CLS_HTTP_${response.status}`);
     const length = Number(response.headers.get("content-length") || 0);
     if (length > 5_000_000) throw new Error("response too large");
     const body = await response.text();
     if (body.length > 5_000_000) throw new Error("response too large");
-    const result = JSON.parse(body) as { data?: unknown; error?: unknown };
+    let result: { data?: unknown; error?: unknown };
+    try {
+      result = JSON.parse(body);
+    } catch {
+      throw new Error("CLS_JSON");
+    }
     if (result.error) throw new Error("CLS_REJECTED");
     if (!Array.isArray(result.data)) throw new Error("CLS_FORMAT");
     const groups = new Map<string, Position[]>();

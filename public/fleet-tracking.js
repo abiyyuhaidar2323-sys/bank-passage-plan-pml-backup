@@ -1,6 +1,7 @@
 (() => {
   const el = id => document.getElementById('fleet-' + id);
   const panel = el('panel'), mode = el('mode'), detail = el('detail'), status = el('status');
+  panel.before(detail);
   const selected = new Set();
   const results = new Map();
   let roster = [], rosterLoaded = false, configured = false, loading = false;
@@ -106,7 +107,12 @@
     detail.replaceChildren();
     const title = document.createElement('h3');
     title.textContent = v.name + ' (' + v.id + ')';
-    detail.append(title);
+    const heading = document.createElement('div');
+    heading.className = 'fleet-detail-heading';
+    const close = button('×', () => { detail.hidden = true; });
+    close.setAttribute('aria-label', 'Tutup detail kapal');
+    heading.append(title, close);
+    detail.append(heading);
     for (const label of ['Data', 'Sensor', 'Lokasi', 'Cuaca']) {
       const b = button(label, () => show(v, index, label, false));
       b.setAttribute('aria-pressed', String(label === tab));
@@ -201,7 +207,7 @@
         marker.getElement()?.querySelector('span')?.style.setProperty('transform', `rotate(${p.heading ?? 0}deg)`);
         const label = document.createElement('span');
         label.textContent = v.name + (stopped ? ' · 0 kn' : '');
-        marker.bindTooltip(label, { permanent: true, direction: 'right', offset: [16, 0], className: 'cls-vessel-label' }).on('click', () => { panel.hidden = false; el('toggle').setAttribute('aria-expanded', 'true'); show(v, v.track.length - 1); });
+        marker.bindTooltip(label, { permanent: true, direction: 'right', offset: [16, 0], className: 'cls-vessel-label' }).on('click', () => { panel.hidden = true; el('toggle').setAttribute('aria-expanded', 'false'); show(v, v.track.length - 1); });
       }
       if (data.vessels.length) map.fitBounds(data.vessels.map(v => { const p = v.track.at(-1); return [p.lat, p.lon]; }), { maxZoom: 11, padding: [30, 30] });
       const range = q.has('d1') ? ` · ${q.get('d1')} – ${q.get('d2')} WIB` : q.has('h') ? ` · ${q.get('h')} jam terakhir` : ' · Posisi terakhir';

@@ -88,22 +88,24 @@ export async function GET(request: Request) {
 
   const args = new URLSearchParams();
   const mode = query.get("mode");
+  if (requested.length > 5) return reply({ error: "Maksimal 5 kapal per permintaan." }, 400);
   if (mode === "last") {
     args.set("type", "3");
     args.set("n", "2");
     if (requested.length > 5) return reply({ error: "Maksimal 5 kapal per permintaan posisi terakhir." }, 400);
   } else {
-    const maxHours = Number(env.PML_FLEET_MAX_HOURS);
+    const maxHours = Number(env.PML_FLEET_MAX_HOURS || 744);
     if (!Number.isFinite(maxHours) || maxHours <= 0) return reply({ error: "Batas histori menunggu konfirmasi CLS." }, 503);
     if (mode === "hours") {
       const hours = Number(query.get("h"));
       if (!Number.isInteger(hours) || hours < 1 || hours > maxHours) return reply({ error: `Batas histori ${maxHours} jam.` }, 400);
       args.set("type", "1");
-      args.set("h", String(hours));
+      args.set("d", String(Math.floor(hours / 24)));
+      args.set("h", String(hours % 24));
     } else if (mode === "range") {
       const start = query.get("d1") || "", end = query.get("d2") || "";
       const duration = dateWib(end) - dateWib(start);
-      if (!(duration >= 0 && duration < maxHours * 3600000)) return reply({ error: `Periode WIB tidak valid atau melebihi ${maxHours} jam.` }, 400);
+      if (!(duration >= 0 && duration <= maxHours * 3600000)) return reply({ error: `Periode WIB tidak valid atau melebihi ${maxHours} jam.` }, 400);
       args.set("type", "2");
       args.set("d1", start);
       args.set("d2", end);
@@ -111,7 +113,6 @@ export async function GET(request: Request) {
   }
 
   // Keep each upstream request bounded and preserve successful results from other batches.
-  const batchSize = Math.max(1, Math.min(20, Math.floor(Number(env.PML_FLEET_BATCH_SIZE) || 1)));
   const vessels: Array<(typeof pmlFleet)[number] & { track: Position[] }> = [];
   const failedIds: string[] = [];
   const fetchBatch = async (batch: typeof requested) => {
@@ -134,13 +135,7 @@ export async function GET(request: Request) {
       failedIds.push(...batch.map(v => v.id));
     }
   };
-  if (mode === "last") {
-    await Promise.all(requested.map(vessel => fetchBatch([vessel])));
-  } else {
-    for (let i = 0; i < requested.length; i += batchSize) {
-      await fetchBatch(requested.slice(i, i + batchSize));
-    }
-  }
+  await Promise.all(requested.map(vessel => fetchBatch([vessel])));
   return reply({ fetchedAt: new Date().toISOString(), vessels, failedIds });
 }
 
@@ -170,7 +165,8 @@ async function getTracks(url: URL) {
     if (result.error) throw new Error("CLS_REJECTED");
     if (!Array.isArray(result.data)) throw new Error("CLS_FORMAT");
     const groups = new Map<string, Position[]>();
-    for (const item of result.data.slice(0, 10000)) {
+    if (result.data.length > 10000) throw new Error("CLS_TOO_MANY_REPORTS");
+    for (const item of result.data) {
       const p = parsePosition(item);
       if (!p) continue;
       const positions = groups.get(p.txid) || [];

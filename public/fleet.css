@@ -33,3 +33,6 @@
 #fleet-detail button{font-size:11px;padding:4px;margin:3px 2px 0 0}
 .map-tool-panel{position:absolute;z-index:690;left:14px;bottom:112px;max-width:calc(100% - 28px);background:#fff;padding:8px;border:1px solid #c7d5e7;border-radius:8px}
 #measure-result{display:block;max-height:120px;overflow:auto;margin-bottom:5px}
+
+.cls-ship-icon.stopped{border-color:#c47713;color:#c47713;background:#fff3d6}
+.cls-vessel-label{font-weight:700;font-size:11px;color:#163852;background:#fffffff0;border:1px solid #c8d9df;padding:3px 6px;box-shadow:0 1px 4px #1233}

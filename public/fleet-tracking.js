@@ -27,7 +27,6 @@
   }
 
   async function requestPositions(query, ids) {
-    if (query.get('mode') !== 'last') return request(query);
     const result = { vessels: [], failedIds: [], fetchedAt: null };
     let firstError;
     for (let start = 0; start < ids.length; start += 5) {
@@ -196,10 +195,13 @@
       for (const v of data.vessels) {
         results.set(v.id, v);
         const p = v.track.at(-1);
-        const icon = L.divIcon({ className: 'cls-ship-icon' + (age(p) >= 360 ? ' stale' : ''), html: '<span>▲</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
+        const stopped = p.speed === 0;
+        const icon = L.divIcon({ className: 'cls-ship-icon' + (stopped ? ' stopped' : '') + (age(p) >= 360 ? ' stale' : ''), html: stopped ? '<span>●</span>' : '<span>▲</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
         const marker = L.marker([p.lat, p.lon], { icon }).addTo(vessels);
         marker.getElement()?.querySelector('span')?.style.setProperty('transform', `rotate(${p.heading ?? 0}deg)`);
-        marker.bindTooltip(v.name).on('click', () => { panel.hidden = false; el('toggle').setAttribute('aria-expanded', 'true'); show(v, v.track.length - 1); });
+        const label = document.createElement('span');
+        label.textContent = v.name + (stopped ? ' · 0 kn' : '');
+        marker.bindTooltip(label, { permanent: true, direction: 'right', offset: [16, 0], className: 'cls-vessel-label' }).on('click', () => { panel.hidden = false; el('toggle').setAttribute('aria-expanded', 'true'); show(v, v.track.length - 1); });
       }
       if (data.vessels.length) map.fitBounds(data.vessels.map(v => { const p = v.track.at(-1); return [p.lat, p.lon]; }), { maxZoom: 11, padding: [30, 30] });
       const range = q.has('d1') ? ` · ${q.get('d1')} – ${q.get('d2')} WIB` : q.has('h') ? ` · ${q.get('h')} jam terakhir` : ' · Posisi terakhir';

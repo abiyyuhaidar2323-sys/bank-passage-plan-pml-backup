@@ -37,8 +37,12 @@ h1 { font-size: 19px; margin-bottom: 3px; }
 }
 .maptools #mapfull:hover { background: #1734b5; }
 .maptools #mapfull:focus-visible { outline: 2px solid #2344d4; outline-offset: 3px; }
-@media (min-width: 1151px) {
-  .workspace { height: calc(100vh - 102px); }
+.workspace { height: auto; }
+@media (min-width: 701px) and (max-width: 1250px) {
+  .workspace > .sidebar { grid-area: 1 / 1; }
+  .workspace > .center { grid-area: 1 / 2; }
+  .workspace > .editor { grid-area: 2 / 1 / auto / -1; }
+  .workspace.map-wide > .center { grid-column: 1; }
 }
 @media (max-width: 650px) {
   header { height: auto; padding: 10px 12px; }

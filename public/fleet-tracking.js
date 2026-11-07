@@ -113,6 +113,7 @@
     }
   }
 
+  let vesselMiniPopup;
   function show(v, index, tab = 'Data', center = true) {
     const p = v.track[index];
     if (center) {
@@ -138,7 +139,7 @@
     title.textContent = v.name + ' (' + v.id + ')';
     const heading = document.createElement('div');
     heading.className = 'fleet-detail-heading';
-    const close = button('×', () => { detail.hidden = true; });
+    const close = button('×', () => { detail.hidden = true; vesselMiniPopup?.remove(); });
     close.setAttribute('aria-label', 'Tutup detail kapal');
     heading.append(title, close);
     detail.append(heading);
@@ -177,6 +178,10 @@
       next.disabled = index === v.track.length - 1;
       detail.append(prev, ' ' + (index + 1) + '/' + v.track.length + ' ', next);
     }
+    vesselMiniPopup?.remove();
+    vesselMiniPopup = L.tooltip({permanent:true,interactive:true,direction:'bottom',offset:[55,18],className:'fleet-mini-popup',opacity:1}).setLatLng([p.lat,p.lon]).setContent(detail).addTo(map);
+    L.DomEvent.disableClickPropagation(detail);
+    L.DomEvent.disableScrollPropagation(detail);
   }
 
   function period() {
@@ -222,6 +227,7 @@
     vessels.clearLayers();
     track.clearLayers();
     detail.hidden = true;
+    vesselMiniPopup?.remove();
     status.textContent = 'Memuat posisi dari CLS…';
     render();
     try {

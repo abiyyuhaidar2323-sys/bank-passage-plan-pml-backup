@@ -16,6 +16,7 @@
       : 92;
     dock.style.bottom = Math.max(92, bottom) + 'px';
     dock.style.maxHeight = Math.max(120, wrap.clientHeight - bottom - 14) + 'px';
+    dock.style.setProperty('--fleet-space', Math.max(120, wrap.clientHeight - bottom - 58) + 'px');
   }
   if (typeof ResizeObserver !== 'undefined') {
     const observer = new ResizeObserver(positionFleetDock);
@@ -23,6 +24,13 @@
     if (legend) observer.observe(legend);
   }
   positionFleetDock();
+  const chart = document.querySelector('.nautical-options');
+  chart?.addEventListener('toggle', () => {
+    if (chart.open) {
+      panel.hidden = true;
+      el('toggle').setAttribute('aria-expanded', 'false');
+    }
+  });
   const selected = new Set();
   const results = new Map();
   let roster = [], rosterLoaded = false, configured = false, loading = false;
@@ -241,6 +249,11 @@
 
   el('toggle').onclick = async () => {
     panel.hidden = !panel.hidden;
+    if (!panel.hidden) {
+      const chart = document.querySelector('.nautical-options');
+      if (chart) chart.open = false;
+      document.querySelector('.map-tool-menu')?.removeAttribute('open');
+    }
     el('toggle').setAttribute('aria-expanded', String(!panel.hidden));
     if (panel.hidden || rosterLoaded || loading) return;
     loading = true;

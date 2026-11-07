@@ -1,6 +1,5 @@
 import { env } from "cloudflare:workers";
 
-import { getChatGPTUser } from "../../chatgpt-auth";
 import { pmlFleet } from "../../../lib/pml-fleet";
 
 export const dynamic = "force-dynamic";
@@ -64,11 +63,7 @@ function dateWib(value: string) {
 }
 
 export async function GET(request: Request) {
-  const user = await getChatGPTUser();
-  if (!user) return reply({ error: "Masuk dengan akun internal PML." }, 401);
-  const allowed = (env.PML_FLEET_USERS || "").split(",").map(email => email.trim().toLowerCase());
-  if (!allowed.includes(user.email.toLowerCase())) return reply({ error: "Akses Fleet Tracking belum diberikan." }, 403);
-
+  // Public read access is intentional; upstream credentials stay server-side.
   const query = new URL(request.url).searchParams;
   const verified = new Map<string, string>();
   for (const pair of (env.PML_FLEET_MAPPING || "").split(",")) {

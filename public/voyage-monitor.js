@@ -12,7 +12,7 @@ document.querySelector('.mapwrap').append(dialog);
 let dialogId=null;
 async function load(){
  if(fetching)return fetching;
- fetching=(async()=>{const r=await fetch('/api/voyages',{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.message||'Gagal memuat voyage');d.voyages.forEach(v=>{if(v.revision>=(records.get(v.vesselId)?.revision||0))records.set(v.vesselId,v);});loaded=true;return d;})().finally(()=>fetching=null);
+ fetching=(async()=>{const r=await fetch('/api/voyages',{cache:'no-store'});const d=await r.json();if(!r.ok){const error=Error(d.message||'Gagal memuat voyage');error.accessDenied=r.status===401||r.status===403;throw error;}d.voyages.forEach(v=>{if(v.revision>=(records.get(v.vesselId)?.revision||0))records.set(v.vesselId,v);});loaded=true;return d;})().finally(()=>fetching=null);
  return fetching;
 }
 function view(id){
@@ -97,7 +97,7 @@ async function open(id){dialogId=id;message.textContent='Memuat voyage…';body.
 window.PMLVoyage={open(v){if(!fleet.has(v.id))fleet.set(v.id,v);open(v.id);},select(v,index,detail){fleet.set(v.id,v);activeId=v.id;selectedDetail=detail;draw();mini();if(!loaded)load().then(()=>{draw();mini();}).catch(()=>{});},clear(){activeId=null;selectedDetail=null;group?.clearLayers();}};
 window.addEventListener('pml:fleet-update',async e=>{
  e.detail.vessels.forEach(v=>fleet.set(v.id,v));
- try{await load();for(const v of e.detail.vessels){while(busy)await new Promise(resolve=>setTimeout(resolve,100));if(records.get(v.id)?.state==='active')await mutate(v.id,'progress',{track:reports(v.id)});}draw();mini();}catch(e){if(typeof toast==='function')toast('Voyage: '+e.message);}
+ try{await load();for(const v of e.detail.vessels){while(busy)await new Promise(resolve=>setTimeout(resolve,100));if(records.get(v.id)?.state==='active')await mutate(v.id,'progress',{track:reports(v.id)});}draw();mini();}catch(e){if(!e.accessDenied&&typeof toast==='function')toast('Voyage: '+e.message);}
 });
 // Only re-evaluate age locally; no additional position polling.
 setInterval(()=>{draw();mini();},60000);

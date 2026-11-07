@@ -127,3 +127,13 @@ body>header .eyebrow{font-size:9px;letter-spacing:1.2px}
 .editor .coordinate-table td button{font-size:10px;min-height:24px;line-height:1.3}
 @media(min-width:1500px){.center .voyage{grid-template-columns:110px minmax(170px,1fr) minmax(180px,1fr);align-items:start}.center .arrival{grid-column:auto;border-top:0;border-left:1px solid var(--line);padding:0 0 0 9px}}
 @media(max-width:700px){body>header{height:auto;min-height:54px}.sidebar input,.editor input,.center .voyage input{font-size:16px;min-height:36px;height:36px}}
+/* Collapse the chart container itself, including Safari fullscreen layout. */
+.mapwrap .nautical-options:not([open]){
+ top:auto!important;bottom:112px!important;height:auto!important;min-height:0!important;
+ max-height:none!important;overflow:visible!important;display:block!important;
+}
+.mapwrap .nautical-options:not([open])>:not(summary){display:none!important}
+.mapwrap .nautical-options:not([open])>summary{
+ position:static!important;display:block!important;margin:0!important;padding:0!important;
+}
+@media(max-width:700px){.mapwrap .nautical-options:not([open]){bottom:112px!important}}

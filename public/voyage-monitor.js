@@ -1,4 +1,4 @@
-import {mountWeatherETA} from './weather-eta-ui.js?v=1';
+import {mountWeatherETA} from './weather-eta-ui.js?v=2';
 const records=new Map(),fleet=new Map();
 let canEdit=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
 const $=s=>document.querySelector(s),node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};

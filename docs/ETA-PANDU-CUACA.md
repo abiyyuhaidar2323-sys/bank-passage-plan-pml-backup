@@ -42,3 +42,36 @@ This is an experimental scenario ETA anchored to a company KPI, not validation a
 - Browser QA: production UI module in local fixture with explicitly simulated position, real captured forecasts. Loaded and ballast calculations, invalidating results on condition change, and readable tables at 390px iframe viewport verified. Desktop fixture also verified. No physical iPhone/native-fullscreen test. No live CLS voyage created.
 - Direct provider requests succeeded; end-to-end preview proxy request from executor could not connect to the managed preview's localhost. Proxy contract tested with real provider fixtures and mocked fetch. Production proxy response remains to be observed.
 - Temporary QA assets removed from public before build; fixture harness retained in tests/fixtures for local reproduction only.
+
+## Perbaikan 8 November 2026 — pandu-v2-hourly
+
+Log produksi mengonfirmasi `/api/weather-voyage` mengembalikan 502 sebelum
+segmen pertama; pesan lama menyamakan kegagalan transport dengan kekurangan
+horizon prakiraan. Request produk yang sama langsung ke Open-Meteo berhasil.
+Jalur utama kini sama dengan overlay peta: browser meminta produk publik langsung,
+server menjadi cadangan. Server memakai redirect manual, retry terbatas untuk
+5xx/network/timeout, dan kode kegagalan terstruktur. Penyebab transport server
+secara lebih spesifik belum terverifikasi; jangan menyebut API cuaca tidak punya data.
+
+Dua produk diminta hourly, 7 hari prakiraan dan 1 hari sebelumnya untuk laporan
+terakhir di sekitar pergantian tanggal. Metadata satuan dipertahankan. Cache lokasi
+5 menit dan pembatalan tetap berlaku. Tidak ada identitas kapal/kredensial CLS
+pada permintaan Open-Meteo.
+
+Integrasi membagi rute rhumb menjadi segmen maksimal 2 NM dan langkah waktu
+maksimal satu jam dari timestamp posisi. Durasi langkah diiterasi dengan cuaca
+midpoint temporal; jika melintasi waypoint, langkah dipecah mengikuti belokan.
+Cakupan data dicek sampai ujung langkah. Timeline berisi posisi awal, setiap jam
+berikutnya, dan posisi tiba; setiap baris mempunyai posisi proyeksi, SOG, sisa NM,
+angin/arus/gelombang pada jam itu, serta koordinat titik prakiraan. Prakiraan spasial
+memakai titik tengah segmen (hingga 1 NM sepanjang rute dari posisi proyeksi),
+bukan mengklaim grid model beresolusi lebih tinggi.
+
+Validasi: browser mendapatkan 192 slot pada dua koordinat sekitar Sulawesi;
+UI lebar 390px menyelesaikan skenario 6 NM Laut Jawa menggunakan request langsung
+nyata, posisi simulasi. Simulasi 130,5 NM menguji deret per jam dengan fixture
+prakiraan nyata di satu lokasi (bukan validasi cuaca spasial sepanjang rute).
+Tes memeriksa belokan, waktu tidak melompat, tiba akhir, perubahan cuaca,
+cakupan endpoint, pembatalan, fallback transport dan kegagalan kedua jalur.
+Belum diverifikasi pada perangkat iPhone fisik atau seluruh voyage produksi.
+Model laju tetap eksperimental, belum tervalidasi terhadap pelayaran aktual PML.

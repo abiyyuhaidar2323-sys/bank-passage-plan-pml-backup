@@ -2,3 +2,5 @@
 .voyage-dialog{box-sizing:border-box}
 #fleet-panel .fleet-identity{white-space:nowrap}#fleet-panel .fleet-voyage-button{display:inline-block!important;min-height:20px!important;height:20px!important;padding:2px 5px!important;margin:0 0 0 5px!important;font-size:9px!important;line-height:1!important;border-radius:5px!important}.voyage-dialog input[type=datetime-local]{max-width:100%;appearance:none;-webkit-appearance:none}
 .weather-eta-output{margin:8px 0;padding:8px;border:1px solid #c4d9ea;border-radius:8px;background:#fff}.voyage-dialog details{margin:9px 0;padding:7px;border:1px solid #dce7f0;border-radius:7px}.voyage-dialog summary{cursor:pointer;font-size:11px;font-weight:600}.voyage-dialog a{font-size:11px;color:#075985}.weather-eta-output strong{color:#075985}
+
+.weather-hourly-list{max-height:340px;overflow:auto;overscroll-behavior:contain}.weather-hourly-row{padding:8px 0;border-bottom:1px solid #dce6ee;font-size:12px;line-height:1.4}.weather-hourly-row p{margin:3px 0!important}.weather-hourly-row small{font-size:10px;color:#60768a}.weather-eta-output details>summary{cursor:pointer}

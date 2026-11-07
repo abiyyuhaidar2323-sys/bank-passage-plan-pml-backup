@@ -56,7 +56,11 @@ function field(form,label,type,value){const l=node('label',label),input=node(typ
 function config(id){
  body.replaceChildren();const old=records.get(id);const form=node('form');form.className='voyage-form';
  const routes=all.filter(r=>r.points?.length>=2),routeSelect=field(form,'Passage plan','select');
- routes.forEach((r,i)=>{const o=node('option',r.title+' · '+r.vessel);o.value=i;routeSelect.append(o);});
+ const auto=typeof route!=='undefined'&&route?.points?.length>=2?JSON.parse(JSON.stringify({...route,points:typeof points!=='undefined'?points:route.points})):null;
+ const search=field(form,'Cari passage plan','search');search.placeholder='Nama rute, pelabuhan atau kapal';routeSelect.parentElement.before(search.parentElement);
+ function choices(){const previous=routeSelect.value;routeSelect.replaceChildren();if(auto){const o=node('option','Auto · rute terbuka: '+auto.title);o.value='auto';routeSelect.append(o);}routes.forEach((r,i)=>{if(!(r.title+' '+r.vessel).toLowerCase().includes(search.value.toLowerCase()))return;const o=node('option',r.title+' · '+r.vessel);o.value=i;routeSelect.append(o);});if([...routeSelect.options].some(o=>o.value===previous))routeSelect.value=previous;}
+ search.oninput=choices;choices();if(auto)routeSelect.value='auto';
+ form.append(node('p','Auto memakai snapshot passage plan yang sedang dibuka. Waypoint berurutan dengan koordinat identik digabung untuk monitoring; bank rute asli tetap tersimpan.'));
  const direction=field(form,'Arah perjalanan','select');[['forward','Sesuai urutan waypoint'],['reverse','Balik urutan waypoint']].forEach(([value,text])=>{const o=node('option',text);o.value=value;direction.append(o);});
  const grid=node('div');grid.className='voyage-grid';form.append(grid);
  const speed=field(grid,'Kecepatan rencana (kn)','number',old?.plannedSpeed||3.5);speed.min='.1';speed.max='100';speed.step='.1';
@@ -66,7 +70,7 @@ function config(id){
  const departure=field(form,'Keberangkatan WIB','datetime-local',new Date(Date.now()+7*3600000).toISOString().slice(0,16));departure.required=true;
  const target=field(form,'Target tiba WIB (opsional)','datetime-local');
  const submit=node('button',old?.state==='active'?'Simpan penggantian rute':'Mulai voyage');submit.type='submit';submit.disabled=!routes.length;form.append(submit);
- form.onsubmit=async e=>{e.preventDefault();try{await mutate(id,old?.state==='active'?'replace':'start',{config:{route:routes[+routeSelect.value],direction:direction.value,plannedSpeed:+speed.value,corridorNm:+corridor.value,radiusNm:+radius.value,staleMinutes:+stale.value,departure:new Date(departure.value+':00+07:00').toISOString(),targetArrival:target.value?new Date(target.value+':00+07:00').toISOString():null},track:reports(id)});}catch{}};
+ form.onsubmit=async e=>{e.preventDefault();try{await mutate(id,old?.state==='active'?'replace':'start',{config:{route:routeSelect.value==='auto'?auto:routes[+routeSelect.value],direction:direction.value,plannedSpeed:+speed.value,corridorNm:+corridor.value,radiusNm:+radius.value,staleMinutes:+stale.value,departure:new Date(departure.value+':00+07:00').toISOString(),targetArrival:target.value?new Date(target.value+':00+07:00').toISOString():null},track:reports(id)});}catch{}};
  body.append(form,node('p','Snapshot waypoint disimpan untuk voyage ini. Batas rute adalah pengaturan monitoring, bukan jaminan keselamatan navigasi.'));
 }
 function reports(id){return (fleet.get(id)?.track||[]).slice(-200).map(p=>({lat:p.lat,lon:p.lon,speed:p.speed??null,timestamp:p.timestamp}));}
@@ -74,7 +78,7 @@ function render(id){
  body.replaceChildren();const v=view(id),raw=records.get(id);title.textContent=(fleet.get(id)?.name||'Kapal '+id)+' · Voyage';
  if(!v){if(raw)body.append(node('p',raw.state==='completed'?'Voyage selesai':'Voyage dibatalkan'));body.append(button('Tugaskan passage plan',()=>config(id)));return;}
  const p=v.progress;
- body.append(node('h3',v.route.title),node('p','Snapshot '+wib(v.route.snapshotAt)+' · '+(v.direction==='reverse'?'Arah terbalik':'Arah sesuai rute')),
+ body.append(node('h3',v.route.title),node('p',v.duplicatesRemoved? v.duplicatesRemoved+' waypoint duplikat berurutan digabung dalam snapshot monitoring.':''),node('p','Snapshot '+wib(v.route.snapshotAt)+' · '+(v.direction==='reverse'?'Arah terbalik':'Arah sesuai rute')),
  node('p','Berangkat '+wib(v.departure)+' · Target '+wib(v.targetArrival)));
  if(p?.position){
   body.append(node('strong',p.status),node('p',p.routeStatus+' · XTE '+nm(p.deviationNm)+' / batas '+nm(p.limitNm)),node('p','Laporan '+wib(p.position.timestamp)+' · '+Math.floor(p.ageMinutes)+' menit lalu'),

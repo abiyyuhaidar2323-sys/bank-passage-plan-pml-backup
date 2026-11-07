@@ -109,8 +109,8 @@
       state.textContent = result?.track ? positionStatus(result.track.at(-1)) + ' · ' + age(result.track.at(-1)) + ' menit'
         : result?.state || (v.verified ? 'Siap dicari' : 'ID menunggu verifikasi');
       name.append(state);
-      if(v.verified)name.append(button('Voyage',()=>window.PMLVoyage?.open(v)));
-      row.insertCell().textContent = v.id;
+      
+      const identity=row.insertCell();identity.className='fleet-identity';identity.append(document.createTextNode(v.id));if(v.verified){const voyage=button('Voyage',()=>window.PMLVoyage?.open(v));voyage.className='fleet-voyage-button';identity.append(voyage);}
     }
   }
 

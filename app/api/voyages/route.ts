@@ -27,10 +27,10 @@ export async function POST(req:Request){
   if(!number(c.plannedSpeed,0.1,100)||!number(c.corridorNm,0.01,20)||!number(c.radiusNm,0.01,5)||!number(c.staleMinutes,5,1440)||!['forward','reverse'].includes(c.direction))throw Error('Pengaturan voyage tidak valid.');
   if(!Number.isFinite(Date.parse(c.departure))||(c.targetArrival&&!Number.isFinite(Date.parse(c.targetArrival))))throw Error('Waktu voyage tidak valid.');
   if(c.targetArrival&&Date.parse(c.targetArrival)<=Date.parse(c.departure))throw Error('Target tiba harus setelah keberangkatan.');
-  const pts=r.points.map((p:any)=>{if(typeof p.name!=='string'||!p.name.trim()||!number(p.lat,-85,85)||!number(p.lon,-180,180))throw Error('Waypoint tidak valid atau di luar cakupan Mercator.');return {name:p.name.slice(0,200),lat:p.lat,lon:p.lon};});
+  let pts=r.points.map((p:any)=>{if(typeof p.name!=='string'||!p.name.trim()||!number(p.lat,-85,85)||!number(p.lon,-180,180))throw Error('Waypoint tidak valid atau di luar cakupan Mercator.');return {name:p.name.slice(0,200),lat:p.lat,lon:p.lon};});
   if(c.direction==='reverse')pts.reverse();
-  if(pts.some((p:any,i:number)=>i&&p.lat===pts[i-1].lat&&p.lon===pts[i-1].lon))throw Error('Rute memiliki waypoint berurutan yang sama.');
-  v={id:crypto.randomUUID(),vesselId:id,state:'active',startedAt:now,direction:c.direction,plannedSpeed:c.plannedSpeed,corridorNm:c.corridorNm,radiusNm:c.radiusNm,staleMinutes:c.staleMinutes,departure:c.departure,targetArrival:c.targetArrival||null,route:{id:String(r.id).slice(0,100),title:r.title.slice(0,300),sourceRevision:r.revision??null,snapshotAt:now,points:pts},progress:{}};
+  const originalCount=pts.length;pts=pts.filter((p:any,i:number)=>!i||p.lat!==pts[i-1].lat||p.lon!==pts[i-1].lon);if(pts.length<2)throw Error('Rute memerlukan minimal dua posisi waypoint berbeda.');const duplicatesRemoved=originalCount-pts.length;
+  v={id:crypto.randomUUID(),vesselId:id,state:'active',startedAt:now,direction:c.direction,plannedSpeed:c.plannedSpeed,corridorNm:c.corridorNm,radiusNm:c.radiusNm,staleMinutes:c.staleMinutes,departure:c.departure,targetArrival:c.targetArrival||null,duplicatesRemoved,route:{id:String(r.id).slice(0,100),title:r.title.slice(0,300),sourceRevision:r.revision??null,snapshotAt:now,points:pts},progress:{}};
  }else{
   if(!v||v.state!=='active')throw Error('Tidak ada voyage aktif.');
   if(action==='finish'||action==='cancel'){v.state=action==='finish'?'completed':'cancelled';v.endedAt=now;}

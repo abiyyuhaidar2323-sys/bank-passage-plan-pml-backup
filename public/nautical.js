@@ -109,6 +109,17 @@ setupBathymetry=function(){
  const vectorDepth=createVectorDepth(map,()=>flags,text=>{detail.textContent=text;});
  const panel=document.createElement('details');panel.className='nautical-options';panel.innerHTML='<summary>☷ Detail chart <span>8 layer</span></summary><label><input type="checkbox" data-layer="chart" checked> Chart · zona kedalaman</label><label><input type="checkbox" data-layer="numbers" checked> Angka kedalaman ≈ m</label><label><input type="checkbox" data-layer="contours" checked> Kontur kedalaman</label><label><input type="checkbox" data-layer="marks" checked> Buoy & rambu</label><label><input type="checkbox" data-layer="names" checked> Nama tempat & perairan</label><label><input type="checkbox" data-layer="areas" checked> Alur & area dari OSM</label><label><input type="checkbox" data-layer="anchorage" checked> Anchorage</label><label><input type="checkbox" data-layer="numbersNames" checked> Nama / nomor rambu</label><button type="button" data-chart-weather>Pengaturan cuaca ↗</button><div class="chart-color-key"><i></i><i></i><i></i><i></i><i></i></div><div class="chart-color-values"><span>0</span><span>2</span><span>5</span><span>10</span><span>20+ m</span></div><p>Warna mengikuti batas bawah zona; interval mengikuti sumber. Hijau: zona kering pada model.<br>Objek ditampilkan hanya bila tersedia pada sumber OpenSeaMap / OSM.<br>≈ estimasi model Seascape; bukan sounding survei atau acuan UKC. Detail sungai/pelabuhan dapat tidak tersedia. Tanggal survei tiap objek tidak disediakan sumber. <a href="https://openwaters.io/charts/seascape/" target="_blank" rel="noopener">Sumber kedalaman</a> · <a href="https://openwaters.io/charts/seamap/" target="_blank" rel="noopener">Sumber objek</a></p><div class="nautical-data-status" role="status"></div>';
  document.querySelector('.mapwrap').append(panel);L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
+
+ // Detach the closed details node so iOS cannot retain its fullscreen paint box.
+ const chartButton=document.createElement('button');
+ chartButton.type='button';chartButton.className='chart-details-button';
+ chartButton.textContent='☷ Detail chart · 8 layer';chartButton.setAttribute('aria-expanded','false');
+ const collapseChart=()=>{if(panel.isConnected)panel.replaceWith(chartButton);};
+ chartButton.onclick=()=>{chartButton.replaceWith(panel);panel.open=true;document.getElementById('fleet-panel')?.setAttribute('hidden','');};
+ panel.querySelector('summary').addEventListener('click',event=>{if(panel.open){event.preventDefault();panel.open=false;collapseChart();}});
+ panel.addEventListener('toggle',()=>{if(!panel.open)collapseChart();});
+ L.DomEvent.disableClickPropagation(chartButton);L.DomEvent.disableScrollPropagation(chartButton);
+ collapseChart();
  const detail=panel.querySelector('.nautical-data-status');
  const symbolStatus=document.createElement('div');symbolStatus.className='nautical-data-status';panel.append(symbolStatus);
  const coverage=document.createElement('p');coverage.textContent='Cakupan parsial OSM. Ketersediaan garis/area tidak berarti alur aman. Daftar buoy bernomor, batas alur dan polygon labuh resmi Barito/APBS belum terverifikasi dalam sumber ini.';panel.append(coverage);const auditLink=document.createElement('a');auditLink.href='chart-coverage.json';auditLink.target='_blank';auditLink.rel='noopener';auditLink.textContent='Lihat audit cakupan Barito & Gresik ↗';panel.append(auditLink);

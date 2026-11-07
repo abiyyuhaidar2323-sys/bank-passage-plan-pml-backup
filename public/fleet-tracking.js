@@ -2,6 +2,27 @@
   const el = id => document.getElementById('fleet-' + id);
   const panel = el('panel'), mode = el('mode'), detail = el('detail'), status = el('status');
   panel.before(detail);
+  el('minimize').onclick = () => {
+    panel.hidden = true;
+    el('toggle').setAttribute('aria-expanded', 'false');
+    el('toggle').focus();
+  };
+  const dock = panel.parentElement;
+  const legend = document.querySelector('.maplegend');
+  function positionFleetDock() {
+    const wrap = document.querySelector('.mapwrap');
+    const bottom = legend && !legend.hidden
+      ? wrap.getBoundingClientRect().bottom - legend.getBoundingClientRect().top + 10
+      : 92;
+    dock.style.bottom = Math.max(92, bottom) + 'px';
+    dock.style.maxHeight = Math.max(120, wrap.clientHeight - bottom - 14) + 'px';
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(positionFleetDock);
+    observer.observe(document.querySelector('.mapwrap'));
+    if (legend) observer.observe(legend);
+  }
+  positionFleetDock();
   const selected = new Set();
   const results = new Map();
   let roster = [], rosterLoaded = false, configured = false, loading = false;

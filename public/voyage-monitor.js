@@ -1,5 +1,5 @@
 const records=new Map(),fleet=new Map();
-let activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
+let canEdit=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
 const $=s=>document.querySelector(s),node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const wib=x=>x?fmt.format(new Date(x))+' WIB':'Tidak tersedia';
@@ -12,7 +12,7 @@ document.querySelector('.mapwrap').append(dialog);
 let dialogId=null;
 async function load(){
  if(fetching)return fetching;
- fetching=(async()=>{const r=await fetch('/api/voyages',{cache:'no-store'});const d=await r.json();if(!r.ok){const error=Error(d.message||'Gagal memuat voyage');error.accessDenied=r.status===401||r.status===403;throw error;}d.voyages.forEach(v=>{if(v.revision>=(records.get(v.vesselId)?.revision||0))records.set(v.vesselId,v);});loaded=true;return d;})().finally(()=>fetching=null);
+ fetching=(async()=>{const r=await fetch('/api/voyages',{cache:'no-store'});const d=await r.json();if(!r.ok){const error=Error(d.message||'Gagal memuat voyage');error.accessDenied=r.status===401||r.status===403;throw error;}canEdit=!!d.canEdit;d.voyages.forEach(v=>{if(v.revision>=(records.get(v.vesselId)?.revision||0))records.set(v.vesselId,v);});loaded=true;return d;})().finally(()=>fetching=null);
  return fetching;
 }
 function view(id){
@@ -40,7 +40,7 @@ function mini(){
    node('div',nm(p.eta?.[0]?.distanceNm)+' · XTE '+nm(p.deviationNm)),
    node('div','ETA aktual: '+wib(p.eta?.[0]?.actual)),node('small',Math.floor(p.ageMinutes)+' menit sejak laporan'));
  }else box.append(node('small',v?'Menunggu posisi CLS':'Belum ada voyage aktif'));
- box.append(button(v?'Voyage · ETA semua WP':'Tugaskan passage plan',()=>open(activeId)));
+ box.append(button(v?'Voyage · ETA semua WP':'Voyage · riwayat',()=>open(activeId)));
  const heading=selectedDetail.querySelector('.fleet-detail-heading');if(heading)heading.after(box);else selectedDetail.append(box);
 }
 async function mutate(id,action,extra={}){
@@ -54,7 +54,7 @@ async function mutate(id,action,extra={}){
 }
 function field(form,label,type,value){const l=node('label',label),input=node(type==='select'?'select':'input');if(type!=='select')input.type=type;input.value=value??'';l.append(input);form.append(l);return input;}
 function config(id){
- body.replaceChildren();const old=records.get(id);const form=node('form');form.className='voyage-form';
+ if(!canEdit)return;body.replaceChildren();const old=records.get(id);const form=node('form');form.className='voyage-form';
  const routes=all.filter(r=>r.points?.length>=2),routeSelect=field(form,'Passage plan','select');
  const auto=typeof route!=='undefined'&&route?.points?.length>=2?JSON.parse(JSON.stringify({...route,points:typeof points!=='undefined'?points:route.points})):null;
  const search=field(form,'Cari passage plan','search');search.placeholder='Nama rute, pelabuhan atau kapal';routeSelect.parentElement.before(search.parentElement);
@@ -76,7 +76,7 @@ function config(id){
 function reports(id){return (fleet.get(id)?.track||[]).slice(-200).map(p=>({lat:p.lat,lon:p.lon,speed:p.speed??null,timestamp:p.timestamp}));}
 function render(id){
  body.replaceChildren();const v=view(id),raw=records.get(id);title.textContent=(fleet.get(id)?.name||'Kapal '+id)+' · Voyage';
- if(!v){if(raw)body.append(node('p',raw.state==='completed'?'Voyage selesai':'Voyage dibatalkan'));body.append(button('Tugaskan passage plan',()=>config(id)));return;}
+ if(!v){if(raw)body.append(node('p',raw.state==='completed'?'Voyage selesai':'Voyage dibatalkan'));if(canEdit)body.append(button('Tugaskan passage plan',()=>config(id)));else body.append(node('p','Masuk dengan akun berizin untuk menugaskan passage plan.'));body.append(button('Riwayat penugasan',()=>showHistory(id)));return;}
  const p=v.progress;
  body.append(node('h3',v.route.title),node('p',v.duplicatesRemoved? v.duplicatesRemoved+' waypoint duplikat berurutan digabung dalam snapshot monitoring.':''),node('p','Snapshot '+wib(v.route.snapshotAt)+' · '+(v.direction==='reverse'?'Arah terbalik':'Arah sesuai rute')),
  node('p','Berangkat '+wib(v.departure)+' · Target '+wib(v.targetArrival)));
@@ -88,16 +88,26 @@ function render(id){
   if(p.requiresRejoin)body.append(node('p','ETA bersyarat: konfirmasi jalur kembali ke passage plan diperlukan.'));
   if(p.stopped)body.append(node('p','Kapal 0 knot. ETA rencana mengasumsikan kembali bergerak dengan kecepatan rencana.'));
  }else body.append(node('p','Belum ada posisi. Muat posisi kapal melalui Fleet Tracking.'));
- const manual=node('div');manual.className='voyage-manual';const wp=field(manual,'Konfirmasi waypoint berikutnya','select');v.route.points.slice(1).forEach((p,i)=>{const o=node('option',(i+2)+'. '+p.name);o.value=i+1;wp.append(o);});wp.value=p?.nextIndex||1;
+ body.append(button('Riwayat penugasan',()=>showHistory(id)));
+ if(canEdit){const manual=node('div');manual.className='voyage-manual';const wp=field(manual,'Konfirmasi waypoint berikutnya','select');v.route.points.slice(1).forEach((p,i)=>{const o=node('option',(i+2)+'. '+p.name);o.value=i+1;wp.append(o);});wp.value=p?.nextIndex||1;
  manual.append(button('Terapkan segmen',()=>mutate(id,'manual',{nextIndex:+wp.value,track:reports(id)}).catch(()=>{})));body.append(manual);
- const actions=node('div');actions.className='voyage-actions';actions.append(button('Ganti rute',()=>config(id)),button('Selesaikan',()=>mutate(id,'finish').catch(()=>{})),button('Batalkan voyage',()=>mutate(id,'cancel').catch(()=>{})));body.append(actions);
+ const actions=node('div');actions.className='voyage-actions';actions.append(button('Ganti rute',()=>config(id)),button('Selesaikan',()=>mutate(id,'finish').catch(()=>{})),button('Batalkan voyage',()=>mutate(id,'cancel').catch(()=>{})));body.append(actions); }
  body.append(node('p','Sumber posisi: CLS · ETA dihitung dari waktu laporan, jarak ke next WP lalu sisa passage plan. Belum termasuk cuaca, arus, antrean atau waktu tunggu. Garis putus-putus bukan rekomendasi jalur aman atau pemeriksaan kedalaman.'));
 }
-async function open(id){dialogId=id;message.textContent='Memuat voyage…';body.replaceChildren();if(!dialog.open)dialog.showModal();try{await load();if(dialogId!==id)return;message.textContent='';render(id);draw();mini();}catch(e){message.textContent=e.message;body.append(button('Coba lagi',()=>open(id)));}}
+let historyRequest=0;
+async function showHistory(id,before=null){
+ const token=++historyRequest;body.replaceChildren();body.append(button('‹ Kembali ke voyage',()=>{historyRequest++;render(id);}));const list=node('section');body.append(node('h3','Riwayat penugasan bersama'),list);message.textContent='Memuat riwayat…';
+ try{const q=new URLSearchParams({vesselId:id});if(before)q.set('before',before);const response=await fetch('/api/voyages?'+q,{cache:'no-store'}),data=await response.json();if(token!==historyRequest||dialogId!==id)return;if(!response.ok)throw Error(data.message||'Riwayat gagal dimuat');message.textContent='';
+ if(!data.history.length)list.append(node('p','Belum ada riwayat penugasan yang tersimpan.'));
+ for(const item of data.history){const v=item.voyage,card=node('details'),summary=node('summary',wib(item.savedAt)+' · '+({start:'Mulai',replace:'Ganti rute',finish:'Selesai',cancel:'Dibatalkan'}[item.action]||item.action)+' · '+v.route.title);card.append(summary,node('p','Berangkat '+wib(v.departure)+' · '+v.plannedSpeed+' kn · '+(v.direction==='reverse'?'Arah terbalik':'Sesuai urutan rute')));const points=node('ol');v.route.points.forEach(p=>points.append(node('li',p.name+' · '+p.lat+', '+p.lon)));card.append(node('p','Snapshot waypoint saat penugasan'),points);list.append(card);}
+ if(data.nextBefore)list.append(button('Riwayat lebih lama',()=>showHistory(id,data.nextBefore)));
+ }catch(e){if(token===historyRequest)message.textContent=e.message;}
+}
+async function open(id){historyRequest++;dialogId=id;message.textContent='Memuat voyage…';body.replaceChildren();if(!dialog.open)dialog.showModal();try{await load();if(dialogId!==id)return;message.textContent='';render(id);draw();mini();}catch(e){message.textContent=e.message;body.append(button('Coba lagi',()=>open(id)));}}
 window.PMLVoyage={open(v){if(!fleet.has(v.id))fleet.set(v.id,v);open(v.id);},select(v,index,detail){fleet.set(v.id,v);activeId=v.id;selectedDetail=detail;draw();mini();if(!loaded)load().then(()=>{draw();mini();}).catch(()=>{});},clear(){activeId=null;selectedDetail=null;group?.clearLayers();}};
 window.addEventListener('pml:fleet-update',async e=>{
  e.detail.vessels.forEach(v=>fleet.set(v.id,v));
- try{await load();for(const v of e.detail.vessels){while(busy)await new Promise(resolve=>setTimeout(resolve,100));if(records.get(v.id)?.state==='active')await mutate(v.id,'progress',{track:reports(v.id)});}draw();mini();}catch(e){if(!e.accessDenied&&typeof toast==='function')toast('Voyage: '+e.message);}
+ try{await load();for(const v of e.detail.vessels){while(busy)await new Promise(resolve=>setTimeout(resolve,100));if(canEdit&&records.get(v.id)?.state==='active')await mutate(v.id,'progress',{track:reports(v.id)});}draw();mini();}catch(e){if(!e.accessDenied&&typeof toast==='function')toast('Voyage: '+e.message);}
 });
 // Only re-evaluate age locally; no additional position polling.
 setInterval(()=>{draw();mini();},60000);

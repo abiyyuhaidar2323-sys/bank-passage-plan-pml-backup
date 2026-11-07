@@ -20,8 +20,9 @@ test('shared voyage: authorization, snapshots, refresh, concurrent edits, sequen
  assert.equal((await post('finish',4)).status,200);assert.equal((await post('manual',5,{nextIndex:1})).status,400);
  assert.equal((await post('start',5,{config})).status,200);assert.equal((await post('cancel',6)).status,200);
  assert.equal((await post('start',7,{config},'543465','https://evil.test')).status,403);
- user=null;assert.equal((await a.GET()).status,403);assert.equal((await post('start',7,{config})).status,403);
- user={userId:'x',email:'viewer@pml.test'};assert.equal((await a.GET()).status,403);
+ const historyData=await(await a.GET(new Request('https://pml.test/api/voyages?vesselId=543465'))).json();assert.equal(historyData.history.length,5);assert.equal(historyData.history.at(-1).voyage.route.points[1].name,'B');
+ user=null;const anonymous=await(await a.GET()).json();assert.equal(anonymous.canEdit,false);assert.equal(anonymous.voyages[0].state,'cancelled');const anonymousHistory=await(await a.GET(new Request('https://pml.test/api/voyages?vesselId=543465'))).json();assert.equal(anonymousHistory.history.length,5);assert.ok(!JSON.stringify(anonymousHistory).includes('saved_by'));assert.equal((await a.GET()).status,200);assert.equal((await post('start',7,{config})).status,403);
+ user={userId:'x',email:'viewer@pml.test'};assert.equal((await a.GET()).status,200);
  user={userId:'a',email:'a@pml.test'};
  for(const v of roster.pmlFleet){if(v.id==='543465')continue;const duplicateConfig={...config,route:{...config.route,points:[config.route.points[0],...config.route.points]}};const created=await post('start',0,{config:duplicateConfig},v.id);assert.equal(created.status,200);const saved=await created.json();assert.equal(saved.voyage.route.points.length,3);assert.equal(saved.voyage.duplicatesRemoved,1);}
  data=await(await api().GET()).json();assert.equal(data.voyages.length,74);

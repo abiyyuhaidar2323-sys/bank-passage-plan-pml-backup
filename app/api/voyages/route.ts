@@ -4,11 +4,19 @@ import { pmlFleet } from '../../../lib/pml-fleet';
 import { evaluate } from '../../../public/voyage-core.js';
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 async function access(){const user=await getChatGPTUser();return user&&(env.PML_FLEET_USERS||'').split(',').map(s=>s.trim().toLowerCase()).includes(user.email.toLowerCase())?user:null;}
-export async function GET(){
- if(!await access())return json({message:'Masuk dengan akun yang memiliki akses Fleet Tracking.'},403);
- try{const rows=await env.DB!.prepare('SELECT payload,revision,updated_at FROM voyages').all<any>();return json({voyages:rows.results.map(r=>({...JSON.parse(r.payload),revision:r.revision,updatedAt:r.updated_at}))});}
- catch{return json({message:'Monitoring voyage belum dapat dimuat.'},503);}
+export async function GET(req?:Request){
+ try{
+ const canEdit=!!await access(),q=req?new URL(req.url).searchParams:null,id=q?.get('vesselId');
+ if(id){
+ if(!pmlFleet.some(v=>v.id===id))return json({message:'Kapal tidak valid.'},400);
+ const before=Number(q?.get('before')||2147483647);if(!Number.isInteger(before)||before<1)return json({message:'Cursor tidak valid.'},400);
+ const rows=await env.DB!.prepare("SELECT payload,action,revision,saved_at FROM voyage_events WHERE vessel_id=? AND revision<? AND action IN ('start','replace','finish','cancel') ORDER BY revision DESC LIMIT 20").bind(id,before).all<any>();
+ return json({canEdit,history:rows.results.map(r=>({voyage:JSON.parse(r.payload),action:r.action,revision:r.revision,savedAt:r.saved_at})),nextBefore:rows.results.length===20?rows.results.at(-1).revision:null});
+ }
+ const rows=await env.DB!.prepare('SELECT payload,revision,updated_at FROM voyages').all<any>();return json({canEdit,voyages:rows.results.map(r=>({...JSON.parse(r.payload),revision:r.revision,updatedAt:r.updated_at}))});
+ }catch{return json({message:'Monitoring voyage belum dapat dimuat.'},503);}
 }
+
 const number=(x:any,min:number,max:number)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
 export async function POST(req:Request){
  const user=await access();if(!user)return json({message:'Masuk dengan akun yang memiliki akses Fleet Tracking.'},403);

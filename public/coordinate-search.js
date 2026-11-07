@@ -26,18 +26,32 @@ document.getElementById('coordinate-search-open').onclick = () => {
   dialog.showModal();
   dialog.querySelector('input').focus();
 };
-document.getElementById('coordinate-search-form').onsubmit = event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const point = findMapCoordinates(form.elements.coordinates.value);
-  if (!point || !map) {
-    form.querySelector('output').textContent = 'Masukkan satu pasangan lintang dan bujur. Pisahkan dengan / jika perlu.';
-    return;
-  }
-  form.querySelector('output').textContent = '';
-  form.closest('dialog').close();
-  coordinateSearchMarker?.remove();
-  map.setView(point, Math.max(12, map.getZoom()));
-  coordinateSearchMarker = L.marker(point).addTo(map)
-    .bindPopup('<b>Hasil pencarian</b>' + coordinatePopupDetails(point)).openPopup();
+let placeSearchController;
+const placeCache=new Map();
+function focusSearchResult(point,name){
+ document.getElementById('coordinate-search').close();coordinateSearchMarker?.remove();
+ map.setView(point,12);
+ const content=document.createElement('div'),title=document.createElement('b');title.textContent=name;content.append(title);
+ const info=document.createElement('div');info.innerHTML=coordinatePopupDetails(point);content.append(info);
+ coordinateSearchMarker=L.marker(point).addTo(map).bindPopup(content).openPopup();
+}
+document.getElementById('coordinate-search').addEventListener('close',()=>placeSearchController?.abort());
+document.getElementById('coordinate-search-form').onsubmit=async event=>{
+ event.preventDefault();placeSearchController?.abort();
+ const form=event.currentTarget,query=form.elements.coordinates.value.trim(),output=form.querySelector('output');
+ output.replaceChildren();const point=findMapCoordinates(query);if(!map)return;
+ if(point)return focusSearchResult(point,'Hasil koordinat');
+ if(!/[a-zA-ZÀ-ž]/.test(query)||query.length<2){output.textContent='Masukkan nama tempat atau koordinat yang valid.';return;}
+ const controller=new AbortController();placeSearchController=controller;output.textContent='Mencari tempat…';
+ try{
+ let results=placeCache.get(query.toLowerCase());
+ if(!results){const url=new URL('https://geocoding-api.open-meteo.com/v1/search');url.search=new URLSearchParams({name:query,count:'10',language:'id',format:'json'});
+ const response=await fetch(url,{signal:controller.signal});if(!response.ok)throw Error();
+ const data=await response.json();results=(data.results||[]).filter(r=>Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)).sort((a,b)=>(b.country_code==='ID')-(a.country_code==='ID'));placeCache.set(query.toLowerCase(),results);}
+ if(controller.signal.aborted)return;output.replaceChildren();
+ if(!results.length){output.textContent='Tempat belum ditemukan. Coba nama kota atau kecamatan terdekat.';return;}
+ focusSearchResult(L.latLng(results[0].latitude,results[0].longitude),[results[0].name,results[0].admin1,results[0].country].filter(Boolean).join(', '));
+ output.textContent='Hasil lain: ';
+ for(const r of results.slice(0,5)){const button=document.createElement('button');button.type='button';button.textContent=[r.name,r.admin1,r.country].filter(Boolean).join(', ');button.style.cssText='display:block;width:100%;text-align:left;margin:4px 0;font-size:12px';button.onclick=()=>focusSearchResult(L.latLng(r.latitude,r.longitude),button.textContent);output.append(button);}
+ }catch(e){if(e.name!=='AbortError')output.textContent='Pencarian tempat gagal. Coba kembali atau gunakan koordinat.';}
 };

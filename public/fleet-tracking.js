@@ -109,6 +109,7 @@
       state.textContent = result?.track ? positionStatus(result.track.at(-1)) + ' · ' + age(result.track.at(-1)) + ' menit'
         : result?.state || (v.verified ? 'Siap dicari' : 'ID menunggu verifikasi');
       name.append(state);
+      if(v.verified)name.append(button('Voyage',()=>window.PMLVoyage?.open(v)));
       row.insertCell().textContent = v.id;
     }
   }
@@ -139,7 +140,7 @@
     title.textContent = v.name + ' (' + v.id + ')';
     const heading = document.createElement('div');
     heading.className = 'fleet-detail-heading';
-    const close = button('×', () => { detail.hidden = true; vesselMiniPopup?.remove(); });
+    const close = button('×', () => { detail.hidden = true; vesselMiniPopup?.remove(); window.PMLVoyage?.clear(); });
     close.setAttribute('aria-label', 'Tutup detail kapal');
     heading.append(title, close);
     detail.append(heading);
@@ -182,6 +183,7 @@
     vesselMiniPopup = L.tooltip({permanent:true,interactive:true,direction:'bottom',offset:[55,18],className:'fleet-mini-popup',opacity:1}).setLatLng([p.lat,p.lon]).setContent(detail).addTo(map);
     L.DomEvent.disableClickPropagation(detail);
     L.DomEvent.disableScrollPropagation(detail);
+    window.PMLVoyage?.select(v, index, detail);
   }
 
   function period() {
@@ -244,6 +246,7 @@
         label.textContent = v.name + (stopped ? ' · 0 kn' : '');
         marker.bindTooltip(label, { permanent: true, direction: 'right', offset: [16, 0], className: 'cls-vessel-label' }).on('click', () => { panel.hidden = true; el('toggle').setAttribute('aria-expanded', 'false'); show(v, v.track.length - 1); });
       }
+      window.dispatchEvent(new CustomEvent('pml:fleet-update', {detail:data}));
       if (data.vessels.length) map.fitBounds(data.vessels.map(v => { const p = v.track.at(-1); return [p.lat, p.lon]; }), { maxZoom: 11, padding: [30, 30] });
       const range = q.has('d1') ? ` · ${q.get('d1')} – ${q.get('d2')} WIB` : q.has('h') ? ` · ${q.get('h')} jam terakhir` : ' · Posisi terakhir';
       status.textContent = `${data.vessels.length}/${ids.length} kapal · ${data.failedIds.length} gagal${range} · Diambil ${wib(data.fetchedAt)}`;

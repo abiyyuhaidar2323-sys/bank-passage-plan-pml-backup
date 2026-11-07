@@ -1,0 +1,55 @@
+import { env } from 'cloudflare:workers';
+import { getChatGPTUser } from '../../chatgpt-auth';
+import { pmlFleet } from '../../../lib/pml-fleet';
+import { evaluate } from '../../../public/voyage-core.js';
+const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
+async function access(){const user=await getChatGPTUser();return user&&(env.PML_FLEET_USERS||'').split(',').map(s=>s.trim().toLowerCase()).includes(user.email.toLowerCase())?user:null;}
+export async function GET(){
+ if(!await access())return json({message:'Masuk dengan akun yang memiliki akses Fleet Tracking.'},403);
+ try{const rows=await env.DB!.prepare('SELECT payload,revision,updated_at FROM voyages').all<any>();return json({voyages:rows.results.map(r=>({...JSON.parse(r.payload),revision:r.revision,updatedAt:r.updated_at}))});}
+ catch{return json({message:'Monitoring voyage belum dapat dimuat.'},503);}
+}
+const number=(x:any,min:number,max:number)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
+export async function POST(req:Request){
+ const user=await access();if(!user)return json({message:'Masuk dengan akun yang memiliki akses Fleet Tracking.'},403);
+ if(req.headers.get('origin')!==new URL(req.url).origin)return json({message:'Origin tidak diizinkan.'},403);
+ try{
+ const raw=await req.text();if(raw.length>600000)return json({message:'Data terlalu besar.'},413);
+ const input=JSON.parse(raw),id=String(input.vesselId),rev=input.revision;
+ if(!pmlFleet.some(v=>v.id===id)||!Number.isInteger(rev)||rev<0)throw Error('Kapal atau revisi tidak valid.');
+ const db=env.DB!,row=await db.prepare('SELECT payload,revision FROM voyages WHERE vessel_id=?').bind(id).first<any>();
+ if((row?.revision??0)!==rev)return json({message:'Voyage berubah oleh pengguna lain. Muat ulang sebelum mencoba lagi.'},409);
+ let v=row?JSON.parse(row.payload):null;const now=new Date().toISOString(),action=input.action;
+ if(action==='start'||action==='replace'){
+  if(action==='start'&&v?.state==='active')throw Error('Kapal sudah memiliki voyage aktif. Gunakan Ganti rute.');
+  const c=input.config,r=c?.route;
+  if(!r||!Array.isArray(r.points)||r.points.length<2||r.points.length>1000||typeof r.title!=='string')throw Error('Pilih rute dengan 2–1.000 waypoint.');
+  if(!number(c.plannedSpeed,0.1,100)||!number(c.corridorNm,0.01,20)||!number(c.radiusNm,0.01,5)||!number(c.staleMinutes,5,1440)||!['forward','reverse'].includes(c.direction))throw Error('Pengaturan voyage tidak valid.');
+  if(!Number.isFinite(Date.parse(c.departure))||(c.targetArrival&&!Number.isFinite(Date.parse(c.targetArrival))))throw Error('Waktu voyage tidak valid.');
+  if(c.targetArrival&&Date.parse(c.targetArrival)<=Date.parse(c.departure))throw Error('Target tiba harus setelah keberangkatan.');
+  const pts=r.points.map((p:any)=>{if(typeof p.name!=='string'||!p.name.trim()||!number(p.lat,-85,85)||!number(p.lon,-180,180))throw Error('Waypoint tidak valid atau di luar cakupan Mercator.');return {name:p.name.slice(0,200),lat:p.lat,lon:p.lon};});
+  if(c.direction==='reverse')pts.reverse();
+  if(pts.some((p:any,i:number)=>i&&p.lat===pts[i-1].lat&&p.lon===pts[i-1].lon))throw Error('Rute memiliki waypoint berurutan yang sama.');
+  v={id:crypto.randomUUID(),vesselId:id,state:'active',startedAt:now,direction:c.direction,plannedSpeed:c.plannedSpeed,corridorNm:c.corridorNm,radiusNm:c.radiusNm,staleMinutes:c.staleMinutes,departure:c.departure,targetArrival:c.targetArrival||null,route:{id:String(r.id).slice(0,100),title:r.title.slice(0,300),sourceRevision:r.revision??null,snapshotAt:now,points:pts},progress:{}};
+ }else{
+  if(!v||v.state!=='active')throw Error('Tidak ada voyage aktif.');
+  if(action==='finish'||action==='cancel'){v.state=action==='finish'?'completed':'cancelled';v.endedAt=now;}
+  else if(action==='manual'){
+   if(!Number.isInteger(input.nextIndex)||input.nextIndex<1||input.nextIndex>=v.route.points.length)throw Error('Waypoint tidak valid.');
+   v.progress={...v.progress,nextIndex:input.nextIndex,needsConfirmation:false,manualPending:true};
+  }else if(action!=='progress')throw Error('Aksi tidak valid.');
+ }
+ if(v.state==='active'){
+  const track=input.track??(v.progress.position?[v.progress.position]:[]);
+  if(!Array.isArray(track)||track.length>200)throw Error('Laporan posisi tidak valid.');
+  const clean=track.map((p:any)=>{if(!number(p.lat,-85,85)||!number(p.lon,-180,180)||!Number.isFinite(Date.parse(p.timestamp))||Date.parse(p.timestamp)>Date.now()+60000||(p.speed!==null&&!number(p.speed,0,100)))throw Error('Laporan posisi tidak valid.');return {lat:p.lat,lon:p.lon,timestamp:p.timestamp,speed:p.speed};});
+  if(action==='progress'&&v.progress.position&&(!clean.length||Math.max(...clean.map((p:any)=>Date.parse(p.timestamp)))<=Date.parse(v.progress.position.timestamp)))return json({voyage:{...v,revision:rev}});
+  if(clean.length)v.progress=evaluate(v,clean);
+ }
+ const payload=JSON.stringify(v);
+ const write=rev===0?db.prepare('INSERT OR IGNORE INTO voyages(vessel_id,payload,revision,updated_at,updated_by) VALUES(?,?,1,?,?)').bind(id,payload,now,user.userId):db.prepare('UPDATE voyages SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE vessel_id=? AND revision=?').bind(payload,now,user.userId,id,rev);
+ const result=await db.batch([write,db.prepare('INSERT INTO voyage_events(id,vessel_id,voyage_id,payload,action,revision,saved_at,saved_by) SELECT ?,vessel_id,?,payload,?,revision,updated_at,updated_by FROM voyages WHERE vessel_id=? AND changes()=1').bind(crypto.randomUUID(),v.id,action,id)]);
+ if(!result[0].meta.changes)return json({message:'Voyage berubah oleh pengguna lain. Muat ulang sebelum mencoba lagi.'},409);
+ return json({voyage:{...v,revision:rev+1,updatedAt:now}});
+ }catch(e){return json({message:e instanceof Error?e.message:'Simpan voyage gagal.'},400);}
+}

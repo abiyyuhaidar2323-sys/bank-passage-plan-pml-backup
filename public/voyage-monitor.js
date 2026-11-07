@@ -1,3 +1,4 @@
+import {mountWeatherETA} from './weather-eta-ui.js?v=1';
 const records=new Map(),fleet=new Map();
 let canEdit=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
 const $=s=>document.querySelector(s),node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -9,7 +10,8 @@ const dialog=node('dialog');dialog.id='voyage-dialog';dialog.className='voyage-d
 const head=node('header'),title=node('strong','Monitoring Voyage PML'),close=button('×',()=>dialog.close());close.setAttribute('aria-label','Tutup monitoring voyage');head.append(title,close);
 const body=node('div'),message=node('p');message.className='voyage-message';message.setAttribute('role','status');dialog.append(head,message,body);
 document.querySelector('.mapwrap').append(dialog);
-let dialogId=null;
+let dialogId=null,disposeWeather=null;
+dialog.addEventListener('close',()=>{disposeWeather?.();disposeWeather=null;});
 async function load(){
  if(fetching)return fetching;
  fetching=(async()=>{const r=await fetch('/api/voyages',{cache:'no-store'});const d=await r.json();if(!r.ok){const error=Error(d.message||'Gagal memuat voyage');error.accessDenied=r.status===401||r.status===403;throw error;}canEdit=!!d.canEdit;d.voyages.forEach(v=>{if(v.revision>=(records.get(v.vesselId)?.revision||0))records.set(v.vesselId,v);});loaded=true;return d;})().finally(()=>fetching=null);
@@ -75,9 +77,10 @@ function config(id){
 }
 function reports(id){return (fleet.get(id)?.track||[]).slice(-200).map(p=>({lat:p.lat,lon:p.lon,speed:p.speed??null,timestamp:p.timestamp}));}
 function render(id){
- body.replaceChildren();const v=view(id),raw=records.get(id);title.textContent=(fleet.get(id)?.name||'Kapal '+id)+' · Voyage';
+ disposeWeather?.();disposeWeather=null;body.replaceChildren();const v=view(id),raw=records.get(id);title.textContent=(fleet.get(id)?.name||'Kapal '+id)+' · Voyage';
  if(!v){if(raw)body.append(node('p',raw.state==='completed'?'Voyage selesai':'Voyage dibatalkan'));if(canEdit)body.append(button('Tugaskan passage plan',()=>config(id)));else body.append(node('p','Masuk dengan akun berizin untuk menugaskan passage plan.'));body.append(button('Riwayat penugasan',()=>showHistory(id)));return;}
  const p=v.progress;
+ body.append(button('ETA Pandu Cuaca',()=>{disposeWeather?.();disposeWeather=mountWeatherETA(body,{voyage:records.get(id),track:fleet.get(id)?.track||[],canEdit,onSave:weatherConfig=>mutate(id,'weather',{weatherConfig}),back:()=>render(id)});}));
  body.append(node('h3',v.route.title),node('p',v.duplicatesRemoved? v.duplicatesRemoved+' waypoint duplikat berurutan digabung dalam snapshot monitoring.':''),node('p','Snapshot '+wib(v.route.snapshotAt)+' · '+(v.direction==='reverse'?'Arah terbalik':'Arah sesuai rute')),
  node('p','Berangkat '+wib(v.departure)+' · Target '+wib(v.targetArrival)));
  if(p?.position){
@@ -103,7 +106,7 @@ async function showHistory(id,before=null){
  if(data.nextBefore)list.append(button('Riwayat lebih lama',()=>showHistory(id,data.nextBefore)));
  }catch(e){if(token===historyRequest)message.textContent=e.message;}
 }
-async function open(id){historyRequest++;dialogId=id;message.textContent='Memuat voyage…';body.replaceChildren();if(!dialog.open)dialog.showModal();try{await load();if(dialogId!==id)return;message.textContent='';render(id);draw();mini();}catch(e){message.textContent=e.message;body.append(button('Coba lagi',()=>open(id)));}}
+async function open(id){disposeWeather?.();disposeWeather=null;historyRequest++;dialogId=id;message.textContent='Memuat voyage…';body.replaceChildren();if(!dialog.open)dialog.showModal();try{await load();if(dialogId!==id)return;message.textContent='';render(id);draw();mini();}catch(e){message.textContent=e.message;body.append(button('Coba lagi',()=>open(id)));}}
 window.PMLVoyage={open(v){if(!fleet.has(v.id))fleet.set(v.id,v);open(v.id);},select(v,index,detail){fleet.set(v.id,v);activeId=v.id;selectedDetail=detail;draw();mini();if(!loaded)load().then(()=>{draw();mini();}).catch(()=>{});},clear(){activeId=null;selectedDetail=null;group?.clearLayers();}};
 window.addEventListener('pml:fleet-update',async e=>{
  e.detail.vessels.forEach(v=>fleet.set(v.id,v));

@@ -1,0 +1,44 @@
+# ETA Pandu Cuaca — pandu-v1
+
+Entry: Kapal PML → Voyage (active assignment) → ETA Pandu Cuaca. Visitors may calculate a scenario; authorized Fleet accounts may save condition/draft in the shared voyage payload. New action `weather` uses existing conditional revision/event persistence. No schema migration. No actual-speed learning, engine inputs or cargo-height inputs.
+
+## Fixed profile and model
+
+Length 93 m, beam 27.43 m, depth 6.10 m; raked bow. Loaded KPI 3.4 kn; ballast 4.4 kn. Default drafts 4.5 / 0.8 m, editable 0.1–6 m.
+
+Box approximation: wetted S=LB+2(L+B)T; frontal air area B(D-T); lateral air area L(D-T).
+
+KR2010 towing-resistance form in tonne-force: Rwater=(0.000136 F1 S + 0.014 C F2 BT) V². F1=0.8 per reference. F2=0.2 is a provisional design assumption for raked bow; exact rake geometry is not known. C=1 is our calm-reference adaptation of the cited rough-sea C=1.2. Neither adaptation is a validated PML coefficient. Wind coefficient 0.0000195 Cs CH with Cs=CH=1; signed relative wind components used with frontal/lateral air areas.
+
+Reference virtual pull F0=(Kwater+Kair A_front)V_KPI², including vessel-induced air resistance at zero true wind. Available reference pull is constant separately per condition, and is not actual tug bollard pull. Resolve longitudinal and lateral loads via a resultant-force budget. A longitudinal wave component is added; no hull leeway/yaw response or tug/towline hydrodynamics.
+
+Wave screening: F0_wave=(rho*g/8)*R²*B*Hs², rho=1025 kg/m³, R=0.67 (raked bow), g=9.81 m/s². This DNV expression is a zero-towing-speed approximation applied here as a screening load while underway. Multiply by max(0,cos encounter)² + 0.25 sin² encounter. The directional multiplier is our design assumption, not a DNV coefficient. Following waves do not receive an artificial propulsion bonus. Period is displayed, but not used in v1 speed; there is no claim that dynamic wave response is represented.
+
+For each candidate STW, current components determine course-maintaining crab and along-route SOG=sqrt(STW²-current_cross²)+current_along. True wind is converted to a relative vector using SOG and crab heading. First ascending force-budget crossing is solved by bounded numerical search (0–20 kn) and bisection. Nonpositive SOG/no solution produces a blocked segment, not an arbitrary minimum speed.
+
+## Route/time/weather
+
+Use latest valid fleet reports locally to evaluate next segment. Reject stale, ambiguous, reverse-course or off-track/rejoin-unconfirmed voyages. Start at timestamp/location of last report; do not silently extrapolate it to now. Zero speed explicitly says the scenario assumes resumed movement.
+
+Remaining snapshot waypoints plus report position are split into rhumb segments ≤5 NM, max 500 segments. Iterative midpoint-time integration per segment, max 12 damped updates and 1-second duration tolerance. Unconverged segment stops calculation. UTC arithmetic; WIB display once. No waiting-time model or routing around hazards.
+
+`/api/weather-voyage` requests two Open-Meteo products, batches up to 8 exact points, forecast_days=7, timezone=GMT, Unix time. Wind requested in kn; current converted from returned unit exactly once. Current direction TO, wind/wave direction FROM. Interpolate hourly values and wrap angular interpolation through north. Missing mandatory values, invalid units and time outside returned horizon stop with partial coverage and no final ETA. Period may be null. No zero fallback for mandatory fields. Responses cache 5 minutes; browser bounded memory cache 512 points, 5-minute freshness. User cancellation or changing parameter/vessel/panel aborts or discards old results. The API request timeout is 25 seconds; backend requests may finish after browser abort.
+
+Current implementation explicitly uses Open-Meteo independently of the displayed map weather source, identified in results. Copernicus/BMKG ETA adapters are not implemented.
+
+## Sources and applicability
+
+- Korean Register, Rules for the Towing Survey of Barges and Tugboats (2010), Ch3/103: https://eclass.krs.co.kr/KRRules/KRRules2011/data/DATA_OTHER/ENGLISH/rb12e000.pdf
+- DNV-RP-H103 section 7.2.6, historical copy: https://armcol.org/wp-content/uploads/2024/08/3219.-DNV-Modelling-ans-Analysis-of-Marine-Operations.pdf
+- Orcina relative wind/current load theory: https://www.orcina.com/webhelp/OrcaFlex/Content/html/Vesseltheory,Currentandwindloads.htm
+- Open-Meteo marine units/directions/horizon: https://open-meteo.com/en/docs/marine-weather-api
+
+This is an experimental scenario ETA anchored to a company KPI, not validation against observed PML voyages, an approved towage calculation, or a navigational safety assessment. Cargo windage, current shear with draught, tug/towline resistance, shallow/confined water, steering dynamics, machinery, discretionary speed reduction, waiting and dynamic period response are outside v1.
+
+## Verification
+
+- Full suite: 45 tests pass, including 8 weather tests for API bounds/failures, geometry, KPI recovery, vector currents, loaded/ballast response, angle wrap, zero/missing, unit conversion, forecast horizon, cumulative ETA, cancellation, and real-response integration. Shared DB suite also verifies saved weather profile, invalid draft rejection and existing revision/auth behavior.
+- A real Open-Meteo forecast fixture at 5°S,112°E captured 7 November 2026 is included. Example short eastbound 0.05° leg at 12:00 UTC: loaded KPI ETA 12:52:44 UTC; modeled ETA 12:50:56 UTC; effective speed ~3.521 kn. This is a model calculation with real forecast, not a real observed voyage result.
+- Browser QA: production UI module in local fixture with explicitly simulated position, real captured forecasts. Loaded and ballast calculations, invalidating results on condition change, and readable tables at 390px iframe viewport verified. Desktop fixture also verified. No physical iPhone/native-fullscreen test. No live CLS voyage created.
+- Direct provider requests succeeded; end-to-end preview proxy request from executor could not connect to the managed preview's localhost. Proxy contract tested with real provider fixtures and mocked fetch. Production proxy response remains to be observed.
+- Temporary QA assets removed from public before build; fixture harness retained in tests/fixtures for local reproduction only.

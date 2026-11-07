@@ -42,6 +42,7 @@ export async function POST(req:Request){
  }else{
   if(!v||v.state!=='active')throw Error('Tidak ada voyage aktif.');
   if(action==='finish'||action==='cancel'){v.state=action==='finish'?'completed':'cancelled';v.endedAt=now;}
+  else if(action==='weather'){const c=input.weatherConfig;if(!c||!['loaded','ballast'].includes(c.condition)||!number(c.draft,.1,6))throw Error('Profil cuaca tidak valid.');v.weatherConfig={condition:c.condition,draft:c.draft,model:'pandu-v1'};}
   else if(action==='manual'){
    if(!Number.isInteger(input.nextIndex)||input.nextIndex<1||input.nextIndex>=v.route.points.length)throw Error('Waypoint tidak valid.');
    v.progress={...v.progress,nextIndex:input.nextIndex,needsConfirmation:false,manualPending:true};

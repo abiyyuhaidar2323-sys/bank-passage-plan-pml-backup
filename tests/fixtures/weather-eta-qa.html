@@ -1,0 +1,7 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>ETA Pandu Cuaca · QA local</title><link rel="stylesheet" href="voyage.css"><style>body{font:12px system-ui;background:#e8eff6;margin:0}.voyage-dialog{display:block;position:relative;margin:10px;width:min(440px,calc(100vw - 20px));max-height:90vh}header{font-weight:bold}</style><section class="voyage-dialog"><header>QA · rute pendek Laut Jawa · prakiraan nyata, posisi simulasi</header><div id="content"></div></section><script type="module">
+import {mountWeatherETA} from './weather-eta-ui.js';
+const f=await(await fetch('_weather-eta-fixture.json')).json(),nativeFetch=window.fetch;
+window.fetch=async(url,options)=>{if(String(url).startsWith('/api/weather-voyage?')){const q=new URL('http://qa.test'+url).searchParams;return Response.json({source:f.source,fetchedAt:new Date().toISOString(),points:q.get('lat').split(',').map((lat,i)=>({...f,lat:+lat,lon:+q.get('lon').split(',')[i]}))});}return nativeFetch(url,options);};
+const voyage={route:{points:[{name:'A',lat:-5,lon:112},{name:'B',lat:-5,lon:112.05},{name:'C',lat:-5,lon:112.1}]},staleMinutes:360,progress:{nextIndex:1,position:{lat:-5,lon:112,speed:3.4,timestamp:new Date(Date.now()-120000).toISOString()}}};
+mountWeatherETA(document.getElementById('content'),{voyage,back:()=>location.reload()});
+</script>

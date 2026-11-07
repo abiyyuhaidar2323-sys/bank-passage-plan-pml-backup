@@ -26,6 +26,7 @@ test('shared voyage: authorization, snapshots, refresh, concurrent edits, sequen
  user={userId:'a',email:'a@pml.test'};
  for(const v of roster.pmlFleet){if(v.id==='543465')continue;const duplicateConfig={...config,route:{...config.route,points:[config.route.points[0],...config.route.points]}};const created=await post('start',0,{config:duplicateConfig},v.id);assert.equal(created.status,200);const saved=await created.json();assert.equal(saved.voyage.route.points.length,3);assert.equal(saved.voyage.duplicatesRemoved,1);}
  data=await(await api().GET()).json();assert.equal(data.voyages.length,74);
+ const weather=await post('weather',1,{weatherConfig:{condition:'ballast',draft:.8}},'533902');assert.equal(weather.status,200);const weatherSaved=await weather.json();assert.equal(weatherSaved.voyage.weatherConfig.condition,'ballast');assert.equal(weatherSaved.voyage.weatherConfig.draft,.8);assert.equal((await post('weather',2,{weatherConfig:{condition:'loaded',draft:8}},'533902')).status,400);
  const history=await env.DB.prepare('SELECT count(*) AS n FROM voyage_events WHERE vessel_id=?').bind('543465').first();assert.equal(history.n,7);
  }finally{await mf.dispose();}
 });

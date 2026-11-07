@@ -12,6 +12,7 @@ export async function fetchVoyageWeather(batch,signal){
   if(w.length!==batch.length||m.length!==batch.length)throw Error('Respons lokasi prakiraan tidak lengkap.');
   return {fetchedAt:new Date().toISOString(),transport:'direct',points:batch.map((s,i)=>({lat:s.lat,lon:s.lon,wind:w[i],marine:m[i]}))};
  }catch(e){
+  controller.abort();clearTimeout(timeout);
   if(signal?.aborted)throw e;
   const fallback=new AbortController(),stop=()=>fallback.abort();signal?.addEventListener('abort',stop,{once:true});const timer=setTimeout(stop,55000);
   try{

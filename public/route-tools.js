@@ -1,6 +1,6 @@
 function pmlUUID(){const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
 let insertionIndex=0,insertionName='';
-function routeLabel(r){const m=String(r.title||'').match(/^R(\d+)\b/i);return m?'ROUTE '+m[1].padStart(2,'0'):typeof r.id==='string'?'DRAFT LOKAL':'ID '+r.id;}
+function routeLabel(r){if(r.shared)return 'BANK BERSAMA';const m=String(r.title||'').match(/^R(\d+)\b/i);return m?'ROUTE '+m[1].padStart(2,'0'):typeof r.id==='string'?'DRAFT LOKAL':'ID '+r.id;}
 function axisCoordinate(input,latitude){return PMLCoordinates.coordinate(input,latitude);}
 function parsePassageText(text){return PMLCoordinates.parse(text);}
 function openInsert(){

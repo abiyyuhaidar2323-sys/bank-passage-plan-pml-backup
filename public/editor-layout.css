@@ -79,3 +79,51 @@ h1 { font-size: 19px; margin-bottom: 3px; }
 .bmkg-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:6px 0}
 .bmkg-card dd{margin:0}
 .bmkg-direction-arrow span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff;color:#123453;border:1px solid #123453;font:bold 22px/1 Arial,sans-serif;box-shadow:0 1px 4px #12345360}
+/* Dense workspace controls, scoped away from the map overlays. */
+body{font-size:12px;line-height:1.35}
+body>header{min-height:58px;height:58px;padding:8px 16px}
+body>header h1{font-size:17px;line-height:1.2}
+body>header .eyebrow{font-size:9px;letter-spacing:1.2px}
+.workspace>.sidebar,.workspace>.center,.workspace>.editor{font-size:12px;line-height:1.35}
+.workspace>.center{padding:10px;gap:7px}
+.workspace>.editor,.sidehead{padding:10px}
+.sidebar .sectiontitle,.editor .editstatus{font-size:13px;line-height:1.2;margin-bottom:6px}
+.sidebar input,.editor input,.voyage input{padding:5px 8px;border-radius:7px;min-height:30px;height:30px;font-size:12px}
+.sidebar button,.editor button,.route-actions button{min-height:30px;padding:5px 8px;font-size:11px;line-height:1.2}
+.sidebar .filters{margin-top:6px;gap:5px}
+.sidebar .filters button{min-height:28px;padding:4px 9px}
+.sidebar .route{padding:7px 8px;margin-bottom:2px}
+.sidebar .route strong{font-size:12px;line-height:1.3}
+.sidebar .route .code,.sidebar .route small{font-size:10px;line-height:1.2;margin:3px 0}
+.sidebar .side-actions{padding:7px 10px;gap:5px}
+.sidebar .sidefoot{padding:7px 10px;line-height:1.35;font-size:10px}
+.center .breadcrumb{font-size:10px;line-height:1.2}
+.center .routeheading{gap:6px}
+.center .routeheading h2{font-size:19px;line-height:1.2}
+.center .subtitle{font-size:11px;line-height:1.25;margin-top:3px}
+.center .metrics{gap:6px}
+.center .metric{padding:7px 9px;border-radius:8px}
+.center .metric span{font-size:9px;line-height:1.2;letter-spacing:.5px}
+.center .metric b{font-size:19px;line-height:1.2;margin-top:3px}
+.center .metric b small{font-size:10px;line-height:1.2}
+.center .voyage{padding:8px 10px;gap:7px;border-radius:8px}
+.center .voyage label{font-size:10px;line-height:1.2;margin-bottom:3px}
+.center .voyage input{height:30px;font-size:12px}
+.center .voyage small{font-size:9px;line-height:1.3;margin-top:3px}
+.center .arrival{padding-top:6px}
+.center .arrival b{font-size:15px;line-height:1.3}
+.editor .help,.editor .hint{font-size:10px;line-height:1.35;margin:5px 0}
+.editor .formlabel{font-size:9px;line-height:1.2;margin:7px 0 3px}
+.editor .wpnav{margin:7px 0;gap:5px}
+.editor .calc{margin:7px 0;gap:6px}
+.editor .calc div{padding:7px;font-size:9px}
+.editor .calc b{font-size:15px;line-height:1.2;margin-top:3px}
+.editor .editoractions{gap:5px;margin:5px 0}
+.editor .tablebox{margin-top:9px;padding-top:7px}
+.editor h3{font-size:13px}
+.editor .coordinate-table{font-size:10px}
+.editor .coordinate-table th{font-size:9px;padding:5px}
+.editor .coordinate-table td{padding:5px;line-height:1.3}
+.editor .coordinate-table td button{font-size:10px;min-height:24px;line-height:1.3}
+@media(min-width:1500px){.center .voyage{grid-template-columns:110px minmax(170px,1fr) minmax(180px,1fr);align-items:start}.center .arrival{grid-column:auto;border-top:0;border-left:1px solid var(--line);padding:0 0 0 9px}}
+@media(max-width:700px){body>header{height:auto;min-height:54px}.sidebar input,.editor input,.center .voyage input{font-size:16px;min-height:36px;height:36px}}

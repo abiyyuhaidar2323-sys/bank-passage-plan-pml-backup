@@ -30,3 +30,20 @@ test('130.5 NM scenario keeps every hourly projection through arrival using real
  const r=await c.integrate(segments,p,start,async(s,t)=>c.weatherAt(f,t));assert.equal(r.complete,true,r.reason);assert.ok(Math.abs(r.covered-130.5)<.1);assert.ok(r.hourly.length>30);assert.ok(r.hourly.at(-1).arrival);for(let i=1;i<r.hourly.length-1;i++)assert.equal(r.hourly[i].time-r.hourly[i-1].time,3600000);
  console.log('130.5 NM fixture simulation',JSON.stringify({hours:(r.eta-start)/3600000,hourlyPoints:r.hourly.length,segments:segments.length}));
 });
+test('force receipt reconstructs coupled SOG without percentage multiplication for loaded and ballast',async()=>{
+ const c=await load();for(const [condition,draft]of [['loaded',4.5],['ballast',.8]])for(const to of [0,90,180,270]){
+  const p=c.profile(condition,draft),w={...calm,wind:12,windFrom:110,wave:.7,waveFrom:90,current:.7,currentTo:to},r=c.segmentSpeed(p,w,90),b=c.speedBreakdown(p,w,90);
+  assert.equal(b.blocked,false);assert.equal(b.sog,r.sog);
+  assert.ok(Math.abs(p.baseline+b.weatherDelta+b.crossDelta+b.alongDelta-b.sog)<1e-10);
+  assert.ok(Math.abs(b.totalPercent-(b.sog/p.baseline-1)*100)<1e-10);assert.ok(b.crossDelta<=0);
+  assert.ok(Math.abs(Math.hypot(b.forces.water+b.forces.windLong+b.forces.wave,b.forces.windSide)-b.forces.combined)<1e-9);
+  assert.ok(Math.abs(b.forces.combined-b.forces.reference)<1e-8);
+  assert.equal(b.scenarios.windOnly,c.segmentSpeed(p,{...w,current:0,wave:0},90).sog);
+  assert.equal(b.scenarios.waveOnly,c.segmentSpeed(p,{...w,current:0,wind:0},90).sog);
+ }
+});
+test('force receipt zero-weather and blocked cases remain honest; hourly course is included',async()=>{
+ const c=await load(),p=c.profile('loaded',4.5),b=c.speedBreakdown(p,calm,0);assert.ok(Math.abs(b.totalPercent)<1e-7);assert.equal(b.crossDelta,0);assert.equal(b.alongDelta,0);
+ assert.equal(c.speedBreakdown(p,{...calm,current:8,currentTo:180},0).blocked,true);
+ const r=await c.integrate(c.splitRoute([{name:'A',lat:0,lon:110},{name:'B',lat:.1,lon:110}]),p,Date.now(),async()=>calm);assert.ok(r.hourly.every(row=>Number.isFinite(row.course)));
+});

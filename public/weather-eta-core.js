@@ -50,6 +50,23 @@ export function segmentSpeed(p,weather,course){
  if(!solution||solution.sog<=0)return {blocked:true,reason:'Model tidak menemukan progres maju yang memenuhi gaya tarik acuan.'};
  return {...solution,pull,blocked:false};
 }
+// Expose the existing coupled force solution; percentages are results, never
+// hard-coded weather multipliers. Counterfactuals are not additive attribution.
+export function speedBreakdown(p,weather,course){
+ const full=segmentSpeed(p,weather,course);
+ if(full.blocked)return {blocked:true,reason:full.reason,baseline:p.baseline};
+ const forward=Math.sqrt(Math.max(0,full.stw**2-full.cross**2));
+ const k=.000136*p.f1*p.wet+.014*p.c*p.f2*p.beam*p.draft;
+ const scenario=extra=>{const r=segmentSpeed(p,{...weather,...extra},course);return r.blocked?null:r.sog;};
+ return {blocked:false,baseline:p.baseline,stw:full.stw,forward,
+  weatherDelta:full.stw-p.baseline,crossDelta:forward-full.stw,
+  alongDelta:full.along,sog:full.sog,totalDelta:full.sog-p.baseline,
+  totalPercent:(full.sog/p.baseline-1)*100,currentCross:full.cross,
+  forces:{water:k*full.stw**2,windLong:full.windLong,windSide:full.windSide,
+   wave:full.waveForce,combined:full.force,reference:full.pull},
+  scenarios:{windOnly:scenario({current:0,wave:0}),waveOnly:scenario({current:0,wind:0}),
+   jointNoCurrent:scenario({current:0})}};
+}
 export function splitRoute(points,maxNm=2){
  const segments=[];let total=0;
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],l=leg(a,b);if(l.dist<1e-8)continue;const n=Math.ceil(l.dist/maxNm),dl=((b.lon-a.lon+540)%360)-180;
@@ -90,14 +107,14 @@ export async function integrate(segments,p,start,sample,signal){
     distance=Math.min(remaining,result.sog*duration/3600000);
     // Verify coverage to the interval endpoint, not only its midpoint.
     endpointWeather=await sample(s,time+duration);aborted();
-    if(!hourly.length){const initial=await sample(s,start);hourly.push({time:start,...s.start,distance:0,remaining:total,weather:initial,sog:segmentSpeed(p,initial,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint});}
+    if(!hourly.length){const initial=await sample(s,start);hourly.push({time:start,...s.start,distance:0,remaining:total,weather:initial,sog:segmentSpeed(p,initial,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course});}
    }catch(e){aborted();return {complete:false,code:e.code||'FORECAST_UNAVAILABLE',reason:e.message,failedIndex:i,covered,total,rows,waypoints,hourly,eta:null,standardEta};}
    const depart=time;time+=duration;within+=distance;covered+=distance;
    if(s.dist-within<1e-7)within=s.dist;
    const position=routePoint(s.start,s.endPoint,within/s.dist);
    rows.push({...s,...result,dist:distance,weather:w,weatherTime:depart+duration/2,departure:depart,arrival:time,position});
    const atHour=Math.abs(time-nextHour)<1,atEnd=i===segments.length-1&&within===s.dist;
-   if(atHour||atEnd){hourly.push({time,...position,distance:covered,remaining:Math.max(0,total-covered),weather:endpointWeather,sog:segmentSpeed(p,endpointWeather,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,arrival:atEnd});if(atHour)nextHour+=3600000;}
+   if(atHour||atEnd){hourly.push({time,...position,distance:covered,remaining:Math.max(0,total-covered),weather:endpointWeather,sog:segmentSpeed(p,endpointWeather,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course,arrival:atEnd});if(atHour)nextHour+=3600000;}
   }
   if(s.end)waypoints.push({name:s.waypoint,distance:covered,eta:time,standardEta:start+covered/p.baseline*3600000});
  }

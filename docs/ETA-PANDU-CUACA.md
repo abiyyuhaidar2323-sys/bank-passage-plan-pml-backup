@@ -75,3 +75,28 @@ Tes memeriksa belokan, waktu tidak melompat, tiba akhir, perubahan cuaca,
 cakupan endpoint, pembatalan, fallback transport dan kegagalan kedua jalur.
 Belum diverifikasi pada perangkat iPhone fisik atau seluruh voyage produksi.
 Model laju tetap eksperimental, belum tervalidasi terhadap pelayaran aktual PML.
+
+## Rincian beban bersama dan arus — 8 November 2026
+
+Struktur perhitungan yang disepakati sudah ada dalam pandu-v2-hourly: resultan
+beban air + angin memanjang + gelombang dan angin samping diseimbangkan terhadap
+gaya acuan, dengan arus sepanjang/silang lintasan. Perubahan ini menambahkan
+penjelasan hasil tanpa mengubah koefisien fisik atau mengganti model gelombang.
+Periode gelombang tetap ditampilkan tetapi belum mengubah laju.
+
+Setiap jam membawa course segmen. `speedBreakdown` mengembalikan KPI, STW hasil
+solver bersama, koreksi arus samping sqrt(STW²-cross²)-STW, arus sepanjang lintasan,
+SOG, dan perubahan dalam knot/persen. Jumlah ketiga delta tepat sama dengan
+SOG-KPI. STW juga terpengaruh tidak langsung oleh arus melalui angin relatif;
+label UI menjelaskan keterkaitan ini. Jangan mengklaim delta STW hanya akibat
+angin/gelombang yang sepenuhnya independen dari arus.
+
+Skenario pembanding wind-only, wave-only, dan joint-no-current dihitung dengan
+solver yang sama pada profil/jam/course yang sama. Hasil bukan pembagian bobot
+atau kontribusi kausal aditif, tidak dijumlah/dikalikan untuk menghitung ETA.
+Skenario yang tidak mempunyai solusi menampilkan Tidak tersedia. UI rincian
+collapsed per jam serta di posisi awal, dengan anggaran gaya model opsional.
+
+Tes: rekonstruksi SOG, loaded/ballast, arus empat arah, resultan gaya, kasus nol,
+progres tidak mungkin, course pada timeline, serta regresi seluruh pengujian.
+Tidak mengklaim tambahan akurasi terhadap pelayaran aktual.

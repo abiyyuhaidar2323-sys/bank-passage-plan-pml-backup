@@ -8,10 +8,10 @@ test('shared bank persists across users, rejects stale edits and anonymous write
  let user={userId:'user-a'};
  function api(file){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:name=>name==='cloudflare:workers'?{env}:{getChatGPTUser:async()=>user},Response,Request,URL,crypto:require('node:crypto').webcrypto});return exports;}
  const a=api('app/api/shared-routes/route.ts'),photos=api('app/api/passage-photo/route.ts');
- const route={id:'gpx-test',title:'Test',from:'A',to:'B',vessel:'PML',distance:'2',points:[{name:'A',lat:0,lon:110},{name:'B',lat:-1,lon:111}]};
+ const route={photoReview:{version:3,rows:[{name:'A',original:{lat:'0 N'},changes:['normalisasi']}]},id:'gpx-test',title:'Test',from:'A',to:'B',vessel:'PML',distance:'2',points:[{name:'A',lat:0,lon:110},{name:'B',lat:-1,lon:111}]};
  const post=(revision=0,r=route,origin='https://pml.test')=>a.POST(new Request('https://pml.test/api/shared-routes',{method:'POST',headers:{origin},body:JSON.stringify({route:r,revision})}));
  assert.equal((await post()).status,200);
- user={userId:'user-b'};let data=await(await a.GET()).json();assert.equal(data.routes[0].points[0].lat,0);assert.equal(data.routes[0].revision,1);
+ user={userId:'user-b'};let data=await(await a.GET()).json();assert.equal(data.routes[0].points[0].lat,0);assert.equal(data.routes[0].revision,1);assert.equal(data.routes[0].photoReview.rows[0].original.lat,'0 N');
  assert.equal((await post(1,{...route,title:'Updated'})).status,200);
  assert.equal((await post(1)).status,409);assert.equal((await post(0)).status,409);
  assert.equal((await post(2,{...route,points:[{name:'bad',lat:100,lon:0}]})).status,400);

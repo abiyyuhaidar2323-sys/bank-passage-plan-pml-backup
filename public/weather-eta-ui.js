@@ -1,7 +1,7 @@
-import {fetchVoyageWeather} from './weather-eta-api.js?v=2';
-import {profile,splitRoute,weatherAt,integrate,MODEL,speedBreakdown} from './weather-eta-core.js?v=3';
+import {createForecastSampler} from './weather-eta-data.js?v=1';
+import {profile,splitRoute,weatherAt,integrate,MODEL,speedBreakdown} from './weather-eta-core.js?v=4';
 import {evaluate} from './voyage-core.js';
-const cache=new Map(),fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
+const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const date=x=>x==null?'Tidak tersedia':fmt.format(new Date(x))+' WIB';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const button=(text,fn)=>{const e=el('button',text);e.type='button';e.onclick=fn;return e;};
@@ -53,27 +53,14 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
   if(progress.requiresRejoin)throw Error('Kapal keluar rute. Konfirmasi jalur kembali sebelum memakai ETA cuaca.');
   const points=[{...progress.position,name:'Posisi laporan'},...v.route.points.slice(progress.nextIndex)],segments=splitRoute(points);
   if(!segments.length)throw Error('Kapal sudah berada di waypoint akhir.');
-  const indices=new Map(segments.map((s,i)=>[s,i])),responses=new Map();let fetchedAt=null;
-  async function sample(segment,time){
-   if(signal.aborted)throw Error('Dibatalkan');const i=indices.get(segment),first=Math.floor(i/8)*8;
-   if(!responses.has(first)){
-    const batch=segments.slice(first,first+8),keys=batch.map(s=>s.lat.toFixed(5)+','+s.lon.toFixed(5));
-    if(!keys.every(k=>cache.has(k)&&Date.now()-cache.get(k).cachedAt<300000)){
-     if(token!==serial)throw Error('Dibatalkan');output.textContent='Memuat prakiraan · segmen '+(i+1)+'/'+segments.length;
-     const data=await fetchVoyageWeather(batch,signal);
-     if(data.points?.length!==batch.length)throw Error('Respons lokasi prakiraan tidak lengkap.');data.points.forEach((point,j)=>cache.set(keys[j],{...point,cachedAt:Date.now(),fetchedAt:data.fetchedAt}));while(cache.size>512)cache.delete(cache.keys().next().value);
-    }
-    responses.set(first,keys.map(k=>cache.get(k)));
-   }
-   const point=responses.get(first)[i-first];fetchedAt=point.fetchedAt;return weatherAt(point,time);
-  }
+  const sampler=createForecastSampler(segments,{signal,onProgress:(i,total)=>{if(token===serial)output.textContent='Memuat prakiraan · segmen '+i+'/'+total;}}),sample=sampler.sample;
   const result=await integrate(segments,p,start,sample,signal);if(token!==serial||signal.aborted)return;
   output.replaceChildren(el('h3',result.complete?'Hasil ETA Pandu Cuaca':result.code?.startsWith('UPSTREAM')?'Koneksi API cuaca gagal':result.code==='FORECAST_HORIZON'?'Batas waktu prakiraan tercapai':result.code?.startsWith('MODEL')?'Proyeksi laju belum dapat dilanjutkan':'Data prakiraan belum lengkap'));
   output.append(el('p','Acuan posisi: '+date(start)+' · '+Math.floor(age)+' menit lalu. Perhitungan mulai dari lokasi laporan, tanpa memproyeksikan posisi kapal ke saat ini.'),el('p','Loaded/ballast: '+p.condition+' · KPI '+p.baseline+' kn · draft '+p.draft+' m'),el('p','ETA Standar KPI: '+date(result.standardEta)));
   if(result.complete){const hours=(result.eta-result.standardEta)/3600000;output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)),el('p',Math.abs(hours)<1/120?'Setara dengan KPI (selisih kurang dari 30 detik)':(Math.abs(hours)<1?Math.round(Math.abs(hours)*60)+' menit ':Math.abs(hours).toFixed(1)+' jam ')+(hours>=0?'lebih lambat':'lebih cepat')+' dari KPI'));}
   else output.append(el('p',result.reason+' · Selesai dihitung '+result.covered.toFixed(1)+' dari '+result.total.toFixed(1)+' NM. ETA akhir tidak diterbitkan.'));
   if(progress.stopped)output.append(el('p','Laporan kapal 0 kn. Skenario ini mengasumsikan kapal melanjutkan pelayaran; waktu berhenti tidak dimodelkan.'));
-  output.append(el('p','Prakiraan diambil '+date(fetchedAt)+' · Open-Meteo / Marine · model '+MODEL.version));
+  output.append(el('p','Prakiraan diambil '+date(sampler.metadata.fetchedAt)+' · Open-Meteo / Marine · model '+MODEL.version));
   const table=el('table'),header=el('tr');['Waypoint','KPI (WIB)','Pandu Cuaca (WIB)'].forEach(t=>header.append(el('th',t)));table.append(header);for(const wp of result.waypoints){const tr=el('tr');[wp.name,date(wp.standardEta),date(wp.eta)].forEach(t=>tr.append(el('td',t)));table.append(tr);}output.append(table);
   if(result.hourly.length){const first=result.hourly[0];const intro=renderForceBreakdown(p,first.weather,first.course);intro.querySelector('summary').textContent='Pengaruh cuaca pada posisi awal';output.append(intro);}
   const timeline=el('details');timeline.open=true;timeline.append(el('summary','Proyeksi per jam sampai tujuan ('+result.hourly.length+' titik)'));

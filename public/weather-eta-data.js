@@ -1,0 +1,29 @@
+import {fetchVoyageWeather} from './weather-eta-api.js?v=2';
+import {weatherAt} from './weather-eta-core.js?v=4';
+const cache=new Map(),key=p=>p.lat.toFixed(5)+','+p.lon.toFixed(5);
+export function forecastRange(point){
+ const products=[point.wind,point.marine];
+ const ranges=products.map(p=>p?.hourly?.time).map(t=>Array.isArray(t)&&t.length?{from:t[0]*1000,to:t.at(-1)*1000}:null);
+ if(ranges.some(r=>!r))throw Error('Slot prakiraan tidak tersedia.');
+ return {from:Math.max(...ranges.map(r=>r.from)),to:Math.min(...ranges.map(r=>r.to))};
+}
+export function createForecastSampler(segments,{signal,onProgress=()=>{},fetcher=fetchVoyageWeather}={}){
+ const responses=new Map(),indices=new Map(segments.map((s,i)=>[s,i])),byKey=new Map(segments.map((s,i)=>[key(s),i]));let range=null,fetchedAt=null,locations=0;
+ const abort=()=>{if(signal?.aborted)throw new DOMException('Dibatalkan','AbortError');};
+ async function point(segment){
+  abort();const i=indices.get(segment)??byKey.get(key(segment));if(i==null)throw Error('Segmen prakiraan tidak dikenali.');const first=Math.floor(i/8)*8;
+  if(!responses.has(first)){
+   const batch=segments.slice(first,first+8),keys=batch.map(key);
+   if(!keys.every(k=>cache.has(k)&&Date.now()-cache.get(k).cachedAt<300000)){
+    onProgress(i+1,segments.length);const data=await fetcher(batch,signal);abort();
+    if(data.points?.length!==batch.length)throw Error('Respons lokasi prakiraan tidak lengkap.');
+    data.points.forEach((p,j)=>cache.set(keys[j],{...p,cachedAt:Date.now(),fetchedAt:data.fetchedAt}));while(cache.size>512)cache.delete(cache.keys().next().value);
+   }
+   const points=keys.map(k=>cache.get(k));
+   for(const p of points){const r=forecastRange(p);range=range?{from:Math.max(range.from,r.from),to:Math.min(range.to,r.to)}:r;const time=Date.parse(p.fetchedAt);if(Number.isFinite(time))fetchedAt=fetchedAt==null?time:Math.min(fetchedAt,time);locations++;}
+   responses.set(first,points);
+  }
+  return responses.get(first)[i-first];
+ }
+ return {point,async sample(segment,time){return weatherAt(await point(segment),time);},get metadata(){return {range,fetchedAt,locations};}};
+}

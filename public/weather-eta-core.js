@@ -75,7 +75,7 @@ export function splitRoute(points,maxNm=2){
   const point=f=>{const lat=a.lat+(b.lat-a.lat)*f,ratio=Math.abs(dy)>1e-12?(y(lat)-y(a.lat))/dy:f;return {lat,lon:((a.lon+dl*ratio+540)%360)-180};};
   for(let j=0;j<n;j++){const start=point(j/n),end=point((j+1)/n),mid=point((j+.5)/n),d=leg(start,end);total+=d.dist;segments.push({...mid,start,endPoint:end,...d,endIndex:i,waypoint:points[i].name,end:j===n-1,total});}
  }
- if(segments.length>500)throw Error('Rute terlalu panjang untuk perhitungan sekali jalan (maksimal 500 segmen).');return segments;
+ if(segments.length>2000)throw Error('Rute terlalu panjang untuk perhitungan sekali jalan (maksimal 2000 segmen).');return segments;
 }
 // Rhumb interpolation: positions follow the stored passage plan, not a straight
 // latitude/longitude shortcut across a turn or the dateline.

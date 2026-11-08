@@ -100,3 +100,38 @@ collapsed per jam serta di posisi awal, dengan anggaran gaya model opsional.
 Tes: rekonstruksi SOG, loaded/ballast, arus empat arah, resultan gaya, kasus nol,
 progres tidak mungkin, course pada timeline, serta regresi seluruh pengujian.
 Tidak mengklaim tambahan akurasi terhadap pelayaran aktual.
+
+## Simulasi Passage Plan — 8 November 2026
+
+Tombol ETA Pandu Cuaca di pengaturan keberangkatan serta Alat peta membuka
+simulasi publik tanpa CLS/voyage/login. Snapshot menyalin waypoint yang tampil
+termasuk draft; perubahan rute atau parameter membatalkan dan menandai hasil lama.
+Mode ini tidak menulis bank rute, voyage, maupun progres. Muat ulang rute aktif
+mengambil snapshot baru. Modeless, dapat diminimalkan/ditutup di dalam mapwrap.
+
+Kedua mode memakai createForecastSampler bersama (cache 5 menit, batch 8 lokasi,
+AbortSignal) dan integrate/segmentSpeed yang sama. Koefisien tidak berubah. Batas
+pemecahan rute dinaikkan dari 500 ke 2000 segmen supaya rute panjang bank dapat
+memulai perhitungan; cakupan prakiraan tetap membatasi hasil akhir secara ketat.
+
+Pemeriksaan waktu menginterpolasi posisi dalam langkah integrasi rhumb, termasuk
+belokan, bukan memilih WP terdekat. Speed cuaca sesaat ditampilkan terpisah dari
+rata-rata langkah. Sebelum berangkat/selepas tiba tidak mengarang cuaca. Marker
+ungu SIMULASI tidak berkaitan dengan kapal aktual dan dibersihkan saat close.
+
+QA browser anonim, API nyata Open-Meteo: R27 Sagea–Weda 13,2 NM, loaded 4,5 m,
+berangkat 8 Nov 2026 21:58 WIB: KPI 9 Nov 01:50, cuaca 01:51; arah terbalik
+ballast 0,8 m: KPI/cuaca 00:57. Angka ini contoh prakiraan saat pengujian, bukan
+validasi akurasi pelayaran. WP awal TG.ULI, berangkat 15 Nov 05:30 menghasilkan
+parsial 1,8/12,0 NM, ETA akhir tidak tersedia karena horizon 06:00 WIB. Inspector
+23:30 mengarah ke TG.ULI mengikuti posisi rute; sebelum berangkat, setelah tiba,
+dan setelah batas parsial menampilkan status berbeda. Input tahun 2020 ditolak
+dengan cakupan respons yang sebenarnya. Perubahan rute R27 ke R23 menginvalidasi.
+
+Viewport desktop dan iframe 390×844: panel tidak melebar horizontal, scroll,
+minimize/expand/close, marker, serta layar penuh diperiksa. Marker hilang sesudah
+event close. iPhone/Safari fisik belum diuji. Draft snapshot dan kesetaraan voyage
+diuji unit tanpa mengubah voyage produksi. Belum menguji seluruh rute armada
+dengan prakiraan langsung; data kosong dan nol, abort, WIB, belokan/dateline,
+horizon, dan kesetaraan integrator dicakup pengujian otomatis. Historis terpisah
+belum didukung: hanya slot lampau yang benar-benar tersedia dalam respons model.

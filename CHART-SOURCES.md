@@ -55,3 +55,15 @@ Validation: 25 Node tests passed (coordinate parsing, GPX-related route function
 
 - Mobile QA:390px iframe, normal/fullscreen switching and tile loads; existing coordinate search opens a marker/popup above imagery at −3.30,114.59. All16,651 output tiles independently compared byte-for-byte with original SQLite payloads using flipped TMS row. Background Sheets refresh preserves Barito viewport for the same route. Physical iPhone and survey-level positional accuracy are not verified.
 - Hosting package optimization: existing photo OCR uses OEM1(LSTM). Keep both SIMD and non-SIMD embedded-WASM JavaScript engines; remove duplicate standalone WASM payloads and unused legacy engine bundles. Both retained engines recognized `BARITO 12345` in browser QA. This keeps original Barito imagery unchanged while fitting the hosting artifact limit.
+
+
+### Final delivery: range-readable packs (barito-v2)
+The deployment limit also counts archive framing for thousands of individual files.
+Final output keeps every original JPEG byte in 30 immutable packs of <=8MiB,
+with an XYZ index [pack,offset,length]. The browser requests only that tile byte
+range and checks Content-Range/length before rendering. Hosts returning200 instead
+of206 use a bounded <=8MiB pack fallback; retain at most two full packs in memory,
+with four concurrent reads maximum. Tile unload aborts requests and revokes object
+URLs. No server handler reads SQLite or the full chart. Earlier references to
+individual published JPG files describe the initial extraction, not final delivery.
+All16,651 packed payloads compared byte-for-byte against the original SQLite file.

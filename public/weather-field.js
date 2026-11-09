@@ -1,6 +1,7 @@
 /* Earth-fixed sampling: panning never changes the interpolation cell. */
 (function(root){
  function lattice(bounds,step){const points=[];const south=Math.max(-84,Math.floor(bounds.south/step)*step-2*step),north=Math.min(84,Math.ceil(bounds.north/step)*step+2*step),west=Math.floor(bounds.west/step)*step-2*step,east=Math.ceil(bounds.east/step)*step+2*step;for(let lat=south;lat<=north+step/100;lat+=step)for(let lon=west;lon<=east+step/100;lon+=step)points.push({lat,lon,step});return {points};}
+ function overviewLattice(bounds,zoom,limit=480){const base=zoom>=10?.125:.25;let step=base;const count=s=>{const south=Math.max(-84,Math.floor(bounds.south/s)*s-2*s),north=Math.min(84,Math.ceil(bounds.north/s)*s+2*s),west=Math.floor(bounds.west/s)*s-2*s,east=Math.ceil(bounds.east/s)*s+2*s;return Math.max(0,Math.floor((north-south)/s+1.01))*Math.max(0,Math.floor((east-west)/s+1.01));};while(count(step)>limit&&step<128)step*=2;return {...lattice(bounds,step),step,overview:step>base};}
  function field(points,wave=false){const cells=new Map(),step=points[0]?.step;if(!step)return ()=>null;const key=(lat,lon)=>Math.round(lat/step)+','+Math.round(lon/step);points.forEach(p=>cells.set(key(p.lat,p.lon),p));
   // Fill only local missing lattice nodes from real nearby model samples.
   // Reuse each estimate on both sides of a cell so coastal gaps cannot form squares.
@@ -33,5 +34,5 @@
  while(head<tail){const i=queue[head++];if(dist[i]>=limit)continue;visit(i,j=>{if(water[j]&&dist[j]<0&&coast[j]>0&&coast[j]<=limit&&connected(i,j)){dist[j]=dist[i]+1;owner[j]=owner[i];queue[tail++]=j;}});}
  return cells.map((v,i)=>v||owner[i]<0? v : {...cells[owner[i]],coastalEstimate:true,sourceIndex:owner[i],displayDistance:dist[i]});
  }
- root.PMLWeatherField={lattice,field,gridField,strictField,coastalDisplay};
+ root.PMLWeatherField={lattice,overviewLattice,field,gridField,strictField,coastalDisplay};
 })(typeof window==='undefined'?globalThis:window);

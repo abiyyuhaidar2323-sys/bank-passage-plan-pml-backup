@@ -1,0 +1,16 @@
+# Weather coverage repair — 10 November 2026 WIB
+
+Changes: enclosing-cell coastal weights are renormalized using connected valid corners only (minimum support 0.25). Open-Meteo sea-cell snapping may produce sparse latitude rows; interpolation now searches bracketing rows with local longitude support instead of deleting a full horizontal band. Returned model coordinates are retained and duplicates removed. No arbitrary nearest-sea fill. Copernicus uses native grid stride 1, bounded 24-chunk concurrency-2 downloads and decoded LRU 12 chunks / 64 MB. Particles are time-based with 8-pixel render lookup, 180–1000 mobile / 2200 desktop adaptive limits and 40-point trails. The render lookup is NOT data resolution.
+
+| Product | Source/grid and effective sampling | Maximum interpolation cell |
+| --- | --- | --- |
+| Copernicus Eulerian current, surface about 0.494 m | 0.08333 degrees, about 9.3 km, native stride 1, 6-hour slots | enclosing native cell, diagonal about 13.1 km at equator |
+| Copernicus waves | 0.08333 degrees, about 9.3 km, native stride 1, 3-hour slots | same |
+| Copernicus wind NRT | 0.125 degrees, about 13.9 km, native stride 1, hourly slots | diagonal about 19.6 km |
+| Open-Meteo | requests 0.125 degrees at zoom >=10, else 0.25 degrees (13.9 / 27.8 km N–S); deduplicated returned centres, model-dependent resolution | each bracket <=1.8 request steps; diagonal upper bound about 35.4 / 70.7 km; land-disconnected corners excluded |
+
+Before workspace recovery, actual browser API checks observed: Copernicus current load 2983 ms (2 chunks), warmed current 166 ms (4 cache hits), wave 3709 ms (6 chunks). Wave decode 38.7 ms; mobile prepare 33.4 ms, 897 particles, draw 2.3 ms. Browser rAF sampling reported 1 FPS in the cloud session: 60 FPS is NOT verified. These are individual observations, not device benchmarks. Open-Meteo Obi returned 323 points, then 138 points after zoom; sparse-row repair removed broad white bands. Remaining unsupported coastal areas stayed transparent. Wind explicitly rejected a future request and labelled latest NRT 9 Nov 06:00 WIB with age.
+
+Automated regression suite: 75 passed after source recovery, including real-response fixtures, vectors 359/1, units/zero/null, coastal support, sparse rows, shared edges and pan during slow reload. Type check performed separately. Existing API comparison fixtures retain Obi/Makassar/Java differences; these products are not equivalent currents (Open-Meteo SMOC includes wave/tidal contributions).
+
+Limitations: no physical iPhone/Safari or verified 60 FPS; not a complete visual sweep of all Indonesian straits or every time/provider race. Visible coastline is checked at 3-pixel intervals using available chart land tiles; offscreen connection portions are not covered by the viewport mask. Missing coastal model support remains transparent; no guarantee of all-sea coverage. Open-Meteo point collection remains bounded/sequential batches, not a native full-grid service. Measurements and screenshots from the earlier pass must not be represented as fresh production benchmarks.

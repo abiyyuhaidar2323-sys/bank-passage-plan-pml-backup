@@ -19,9 +19,19 @@
  // Use actual returned cell centres, not requested coordinates. Sparse snapped rows
  // must not cut a horizontal stripe through a surrounding valid local cell.
  function strictField(points,wave=false,barrier=()=>true){const rows=new Map(),step=points[0]?.step||.25;for(const p of points){const k=p.lat.toFixed(6);if(!rows.has(k))rows.set(k,{lat:p.lat,points:[]});rows.get(k).points.push(p);}const sorted=[...rows.values()].sort((a,b)=>a.lat-b.lat);for(const r of sorted)r.points.sort((a,b)=>a.lon-b.lon);
- const pair=(arr,value,key)=>{let lo=0,hi=arr.length;while(lo<hi){const m=(lo+hi)>>1;if(arr[m][key]<=value)lo=m+1;else hi=m;}if(lo===0||lo===arr.length)return null;return [arr[lo-1],arr[lo]];};
- return (lat,lon)=>{const candidates=sorted.filter(r=>Math.abs(r.lat-lat)<=step*1.8).map(r=>({r,pp:pair(r.points,lon,'lon')})).filter(c=>c.pp&&c.pp[1].lon-c.pp[0].lon<=step*1.8);
+ const columns=new Map();const pair=(arr,value,key)=>{let lo=0,hi=arr.length;while(lo<hi){const m=(lo+hi)>>1;if(arr[m][key]<=value)lo=m+1;else hi=m;}if(lo===0||lo===arr.length)return null;return [arr[lo-1],arr[lo]];};
+ return (lat,lon)=>{const key=lon.toFixed(6);let column=columns.get(key);if(!column){column=sorted.map(r=>({r,lat:r.lat,pp:pair(r.points,lon,'lon')})).filter(c=>c.pp&&c.pp[1].lon-c.pp[0].lon<=step*1.8);columns.set(key,column);if(columns.size>1024)columns.delete(columns.keys().next().value);}const bracket=pair(column,lat,'lat');if(!bracket)return null;const candidates=bracket;
  const below=candidates.filter(c=>c.r.lat<=lat).at(-1),above=candidates.find(c=>c.r.lat>lat);if(!below||!above||above.r.lat-below.r.lat>step*1.8)return null;const rr=[below.r,above.r],pairs=[below.pp,above.pp],ty=(lat-rr[0].lat)/(rr[1].lat-rr[0].lat),corners=[];for(let j=0;j<2;j++){const pp=pairs[j],tx=(lon-pp[0].lon)/(pp[1].lon-pp[0].lon);for(let k=0;k<2;k++){const p=pp[k],w=(j?ty:1-ty)*(k?tx:1-tx);if(w<1e-9)continue;corners.push({...p,w,u:p.dx*p.magnitude,v:p.dy*p.magnitude});}}return blendLocal(corners,wave,barrier,lat,lon);};
  }
- root.PMLWeatherField={lattice,field,gridField,strictField};
+ // Bounded coastal visual extension. Values always reference a real supported sample.
+ // Breadth-first paths stay in the same water component; interior missing data stays missing.
+ function coastalDisplay(cells,width,height,water,connected,radius){const n=width*height,limit=Math.max(0,Math.floor(radius)),coast=new Int16Array(n).fill(-1),dist=new Int16Array(n).fill(-1),owner=new Int32Array(n).fill(-1),queue=new Int32Array(n);let head=0,tail=0;
+ const visit=(i,fn)=>{const x=i%width,y=Math.floor(i/width);if(x)fn(i-1);if(x+1<width)fn(i+1);if(y)fn(i-width);if(y+1<height)fn(i+width);};
+ for(let i=0;i<n;i++)if(!water[i]){coast[i]=0;queue[tail++]=i;}
+ while(head<tail){const i=queue[head++];if(coast[i]>=limit)continue;visit(i,j=>{if(coast[j]<0){coast[j]=coast[i]+1;queue[tail++]=j;}});}
+ head=tail=0;for(let i=0;i<n;i++)if(water[i]&&cells[i]){dist[i]=0;owner[i]=i;queue[tail++]=i;}
+ while(head<tail){const i=queue[head++];if(dist[i]>=limit)continue;visit(i,j=>{if(water[j]&&dist[j]<0&&coast[j]>0&&coast[j]<=limit&&connected(i,j)){dist[j]=dist[i]+1;owner[j]=owner[i];queue[tail++]=j;}});}
+ return cells.map((v,i)=>v||owner[i]<0? v : {...cells[owner[i]],coastalEstimate:true,sourceIndex:owner[i],displayDistance:dist[i]});
+ }
+ root.PMLWeatherField={lattice,field,gridField,strictField,coastalDisplay};
 })(typeof window==='undefined'?globalThis:window);

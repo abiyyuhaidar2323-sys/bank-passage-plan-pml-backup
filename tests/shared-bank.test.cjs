@@ -30,6 +30,12 @@ test('shared bank persists across users, rejects stale edits and anonymous write
  data=await(await a.GET()).json();assert.equal(data.routes.find(r=>r.id===12345).archived,true);
  assert.equal((await env.DB.prepare('SELECT count(*) AS n FROM route_versions').first()).n,4);
  user={userId:'user-a'};assert.equal((await post(3)).status,409);
+ user=null;
+ const restore=revision=>a.PATCH(new Request('https://pml.test/api/shared-routes',{method:'PATCH',headers:{origin:'https://pml.test'},body:JSON.stringify({id:route.id,revision})}));
+ assert.equal((await restore(2)).status,409);assert.equal((await restore(3)).status,200);
+ data=await(await a.GET()).json();assert.equal(data.routes.find(r=>r.id===route.id).archived,undefined);assert.equal(data.routes.find(r=>r.id===route.id).revision,4);
+ assert.equal((await restore(3)).status,409);
+
 
  }finally{await mf.dispose();}
 });

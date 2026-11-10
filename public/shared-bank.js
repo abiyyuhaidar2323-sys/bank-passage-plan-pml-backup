@@ -71,3 +71,16 @@ function setupRouteDeletion(){
   finally{busy=false;yes.disabled=false;yes.textContent='Ya';}
  };
 }
+function setupRouteArchive(){
+ const open=document.createElement('button');open.textContent='Arsip rute';open.style.cssText='font-size:12px;padding:6px 10px;margin:8px 15px';
+ document.querySelector('.sidefoot').before(open);
+ const dialog=document.createElement('dialog');dialog.style.cssText='width:min(480px,90vw);max-height:75vh;overflow:auto';
+ const title=document.createElement('h3');title.textContent='Arsip rute';const body=document.createElement('div'),close=document.createElement('button');close.textContent='Tutup';close.onclick=()=>dialog.close();dialog.append(title,body,close);document.body.append(dialog);
+ async function renderArchive(){
+ body.replaceChildren();const rows=[...sharedBank.values()].filter(r=>r.archived);
+ if(!rows.length){body.textContent='Belum ada rute yang diarsipkan.';return;}
+ for(const r of rows){const item=document.createElement('div');item.style.cssText='display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #dce5ef';const label=document.createElement('span');label.style.flex='1';label.textContent=r.from+' → '+r.to;const restore=document.createElement('button');restore.textContent='Pulihkan';restore.onclick=async()=>{restore.disabled=true;try{const res=await fetch('/api/shared-routes',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id,revision:r.revision})});const data=await res.json();if(!res.ok)throw Error(data.message);sharedBank.set(String(r.id),data.route);mergeSharedBank();persistCustomRoutes();load(data.route.id);await renderArchive();toast('Rute dipulihkan ke bank rute.');}catch(e){toast(e.message);restore.disabled=false;}};item.append(label,restore);body.append(item);}
+ }
+ open.onclick=async()=>{dialog.showModal();body.textContent='Memuat arsip…';await refreshSharedBank(true);await renderArchive();};
+}
+setupRouteArchive();

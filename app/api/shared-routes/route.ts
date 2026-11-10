@@ -46,3 +46,17 @@ export async function DELETE(req:Request){
   return json({ok:true,route:{...data,shared:true,revision:rev+1,updatedAt:now}});
  }catch{return json({ok:false,message:'Rute belum terhapus. Periksa koneksi dan coba lagi.'},400);}
 }
+export async function PATCH(req:Request){
+ if(req.headers.get('origin')!==new URL(req.url).origin)return json({ok:false,message:'Origin tidak diizinkan.'},403);
+ try{
+ const raw=await req.text();if(raw.length>500)return json({ok:false},413);
+ const {id,revision}=JSON.parse(raw);if(!/^[a-zA-Z0-9-]{1,100}$/.test(String(id))||!Number.isInteger(revision))throw Error();
+ const db=env.DB!,row=await db.prepare('SELECT payload,revision FROM shared_routes WHERE id=?').bind(String(id)).first<{payload:string,revision:number}>();
+ if(!row||row.revision!==revision)return json({ok:false,message:'Arsip berubah. Muat ulang daftar arsip.'},409);
+ const data=JSON.parse(row.payload);if(!data.archived)return json({ok:false,message:'Rute sudah aktif.'},409);
+ delete data.archived;delete data.archivedAt;const now=new Date().toISOString();
+ const result=await db.batch([db.prepare('UPDATE shared_routes SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?').bind(JSON.stringify(data),now,'public',String(id),revision),db.prepare('INSERT INTO route_versions(id,route_id,payload,revision,saved_at,saved_by) SELECT ?,id,payload,revision,updated_at,updated_by FROM shared_routes WHERE id=? AND changes()=1').bind(crypto.randomUUID(),String(id))]);
+ if(!result[0].meta.changes)return json({ok:false,message:'Arsip berubah. Muat ulang.'},409);
+ return json({ok:true,route:{...data,shared:true,revision:revision+1,updatedAt:now}});
+ }catch{return json({ok:false,message:'Pemulihan gagal. Coba lagi.'},400);}
+}

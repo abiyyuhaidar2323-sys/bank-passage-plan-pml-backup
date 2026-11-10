@@ -3,6 +3,7 @@ let sharedBank = new Map(), sharedReady = false, sharedSaving = false;
 function mergeSharedBank(){
  for(const r of sharedBank.values()){
   const index=all.findIndex(x=>String(x.id)===String(r.id));
+  if(r.archived){if(index>=0)all.splice(index,1);continue;}
   if(index<0)all.push(r);else all[index]=r;
  }
 }
@@ -11,7 +12,7 @@ async function refreshSharedBank(initial=false){
   const response=await fetch('/api/shared-routes',{cache:'no-store',signal:AbortSignal.timeout(15000)}),data=await response.json();
   if(!response.ok||!data.ok)throw Error(data.message||'Bank bersama gagal dimuat.');
   sharedBank=new Map(data.routes.map(r=>[String(r.id),r]));sharedReady=true;mergeSharedBank();
-  if(!initial){listing();toast('Bank bersama diperbarui. Pilih rute untuk memuat versi terakhir.');}
+  if(!initial){if(route&&!all.some(r=>String(r.id)===String(route.id))){if(all.length)load(all[0].id);else showEmptyBank();}listing();toast('Bank bersama diperbarui. Pilih rute untuk memuat versi terakhir.');}
  }catch(e){sharedReady=false;if(!initial)toast(e.message);else setTimeout(()=>toast('Bank bersama belum terhubung. Muat ulang sebelum menyimpan.'),500);}
 }
 async function saveSharedRoute(r,photo){
@@ -44,7 +45,29 @@ function setupSharedBank(){
   finally{button.disabled=false;}
  };
  const oldLoad=load;load=function(id){oldLoad(id);if(route?.shared){document.querySelector('#vessel').textContent=route.vessel+' · Bank bersama · versi '+route.revision;document.querySelector('#savehint').textContent='Tersimpan bersama · '+new Date(route.updatedAt).toLocaleString('id-ID');}const prev=document.querySelector('#source-photo');prev?.remove();if(route?.photoKey){const a=document.createElement('a');a.id='source-photo';a.textContent='Lihat foto passage plan ↗';a.href='/api/passage-photo?key='+encodeURIComponent(route.photoKey);a.target='_blank';a.rel='noopener';document.querySelector('#savehint').after(a);}};
- // Shared route removal cannot be a misleading browser-only delete.
- const originalDelete=document.querySelector('#delete-route').onclick;
- document.querySelector('#delete-route').onclick=()=>{if(route?.shared)return toast('Rute bank bersama tetap disimpan beserta riwayatnya.');originalDelete?.();};
+ setupRouteDeletion();
+}
+function setupRouteDeletion(){
+ const dialog=document.querySelector('#route-delete-dialog'),yes=document.querySelector('#route-delete-confirm');let target=null,busy=false;
+ document.querySelector('#delete-route').onclick=()=>{
+  if(!route||busy)return;
+  target=JSON.parse(JSON.stringify(route));
+  document.querySelector('#route-delete-name').textContent=route.from+' → '+route.to;
+  document.querySelector('#route-delete-description').textContent='Hapus rute ini dari bank rute untuk semua pengguna? Riwayat dan snapshot voyage tetap disimpan.';
+  yes.textContent='Ya';dialog.showModal();
+ };
+ yes.onclick=async()=>{
+  if(!target||busy)return;busy=true;yes.disabled=true;yes.textContent='Menghapus…';
+  const snapshot=target;
+  try{
+   const response=await fetch('/api/shared-routes',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:snapshot,revision:snapshot.revision||0}),signal:AbortSignal.timeout(20000)});
+   const data=await response.json();if(!response.ok||!data.ok)throw Error(data.message||'Hapus gagal.');
+   sharedBank.set(String(snapshot.id),data.route);mergeSharedBank();
+   try{localStorage.removeItem('pml-route-'+snapshot.id);}catch{}
+   persistCustomRoutes();dialog.close();
+   if(route&&String(route.id)===String(snapshot.id)){if(all.length)load(all[0].id);else showEmptyBank();}else listing();
+   toast('Rute dihapus dari bank rute.');
+  }catch(e){document.querySelector('#route-delete-description').textContent=e.message||'Hapus gagal. Coba lagi.';}
+  finally{busy=false;yes.disabled=false;yes.textContent='Ya';}
+ };
 }

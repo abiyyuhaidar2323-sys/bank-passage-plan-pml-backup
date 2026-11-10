@@ -20,5 +20,16 @@ test('shared bank persists across users, rejects stale edits and anonymous write
  const image=await photos.POST(new Request('https://pml.test/api/passage-photo',{method:'POST',headers:{origin:'https://pml.test','content-type':'image/png'},body:new Uint8Array([137,80,78,71])}));assert.equal(image.status,200);const {key}=await image.json();assert.equal((await photos.GET(new Request('https://pml.test/api/passage-photo?key='+key))).status,200);
  user=null;assert.equal((await post(2)).status,401);assert.equal((await a.GET()).status,200);
  data=await(await a.GET()).json();assert.equal(data.routes[0].title,'Updated');
+ const del=(r,revision,origin='https://pml.test')=>a.DELETE(new Request('https://pml.test/api/shared-routes',{method:'DELETE',headers:{origin},body:JSON.stringify({route:r,revision})}));
+ assert.equal((await del(route,1)).status,409);
+ assert.equal((await del(route,2,'https://evil.test')).status,403);
+ assert.equal((await del(route,2)).status,200);
+ assert.equal((await del(route,2)).status,200);
+ data=await(await a.GET()).json();assert.equal(data.routes[0].archived,true);assert.equal(data.routes[0].revision,3);
+ const sheet={...route,id:12345};assert.equal((await del(sheet,0)).status,200);
+ data=await(await a.GET()).json();assert.equal(data.routes.find(r=>r.id===12345).archived,true);
+ assert.equal((await env.DB.prepare('SELECT count(*) AS n FROM route_versions').first()).n,4);
+ user={userId:'user-a'};assert.equal((await post(3)).status,409);
+
  }finally{await mf.dispose();}
 });

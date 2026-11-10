@@ -18,10 +18,31 @@ export async function POST(req:Request){
  const data={id:r.id,title:r.title,from:r.from,to:r.to,vessel:r.vessel,distance:String(r.distance).slice(0,30),status:'PERLU VERIFIKASI',note:String(r.note||'').slice(0,2000),points:r.points.map((p:any)=>({name:p.name,lat:p.lat,lon:p.lon})),manual:!!r.manual,photoKey:/^[a-f0-9-]+\.(jpg|png|webp)$/.test(r.photoKey||'')?r.photoKey:null};
  if(r.photoReview){if(r.photoReview.version!==3||!Array.isArray(r.photoReview.rows)||r.photoReview.rows.length>300||JSON.stringify(r.photoReview).length>180000)throw Error('Bukti review foto tidak valid / terlalu besar.');Object.assign(data,{photoReview:r.photoReview});}
  const payload=JSON.stringify(data),id=String(r.id),now=new Date().toISOString(),db=env.DB!;
+ const current=await db.prepare('SELECT payload FROM shared_routes WHERE id=?').bind(id).first<{payload:string}>();
+ if(current&&JSON.parse(current.payload).archived)return json({ok:false,message:'Rute sudah dihapus dari bank rute.'},409);
  const write=rev===0?db.prepare('INSERT OR IGNORE INTO shared_routes(id,payload,revision,updated_at,updated_by) VALUES(?,?,1,?,?)').bind(id,payload,now,user.userId):db.prepare('UPDATE shared_routes SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?').bind(payload,now,user.userId,id,rev);
  // The history insert follows the conditional write inside the same atomic batch.
  const result=await db.batch([write,db.prepare('INSERT INTO route_versions(id,route_id,payload,revision,saved_at,saved_by) SELECT ?,id,payload,revision,updated_at,updated_by FROM shared_routes WHERE id=? AND changes()=1').bind(crypto.randomUUID(),id)]);
  if(!result[0].meta.changes)return json({ok:false,message:'Rute sudah diubah pengguna lain. Muat ulang bank bersama sebelum menyimpan ulang. Draft Anda tetap ada.'},409);
  return json({ok:true,route:{...data,shared:true,revision:rev+1,updatedAt:now}});
  }catch(e){return json({ok:false,message:e instanceof Error?e.message:'Simpan gagal.'},400);}
+}
+
+// A durable tombstone also suppresses routes imported from Sheets on later syncs.
+export async function DELETE(req:Request){
+ if(req.headers.get('origin')!==new URL(req.url).origin)return json({ok:false,message:'Origin tidak diizinkan.'},403);
+ try{
+  const raw=await req.text();if(raw.length>500000)return json({ok:false,message:'Rute terlalu besar.'},413);
+  const input=JSON.parse(raw),r=input.route,id=String(r?.id??''),rev=input.revision??0;
+  if(!/^[a-zA-Z0-9-]{1,100}$/.test(id)||!Number.isInteger(rev)||rev<0)throw Error('Identitas rute tidak valid.');
+  const db=env.DB!,existing=await db.prepare('SELECT payload,revision FROM shared_routes WHERE id=?').bind(id).first<{payload:string,revision:number}>();
+  if(existing&&JSON.parse(existing.payload).archived)return json({ok:true,route:{...JSON.parse(existing.payload),shared:true,revision:existing.revision}});
+  if((existing?.revision??0)!==rev)return json({ok:false,message:'Rute berubah. Muat bank bersama lalu konfirmasi hapus kembali.'},409);
+  if(!existing&&(!Array.isArray(r.points)||r.points.length>1000||typeof r.from!=='string'||typeof r.to!=='string'))throw Error('Snapshot rute tidak valid.');
+  const now=new Date().toISOString(),data={...(existing?JSON.parse(existing.payload):r),archived:true,archivedAt:now},payload=JSON.stringify(data);
+  const write=existing?db.prepare('UPDATE shared_routes SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?').bind(payload,now,'public',id,rev):db.prepare('INSERT OR IGNORE INTO shared_routes(id,payload,revision,updated_at,updated_by) VALUES(?,?,1,?,?)').bind(id,payload,now,'public');
+  const result=await db.batch([write,db.prepare('INSERT INTO route_versions(id,route_id,payload,revision,saved_at,saved_by) SELECT ?,id,payload,revision,updated_at,updated_by FROM shared_routes WHERE id=? AND changes()=1').bind(crypto.randomUUID(),id)]);
+  if(!result[0].meta.changes)return json({ok:false,message:'Rute berubah. Muat bank bersama lalu coba lagi.'},409);
+  return json({ok:true,route:{...data,shared:true,revision:rev+1,updatedAt:now}});
+ }catch{return json({ok:false,message:'Rute belum terhapus. Periksa koneksi dan coba lagi.'},400);}
 }

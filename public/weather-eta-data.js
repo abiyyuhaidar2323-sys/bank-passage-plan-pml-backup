@@ -1,4 +1,4 @@
-import {fetchVoyageWeather} from './weather-eta-api.js?v=5';
+import {fetchVoyageWeather} from './weather-eta-api.js?v=6';
 import {weatherAt} from './weather-eta-core.js?v=5';
 const cache=new Map(),key=p=>p.lat.toFixed(5)+','+p.lon.toFixed(5);
 const prefix='pml-voyage-weather-v1|',ttl=900000;

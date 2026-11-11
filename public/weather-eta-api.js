@@ -1,3 +1,4 @@
+import {weatherQueue} from './openmeteo-queue.js?v=1';
 // Cache each successful product independently: a marine failure must not discard wind.
 const memory=new Map(),pending=new Map(),cooldown=new Map();
 const ttl=15*60*1000,prefix='pml-eta-product-v2:';
@@ -15,8 +16,8 @@ export async function fetchVoyageWeather(batch,signal,departure){
   if(pending.has(key)){try{await pending.get(key);}catch{}if(signal?.aborted)throw new DOMException('aborted','AbortError');const hit=read(key);if(hit)return hit;}
   const task=(async()=>{for(let attempt=0;attempt<2;attempt++){
    const until=cooldown.get(url)||0;if(until>Date.now()){if(until-Date.now()>120000)throw limited(until);await wait(until-Date.now(),signal);}
-   const controller=new AbortController(),stop=()=>controller.abort();signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();const timeout=setTimeout(stop,25000);
-   try{const r=await fetch(key,{signal:controller.signal});if(r.status===429){const header=r.headers.get('Retry-After');const seconds=header&&Number.isFinite(Number(header))?Number(header):null;const until=seconds!==null?Date.now()+Math.max(1,seconds)*1000:Math.max(Date.now()+60000,Date.parse(header)||0);cooldown.set(url,until);await r.body?.cancel();if(attempt===0&&until-Date.now()<=120000)continue;throw limited(until);}if(!r.ok)throw Object.assign(Error('Open-Meteo HTTP '+r.status),{status:r.status});const data=await r.json();if(data.error)throw Error(data.reason||'Respons cuaca tidak valid');return save(key,data);
+   const controller=new AbortController(),stop=()=>controller.abort();signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();const timeout=null;
+   try{const r=await weatherQueue.request(key,{signal:controller.signal,priority:1,cost:batch.length*2,timeoutMs:25000});if(r.status===429){const header=r.headers.get('Retry-After');const seconds=header&&Number.isFinite(Number(header))?Number(header):null;const until=seconds!==null?Date.now()+Math.max(1,seconds)*1000:Math.max(Date.now()+60000,Date.parse(header)||0);cooldown.set(url,until);await r.body?.cancel();if(attempt===0&&until-Date.now()<=120000)continue;throw limited(until);}if(!r.ok)throw Object.assign(Error('Open-Meteo HTTP '+r.status),{status:r.status});const data=await r.json();if(data.error)throw Error(data.reason||'Respons cuaca tidak valid');return save(key,data);
    }finally{clearTimeout(timeout);signal?.removeEventListener('abort',stop);}
   }})();pending.set(key,task);try{return await task;}finally{if(pending.get(key)===task)pending.delete(key);}
  }

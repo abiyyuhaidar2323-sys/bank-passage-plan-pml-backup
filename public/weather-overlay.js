@@ -50,9 +50,9 @@
    const timeout=setTimeout(()=>controller.abort(),12000);
    try{
     const q=new URLSearchParams({latitude:lat.toFixed(6),longitude:lng.toFixed(6),hourly:cfg.variables,start_hour:time,end_hour:time,timezone:'GMT',cell_selection:'sea'});
-    if(Date.now()<(mapCooldown.get(cfg.url)||0))throw Error('Open-Meteo membatasi permintaan (HTTP 429). Coba lagi setelah sekitar satu menit.');
-   const response=await fetch(cfg.url+'?'+q,{signal:controller.signal});
-    if(response.status===429)mapCooldown.set(cfg.url,Date.now()+60000);
+    const queue=await queuePromise;
+   const response=await queue.request(cfg.url+'?'+q,{signal:controller.signal,cost:1});
+    if(response.status===429)throw queue.error();
    if(!response.ok)throw Error('Open-Meteo HTTP '+response.status);
     const row=await response.json();
     if(hoverController!==controller||controller.signal.aborted)return;
@@ -85,7 +85,7 @@
   const motionButton=document.createElement('button');motionButton.type='button';motionButton.className='weather-motion';motionButton.textContent='⏸ Jeda gerak partikel';motionButton.onclick=()=>{motionPaused=!motionPaused;motionButton.textContent=motionPaused?'▶ Gerakkan partikel':'⏸ Jeda gerak partikel';if(motionPaused){cancelAnimationFrame(frame);draw(0);}else animate();};panel.querySelector('.weather-time').append(motionButton);
   const earthCache=new Map();
   let nationalRequest=null;
-  const mapCooldown=new Map();
+  const queuePromise=import('./openmeteo-queue.js?v=1').then(m=>m.weatherQueue);
   const diskPrefix='pml-weather-grid-v1|';
   function restoreGrid(key){
    try{
@@ -107,9 +107,9 @@
   const currentCoastStep=1/24, currentColorRadius=12000;
   async function fetchOpenMeteo(batch,cfg,time,signal){
    const q=new URLSearchParams({latitude:batch.map(p=>p.lat.toFixed(6)).join(','),longitude:batch.map(p=>p.lon.toFixed(6)).join(','),hourly:cfg.variables,start_hour:time,end_hour:time,timezone:'GMT',cell_selection:'sea'});
-   if(Date.now()<(mapCooldown.get(cfg.url)||0))throw Error('Open-Meteo membatasi permintaan (HTTP 429). Coba lagi setelah sekitar satu menit.');
-   const response=await fetch(cfg.url+'?'+q,{signal:AbortSignal.any([signal,AbortSignal.timeout(18000)])});
-   if(response.status===429)mapCooldown.set(cfg.url,Date.now()+60000);
+   const queue=await queuePromise;
+   const response=await queue.request(cfg.url+'?'+q,{signal,cost:batch.length,timeoutMs:18000});
+   if(response.status===429)throw queue.error();
    if(!response.ok)throw Error('Open-Meteo HTTP '+response.status+(response.status===429?' · batas permintaan sumber; tunggu lalu coba lagi.':''));
    const raw=await response.json(),rows=Array.isArray(raw)?raw:[raw];
    if(rows.length!==batch.length)throw Error('Jumlah lokasi respons berbeda.');
@@ -130,7 +130,7 @@
    const storageKey=time+'|current';if(holes.some(p=>!freshWeather(key(p))))restoreGrid(storageKey);const missing=holes.filter(p=>!freshWeather(key(p)));
    try{
     if(missing.length){
-     const rows=await fetchOpenMeteo(missing,cfg,time,controller.signal);
+     const rows=[];for(let offset=0;offset<missing.length;offset+=48)rows.push(...await fetchOpenMeteo(missing.slice(offset,offset+48),cfg,time,controller.signal));
      if(id!==serial||controller.signal.aborted)return;
      rows.forEach((row,i)=>rememberWeather(key(missing[i]),row));persistGrid(storageKey,holes.map(key));
     }
@@ -156,7 +156,7 @@
      else{
       const controller=new AbortController();
       if(!g.national)requestController=controller;
-      const fetchGrid=async()=>{let cursor=0;await Promise.all(Array.from({length:Math.min(2,Math.ceil(missing.length/48))},async()=>{while(cursor<missing.length){const offset=cursor;cursor+=48;if(controller.signal.aborted)return;const batch=missing.slice(offset,offset+48);const rows=await fetchOpenMeteo(batch,cfg,time,controller.signal);if(controller.signal.aborted)return;rows.forEach((row,i)=>rememberWeather(pointKey(batch[i]),row));}}));};
+      const fetchGrid=async()=>{let cursor=0;await Promise.all(Array.from({length:Math.min(1,Math.ceil(missing.length/48))},async()=>{while(cursor<missing.length){const offset=cursor;cursor+=48;if(controller.signal.aborted)return;const batch=missing.slice(offset,offset+48);const rows=await fetchOpenMeteo(batch,cfg,time,controller.signal);if(controller.signal.aborted)return;rows.forEach((row,i)=>rememberWeather(pointKey(batch[i]),row));persistGrid(key,batch.map(pointKey));}}));};
       const promise=fetchGrid();
       if(g.national)nationalRequest={key,promise,controller};
       try{await promise;}finally{if(nationalRequest?.promise===promise)nationalRequest=null;}

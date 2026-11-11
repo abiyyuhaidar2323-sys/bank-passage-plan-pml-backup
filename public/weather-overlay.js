@@ -9,10 +9,18 @@
   panel.querySelector('.weather-tabs').insertAdjacentHTML('beforebegin','<label class="weather-source">Sumber data<select aria-label="Sumber cuaca" data-provider><option value="openmeteo">Open-Meteo · animasi</option><option value="copernicus">Copernicus Marine · wind / arus / wave</option></select></label>');wrap.append(panel);L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
   const tip=document.createElement('div');tip.className='weather-hover';tip.hidden=true;tip.setAttribute('role','status');wrap.append(tip);
   const pane=map.createPane('weatherFx');pane.style.zIndex=390;pane.style.pointerEvents='none';
-  const canvas=document.createElement('canvas');canvas.className='weather-canvas';pane.append(canvas);
+  const surface=document.createElement('div');
+  surface.style.position='absolute';pane.append(surface);
+  const colors=document.createElement('canvas'),canvas=document.createElement('canvas');
+  for(const element of [colors,canvas]){
+   element.className='weather-canvas';
+   element.style.mixBlendMode='normal';
+   surface.append(element);
+  }
+  const colorContext=colors.getContext('2d');
   const ctx=canvas.getContext('2d'),slider=panel.querySelector('input'),output=panel.querySelector('output'),status=panel.querySelector('.weather-status'),value=panel.querySelector('[data-weather-value]'),play=panel.querySelector('[data-weather-play]');
   let provider='openmeteo',requestController=null,playTimer=0,copernicusLayer=null,hoverTimer=0,hoverController=null;const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;let layer='off',field=[],particles=[],frame=0,timer=0,serial=0,playing=false,cache=new Map(),lastFrame=0,projected=[],background=document.createElement('canvas'),bgReady=false,moving=false,holdingView=false,renderedSize=null,renderAnchor=null,renderZoom=null;
-  let motionPaused=false,velocityGrid=[],velocityWidth=0,velocityHeight=0;const velocityStep=8;const weatherMetrics={};
+  let pinnedPoint=false,motionPaused=false,velocityGrid=[],velocityWidth=0,velocityHeight=0;const velocityStep=8;const weatherMetrics={};
   let palette=['#3c528b','#267b80','#339345','#9d963b','#9b4e55','#777d99'];
   const stops={wind:[0,5,10,20,30,45],current:[0,.4,.8,1.2,1.6,2,3.2],wave:[0,.5,1,2,4,6]};
   const dock=document.createElement('div');dock.className='weather-flow-legend';dock.hidden=true;dock.setAttribute('role','img');wrap.append(dock);L.DomEvent.disableClickPropagation(dock);
@@ -24,7 +32,33 @@
   }
   let geographicSample=()=>null,pixelSample=()=>null;
   function sampleAt(x,y){const ll=map.containerPointToLatLng([x,y]);return geographicSample(ll.lat,ll.lng);}
-  function showAt(e){if(provider==='copernicus'){showMarineAt(e);return;}if(!isSeaPixel(e.containerPoint.x,e.containerPoint.y)){tip.hidden=true;return;}if(provider==='copernicus'){showMarineAt(e);return;}if(layer==='off'||!field.length||moving||holdingView){tip.hidden=true;return;}const p=e.containerPoint,s=sampleAt(p.x,p.y);if(!s){tip.hidden=true;return;}const unit=layer==='wave'?'m':'kt',name=layer==='wind'?'Angin':layer==='current'?'Arus':'Gelombang';tip.replaceChildren();const title=document.createElement('strong'),measure=document.createElement('b'),note=document.createElement('small');title.textContent=name+' · '+(provider==='copernicus'?'Copernicus Marine':'Open-Meteo')+' · interpolasi';measure.textContent='≈ '+s.magnitude.toFixed(1)+' '+unit;note.textContent=(layer==='current'?'Arus menuju ':'Dari ')+(s.heading===null?'tidak dominan':Math.round((s.heading+(layer==='current'?0:180))%360)+'°')+(s.period!==null?' · periode '+s.period.toFixed(1)+' dtk':'')+' · '+e.latlng.lat.toFixed(3)+'°, '+e.latlng.lng.toFixed(3)+'°';tip.append(title,measure,note);const box=map.getSize();tip.style.left=Math.max(8,Math.min(p.x+17,box.x-210))+'px';tip.style.top=Math.max(8,Math.min(p.y+16,box.y-105))+'px';tip.hidden=false;}
+  function showAt(e){if(pinnedPoint)return;if(provider==='copernicus'){showMarineAt(e);return;}if(!isSeaPixel(e.containerPoint.x,e.containerPoint.y)){tip.hidden=true;return;}if(provider==='copernicus'){showMarineAt(e);return;}if(layer==='off'||!field.length||moving||holdingView){tip.hidden=true;return;}const p=e.containerPoint,s=sampleAt(p.x,p.y);if(!s){tip.hidden=true;return;}const unit=layer==='wave'?'m':'kt',name=layer==='wind'?'Angin':layer==='current'?'Arus':'Gelombang';tip.replaceChildren();const title=document.createElement('strong'),measure=document.createElement('b'),note=document.createElement('small');title.textContent=name+' · '+(provider==='copernicus'?'Copernicus Marine':'Open-Meteo')+' · interpolasi';measure.textContent='≈ '+s.magnitude.toFixed(1)+' '+unit;note.textContent=(layer==='current'?'Arus menuju ':'Dari ')+(s.heading===null?'tidak dominan':Math.round((s.heading+(layer==='current'?0:180))%360)+'°')+(s.period!==null?' · periode '+s.period.toFixed(1)+' dtk':'')+' · '+e.latlng.lat.toFixed(3)+'°, '+e.latlng.lng.toFixed(3)+'°';tip.append(title,measure,note);const box=map.getSize();tip.style.left=Math.max(8,Math.min(p.x+17,box.x-210))+'px';tip.style.top=Math.max(8,Math.min(p.y+16,box.y-105))+'px';tip.hidden=false;}
+  async function inspectCurrent(e){
+   if(layer!=='current'||provider!=='openmeteo'||moving)return;
+   hoverController?.abort();
+   const controller=new AbortController(),id=serial,time=stamp(selectedDate()),cfg=apiConfig();
+   hoverController=controller;pinnedPoint=true;
+   const {lat,lng}=e.latlng,p=e.containerPoint,size=map.getSize();
+   const location=lat.toFixed(6)+', '+lng.toFixed(6);
+   tip.style.left=Math.max(8,Math.min(p.x+12,size.x-250))+'px';
+   tip.style.top=Math.max(8,Math.min(p.y+12,size.y-120))+'px';
+   tip.textContent='Memeriksa arus Open-Meteo · '+location;tip.hidden=false;
+   const timeout=setTimeout(()=>controller.abort(),12000);
+   try{
+    const q=new URLSearchParams({latitude:lat.toFixed(6),longitude:lng.toFixed(6),hourly:cfg.variables,start_hour:time,end_hour:time,timezone:'GMT',cell_selection:'sea'});
+    const response=await fetch(cfg.url+'?'+q,{signal:controller.signal});
+    if(!response.ok)throw Error('Open-Meteo HTTP '+response.status);
+    const row=await response.json();
+    if(id!==serial||controller.signal.aborted)return;
+    const sample=PMLMarine.openMeteoPoint({lat,lon:lng},row,cfg,time);
+    if(!sample)throw Error('Arus model tidak tersedia');
+    const distance=map.distance(e.latlng,[sample.lat,sample.lon])/1000;
+    if(distance>15)throw Error('Sel arus valid terlalu jauh ('+distance.toFixed(1)+' km)');
+    tip.textContent='Arus Open-Meteo · '+sample.magnitude.toFixed(2)+' kt menuju '+sample.direction+'° · '+wib(time+'Z')+' · titik '+location+' · sel model '+sample.lat.toFixed(5)+', '+sample.lon.toFixed(5)+' ('+distance.toFixed(1)+' km)';
+   }catch(error){
+    if(id===serial&&hoverController===controller)tip.textContent=(controller.signal.aborted?'Permintaan arus melebihi batas waktu':error.message)+' · '+location;
+   }finally{clearTimeout(timeout);}
+  }
   const weatherEpoch=new Date();weatherEpoch.setMinutes(0,0,0);
   function selectedDate(){const d=new Date(weatherEpoch);d.setMinutes(0,0,0);d.setHours(d.getHours()+Number(slider.value)*6);return d;}
   function stamp(d){return d.toISOString().slice(0,13)+':00';}
@@ -40,7 +74,7 @@
   let weatherLoading=false,loadGeneration=0;
   async function load(keepView=false){const generation=++loadGeneration;weatherLoading=true;try{return await loadData(keepView);}finally{if(generation===loadGeneration)weatherLoading=false;}}
   async function loadData(keepView=false){
-   if(!keepView)dock.hidden=true;++serial;requestController?.abort();clearTimeout(hoverTimer);hoverController?.abort();if(!keepView)cancelAnimationFrame(frame);if(copernicusLayer){map.removeLayer(copernicusLayer);copernicusLayer=null;}updateTime();tip.hidden=true;if(layer==='off'){field=[];projected=[];status.textContent='';value.textContent='Layer cuaca nonaktif.';draw();return;}
+   if(!keepView)dock.hidden=true;++serial;requestController?.abort();clearTimeout(hoverTimer);hoverController?.abort();pinnedPoint=false;if(!keepView)cancelAnimationFrame(frame);if(copernicusLayer){map.removeLayer(copernicusLayer);copernicusLayer=null;}updateTime();tip.hidden=true;if(layer==='off'){field=[];projected=[];status.textContent='';value.textContent='Layer cuaca nonaktif.';draw();return;}
    if(provider==='copernicus'){if(!keepView){field=[];projected=[];particles=[];bgReady=false;draw();}await loadMarine(serial);return;}
    const loadStarted=performance.now(),maskSerial=serial;let nextMask;try{nextMask=await prepareSeaMask(maskSerial);}catch{if(!keepView){field=[];projected=[];draw();}status.textContent='Batas darat–laut belum termuat; tampilan terakhir dipertahankan.';return;}if(maskSerial!==serial||!nextMask)return;
    if(provider==='copernicus'){if(!keepView){field=[];projected=[];draw();}await loadMarine(serial,nextMask);return;}if(!keepView){field=[];projected=[];bgReady=false;draw();}const id=serial,g=grid(),cfg=apiConfig(),time=stamp(selectedDate()),key=layer+'|'+time+'|'+g.points.map(p=>p.lat.toFixed(2)+','+p.lon.toFixed(2)).join(';');
@@ -87,21 +121,60 @@
    }
    return {canvas:stagedMask,pixels:m.getImageData(0,0,stagedMask.width,stagedMask.height).data};
   }
-  function resize(){if(holdingView&&renderedSize)return renderedSize;const size=map.getSize(),ratio=Math.min(devicePixelRatio||1,1.5),w=Math.round(size.x*ratio),h=Math.round(size.y*ratio);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;canvas.style.width=size.x+'px';canvas.style.height=size.y+'px';ctx.setTransform(ratio,0,0,ratio,0,0);bgReady=false;}L.DomUtil.setPosition(canvas,map.containerPointToLayerPoint([0,0]));renderAnchor=map.containerPointToLatLng([0,0]);renderZoom=map.getZoom();renderedSize=size;return size;}
+  function syncSurface(target){
+   if(!renderAnchor||renderZoom===null)return;
+   const zoom=target?.zoom??map.getZoom();
+   const origin=target?map._latLngToNewLayerPoint(renderAnchor,zoom,target.center):map.latLngToLayerPoint(renderAnchor);
+   L.DomUtil.setTransform(surface,origin,map.getZoomScale(zoom,renderZoom));
+  }
+  function resize(){
+   if(holdingView&&renderedSize)return renderedSize;
+   const size=map.getSize(),ratio=Math.min(devicePixelRatio||1,1.5);
+   const width=Math.round(size.x*ratio),height=Math.round(size.y*ratio);
+   if(canvas.width!==width||canvas.height!==height){
+    for(const element of [canvas,colors]){
+     element.width=width;element.height=height;
+     element.style.width=size.x+'px';element.style.height=size.y+'px';
+    }
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    colorContext.setTransform(ratio,0,0,ratio,0,0);bgReady=false;
+   }
+   renderAnchor=map.containerPointToLatLng([0,0]);renderZoom=map.getZoom();renderedSize=size;
+   syncSurface();return size;
+  }
   function velocityAt(x,y){if(!isSeaPixel(x,y))return null;return velocityGrid[Math.round(y/velocityStep)*velocityWidth+Math.round(x/velocityStep)]||null;}
   function prepare(){const started=performance.now(),size=resize();geographicSample=field.data?PMLWeatherField.gridField(field,waterConnection):PMLWeatherField.strictField(field,layer==='wave',waterConnection);const sampler=geographicSample,origin=map.getPixelBounds().min,z=map.getZoom();pixelSample=(x,y)=>{const ll=map.unproject([origin.x+x,origin.y+y],z);return sampler(ll.lat,ll.lng);};const step=velocityStep,w=Math.ceil(size.x/step)+1,h=Math.ceil(size.y/step)+1;background.width=w;background.height=h;velocityWidth=w;velocityHeight=h;velocityGrid=[];const water=new Uint8Array(w*h);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,px=x*step,py=y*step;water[i]=isSeaPixel(px,py)?1:0;const ll=map.containerPointToLatLng([px,py]);velocityGrid[i]=water[i]?geographicSample(ll.lat,ll.lng):null;}
  const spacing=field.data?Math.max(Math.abs(field.latStep),Math.abs(field.lonStep)):(field[0]?.step||.125),centre=map.containerPointToLatLng([size.x/2,size.y/2]),p=map.latLngToContainerPoint([centre.lat,centre.lng]),q=map.latLngToContainerPoint([centre.lat+spacing,centre.lng]);const radius=Math.min(48,Math.ceil(Math.abs(q.y-p.y)*1.5/step));
  velocityGrid=PMLWeatherField.coastalDisplay(velocityGrid,w,h,water,(i,j)=>waterPixels(i%w*step,Math.floor(i/w)*step,j%w*step,Math.floor(j/w)*step),radius);
- const bctx=background.getContext('2d'),pixels=bctx.createImageData(w,h),rgb=palette.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));let extended=0;for(let i=0;i<velocityGrid.length;i++){const v=velocityGrid[i];if(!v)continue;if(v.coastalEstimate)extended++;const {lo,hi,t}=ramp(v.magnitude);for(let c=0;c<3;c++)pixels.data[i*4+c]=Math.round(rgb[lo][c]*(1-t)+rgb[hi][c]*t);pixels.data[i*4+3]=155;}bctx.putImageData(pixels,0,0);bgReady=true;weatherMetrics.coastalDisplayCells=extended;weatherMetrics.prepareMs=performance.now()-started;canvas.dataset.weatherMetrics=JSON.stringify(weatherMetrics);}
-  function draw(dt=1){const size=resize();ctx.clearRect(0,0,size.x,size.y);if(!field.length)return;if(!bgReady)prepare();canvas.style.visibility='';ctx.imageSmoothingEnabled=true;ctx.drawImage(background,0,0,background.width*velocityStep,background.height*velocityStep);ctx.lineCap='round';
+ const bctx=background.getContext('2d'),pixels=bctx.createImageData(w,h),rgb=palette.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));let extended=0;for(let i=0;i<velocityGrid.length;i++){const v=velocityGrid[i];if(!v)continue;if(v.coastalEstimate)extended++;const {lo,hi,t}=ramp(v.magnitude);for(let c=0;c<3;c++)pixels.data[i*4+c]=Math.round(rgb[lo][c]*(1-t)+rgb[hi][c]*t);pixels.data[i*4+3]=155;}bctx.putImageData(pixels,0,0);colorContext.clearRect(0,0,size.x,size.y);
+ colorContext.save();
+ colorContext.drawImage(background,0,0,background.width*velocityStep,background.height*velocityStep);
+ colorContext.globalCompositeOperation='destination-in';
+ colorContext.drawImage(seaMask,0,0,size.x,size.y);
+ colorContext.restore();
+ bgReady=true;weatherMetrics.coastalDisplayCells=extended;weatherMetrics.prepareMs=performance.now()-started;canvas.dataset.weatherMetrics=JSON.stringify(weatherMetrics);}
+  function draw(dt=1){const size=renderedSize||resize();ctx.clearRect(0,0,size.x,size.y);if(!field.length){colorContext.clearRect(0,0,size.x,size.y);return;}if(!bgReady)prepare();ctx.lineCap='round';
    if(!particles.length)for(let i=0;i<Math.min(size.x<700?650:1500,Math.max(180,Math.round(size.x*size.y/350)));i++)particles.push({x:Math.random()*size.x,y:Math.random()*size.y,age:Math.random()*140,life:140+Math.random()*80,trail:[]});
-   for(const p of particles){const v=velocityAt(p.x,p.y);if(!v||v.directionAvailable===false){p.age=p.life+1;p.trail=[];p.x=Math.random()*size.x;p.y=Math.random()*size.y;continue;}const max=stops[layer].at(-1),speed=(.55+Math.min(1,v.magnitude/max)*2.2)*dt;const mid=velocityAt(p.x+v.dx*speed*.5,p.y+v.dy*speed*.5)||v;
+   const trails=Array.from({length:8},()=>[]);
+   if(!motionPaused&&!reducedMotion)for(const p of particles){const v=velocityAt(p.x,p.y);if(!v||v.directionAvailable===false){p.age=p.life+1;p.trail=[];p.x=Math.random()*size.x;p.y=Math.random()*size.y;continue;}const max=stops[layer].at(-1),speed=(.55+Math.min(1,v.magnitude/max)*2.2)*dt;const mid=velocityAt(p.x+v.dx*speed*.5,p.y+v.dy*speed*.5)||v;
     p.trail.push([p.x,p.y]);if(p.trail.length>28)p.trail.shift();const nx=p.x+mid.dx*speed,ny=p.y+mid.dy*speed;if(!waterPixels(p.x,p.y,nx,ny)){p.trail=[];p.age=p.life+1;continue;}p.x=nx;p.y=ny;p.age+=dt;
-    const alpha=Math.max(0,Math.min(1,p.age/18,(p.life-p.age)/25))*.78;ctx.strokeStyle='rgba(255,255,239,'+alpha+')';ctx.lineWidth=innerWidth<700?.85:1;ctx.beginPath();p.trail.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.stroke();
-    if(size.x>=700&&p.trail.length>4){ctx.strokeStyle='rgba(255,255,255,'+Math.min(1,alpha+.15)+')';ctx.lineWidth=1.4;ctx.beginPath();const tail=p.trail.at(-4);ctx.moveTo(tail[0],tail[1]);ctx.lineTo(p.x,p.y);ctx.stroke();}
+    const alpha=Math.max(0,Math.min(1,p.age/18,(p.life-p.age)/25));
+    const bucket=Math.round(alpha*7);
+    if(bucket&&p.trail.length>1)trails[bucket].push(p.trail);
     if(p.age>p.life||p.x<0||p.y<0||p.x>size.x||p.y>size.y||!isSeaPixel(p.x,p.y)){p.x=Math.random()*size.x;p.y=Math.random()*size.y;p.age=0;p.trail=[];}
    }
+   ctx.lineWidth=size.x<700?.85:1;
+   trails.forEach((group,i)=>{
+    if(!group.length)return;
+    ctx.strokeStyle='rgba(255,255,239,'+(i*.78/7)+')';
+    ctx.beginPath();
+    for(const trail of group){
+     ctx.moveTo(trail[0][0],trail[0][1]);
+     for(let j=1;j<trail.length;j++)ctx.lineTo(trail[j][0],trail[j][1]);
+    }
+    ctx.stroke();
+   });
    if (motionPaused || reducedMotion) {
     ctx.strokeStyle = 'rgba(18,48,66,.8)';
     ctx.lineWidth = 1.6;
@@ -124,7 +197,7 @@
    }
    ctx.save();ctx.globalCompositeOperation='destination-in';ctx.drawImage(seaMask,0,0,size.x,size.y);ctx.restore();
   }
-  function animate(){cancelAnimationFrame(frame);if(layer==='off'||!field.length||document.hidden||reducedMotion||motionPaused)return;lastFrame=0;let count=0,slow=0,since=performance.now();const tick=t=>{if(!lastFrame)lastFrame=t-16.7;const elapsed=t-lastFrame,start=performance.now();draw(Math.min(2,elapsed/33));lastFrame=t;const cost=performance.now()-start;slow=cost>15?slow+1:Math.max(0,slow-1);if(slow>20&&particles.length>180){particles.length=Math.max(180,Math.floor(particles.length*.8));slow=0;}if(++count>=30){weatherMetrics.fps=Math.round(count*1000/(t-since));weatherMetrics.particles=particles.length;weatherMetrics.frameMs=Math.round(cost*10)/10;canvas.dataset.weatherMetrics=JSON.stringify(weatherMetrics);count=0;since=t;}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);}
+  function animate(){cancelAnimationFrame(frame);if(layer==='off'||!field.length||document.hidden||reducedMotion||motionPaused)return;lastFrame=0;let count=0,slow=0,since=performance.now();const tick=t=>{if(moving){lastFrame=t;frame=requestAnimationFrame(tick);return;}if(!lastFrame)lastFrame=t-16.7;const elapsed=t-lastFrame,start=performance.now();draw(Math.min(2,elapsed/33));lastFrame=t;const cost=performance.now()-start;slow=cost>15?slow+1:Math.max(0,slow-1);if(slow>20&&particles.length>180){particles.length=Math.max(180,Math.floor(particles.length*.8));slow=0;}if(++count>=30){weatherMetrics.fps=Math.round(count*1000/(t-since));weatherMetrics.particles=particles.length;weatherMetrics.frameMs=Math.round(cost*10)/10;canvas.dataset.weatherMetrics=JSON.stringify(weatherMetrics);count=0;since=t;}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);}
   function choose(next){holdingView=false;renderedSize=null;layer=next;choosePalette();panel.querySelectorAll('[data-weather]').forEach(b=>b.classList.toggle('active',b.dataset.weather===next));button.classList.toggle('primary',next!=='off');if(next==='off'){cancelAnimationFrame(frame);clearInterval(playTimer);playing=false;play.textContent='▶';}load();}
   button.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&layer==='off'&&panel.querySelector('[data-provider]').value!=='bmkg')choose(provider==='copernicus'?'current':'wind');};panel.querySelector('[data-weather-close]').onclick=()=>panel.hidden=true;panel.querySelectorAll('[data-weather]').forEach(b=>b.onclick=()=>{
    const source=panel.querySelector('[data-provider]');
@@ -145,8 +218,23 @@
    map.pmlBmkg?.close();
    provider=e.target.value;clearInterval(playTimer);playing=false;play.textContent='▶';panel.querySelector('[data-weather="wind"]').disabled=false;if(provider==='copernicus'&&layer==='off')layer='current';marineRequested=null;marineControls.hidden=provider!=='copernicus';slider.max=provider==='copernicus'?36:56;slider.value=Math.min(Number(slider.max),Number(slider.value));panel.querySelector('.weather-note').textContent=provider==='copernicus'?'Copernicus Marine · cakupan waktu dicek dari metadata sumber. Arus permukaan; bukan arus pasut pelabuhan.':'Open-Meteo · rentang −14 sampai +14 hari bergantung ketersediaan model; bukan acuan navigasi.';choose(layer);};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(frame);requestController?.abort();}else if(layer!=='off'&&!field.length)load();else animate();});
-  map.on('zoomanim',e=>{if(!field.length||!renderAnchor||renderZoom===null)return;const scale=map.getZoomScale(e.zoom,renderZoom),a=map.project(renderAnchor,e.zoom),c=map.project(e.center,e.zoom),size=map.getSize();L.DomUtil.setTransform(canvas,L.point(a.x-c.x+size.x/2,a.y-c.y+size.y/2),scale);});
-  let moveTimer;map.on('mousemove',showAt);map.getContainer().addEventListener('mouseleave',()=>{clearTimeout(hoverTimer);hoverController?.abort();tip.hidden=true;});map.on('movestart zoomstart',()=>{moving=true;holdingView=field.length>0;++serial;requestController?.abort();hoverController?.abort();clearTimeout(hoverTimer);clearTimeout(moveTimer);tip.hidden=true;});map.on('moveend zoomend',()=>{moving=false;});map.on('click',e=>{if(provider==='copernicus')showMarineAt(e);});map.on('moveend resize',()=>{if(layer==='off')return;if(field.length)holdingView=true;clearTimeout(moveTimer);moveTimer=setTimeout(()=>load(true),350);});updateTime();
+  map.on('zoomanim',e=>{if(field.length)syncSurface(e);});
+  map.on('move zoom viewreset resize',()=>{if(field.length&&!map._animatingZoom)syncSurface();});
+  let moveTimer;
+  map.on('mousemove',showAt);
+  map.getContainer().addEventListener('mouseleave',()=>{if(pinnedPoint)return;clearTimeout(hoverTimer);hoverController?.abort();tip.hidden=true;});
+  map.on('movestart zoomstart',()=>{
+   moving=true;holdingView=field.length>0;++serial;
+   requestController?.abort();hoverController?.abort();pinnedPoint=false;
+   clearTimeout(hoverTimer);clearTimeout(moveTimer);tip.hidden=true;
+  });
+  map.on('click',e=>{if(provider==='copernicus')showMarineAt(e);else inspectCurrent(e);});
+  map.on('moveend zoomend resize',()=>{
+   moving=false;syncSurface();
+   if(layer==='off')return;
+   if(field.length)holdingView=true;
+   clearTimeout(moveTimer);moveTimer=setTimeout(()=>load(true),250);
+  });updateTime();
  }
  ready();
 })();

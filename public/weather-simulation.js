@@ -31,15 +31,15 @@ function openSimulation(){
  const draft=field('Draft aktual (m)','number','4.5');draft.min='.1';draft.max='6';draft.step='.01';draft.required=true;
  form.append(el('p','Tongkang 93 × 27,43 × 6,10 m · angin + gelombang bersama, kemudian arus vektor. Model eksperimental; periode gelombang belum mengubah speed.'));
  const actions=el('div');actions.className='voyage-actions';const run=el('button','Hitung simulasi');run.type='submit';actions.append(run,button('Batalkan',()=>invalidate('Perhitungan dibatalkan.')));form.append(actions);body.append(form);
- const coverage=el('p','Cakupan prakiraan akan diperiksa dari respons API.'),output=el('section');coverage.className='simulation-coverage';output.className='weather-eta-output';output.setAttribute('aria-live','polite');body.append(coverage,output);
+ const coverage=el('p','Cakupan prakiraan akan diperiksa dari respons API.'),output=el('section');coverage.className='simulation-coverage';output.className='weather-eta-output';output.setAttribute('aria-live','polite');body.append(el('small','Sumber API: Open-Meteo Weather / Marine · prakiraan, bukan arsip historis.'),coverage,button('Gunakan waktu sekarang',()=>{departure.value=toWibInput(Date.now());invalidate();probe();}),output);
  function invalidate(message='Parameter berubah. Hasil perlu dihitung ulang.'){
-  serial++;controller?.abort();controller=null;result=null;sampler=null;trip=null;p=null;start=null;marker=null;currentInspection=null;layer.clearLayers();run.disabled=false;output.replaceChildren(el('p',message));
+  window.dispatchEvent(new CustomEvent('pml:weather-fuel',{detail:null}));serial++;controller?.abort();controller=null;result=null;sampler=null;trip=null;p=null;start=null;marker=null;currentInspection=null;layer.clearLayers();run.disabled=false;output.replaceChildren(el('p',message));
  }
  function metadata(){const m=sampler?.metadata;if(!m?.range)return;coverage.textContent='Rentang respons yang dimuat: '+date(m.range.from)+' — '+date(m.range.to)+' · '+m.locations+' titik prakiraan · diambil '+date(m.fetchedAt)+'. Slot lampau hanya dipakai jika tersedia pada respons model; bukan pengamatan historis. Kelengkapan diperiksa setiap langkah.';}
  function parameters(){return prepareSimulation(source.points,{direction:direction.value,startIndex:Number(waypoint.value)});}
  async function probe(){
   controller?.abort();controller=new AbortController();const token=++serial,signal=controller.signal;run.disabled=true;coverage.textContent='Memeriksa rentang waktu prakiraan…';
-  try{const candidate=parameters(),s=createForecastSampler(candidate.segments,{signal});await s.point(candidate.segments[0]);if(token!==serial||signal.aborted)return;const r=s.metadata.range;coverage.textContent='Rentang respons awal: '+date(r.from)+' — '+date(r.to)+'. Slot lampau pada respons model bukan pengamatan historis; wilayah selanjutnya diperiksa saat perjalanan dihitung.';}
+  try{const candidate=parameters(),s=createForecastSampler(candidate.segments,{signal});await s.point(candidate.segments[0]);if(token!==serial||signal.aborted)return;const r=s.metadata.range;departure.min=toWibInput(r.from);departure.max=toWibInput(r.to);coverage.textContent='Rentang respons awal: '+date(r.from)+' — '+date(r.to)+'. Slot lampau pada respons model bukan pengamatan historis; wilayah selanjutnya diperiksa saat perjalanan dihitung.';}
   catch(e){if(token===serial&&!signal.aborted)coverage.textContent='Cakupan belum dapat diperiksa: '+e.message;}
   finally{if(token===serial)run.disabled=false;}
  }
@@ -60,6 +60,7 @@ function openSimulation(){
   finally{if(token===serial)run.disabled=false;}
  };
  function showResult(token,signal){
+  window.dispatchEvent(new CustomEvent('pml:weather-fuel',{detail:{complete:result.complete,hours:result.complete?(result.eta-start)/3600000:null,routeKey:signature,label:trip.points[0].name+' → '+trip.points.at(-1).name}}));
   output.replaceChildren(el('h3',result.complete?'SIMULASI · Hasil ETA Pandu Cuaca':'SIMULASI · Hasil parsial'));
   output.append(el('p',source.title+' · mulai '+trip.points[0].name+' · '+date(start)+' · '+p.condition+' · KPI '+p.baseline+' kn · draft '+p.draft+' m'),el('p','ETA KPI: '+date(result.standardEta)));
   if(result.complete)output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)));

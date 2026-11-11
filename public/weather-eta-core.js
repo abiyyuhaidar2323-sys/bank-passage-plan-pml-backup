@@ -11,14 +11,26 @@ function slot(product,time){
  const h=product?.hourly,times=h?.time;if(!Array.isArray(times))throw Error('Slot prakiraan tidak tersedia.');
  let a=times.findIndex(t=>t*1000>=time);if(a<0||time<times[0]*1000)throw Object.assign(Error('Waktu ketibaan di luar cakupan prakiraan.'),{code:'FORECAST_HORIZON'});
  const b=a>0&&times[a]*1000>time?a-1:a,ratio=a===b?0:(time/1000-times[b])/(times[a]-times[b]);
- return {h,units:product.hourly_units,get(name,angle=false){const x=h[name]?.[b],y=h[name]?.[a];if(!finite(x)||!finite(y))return null;return angle?(x+ratio*((y-x+540)%360-180)+360)%360:x+(y-x)*ratio;},from:times[b]*1000,to:times[a]*1000};
+ let recovered=false;
+ function get(name,angle=false){
+  const values=h[name];let lo=b,hi=a;
+  if(!finite(values?.[lo])||!finite(values?.[hi])){
+   while(lo>0&&!finite(values?.[lo])&&time-times[lo-1]*1000<=10800000)lo--;
+   while(hi+1<times.length&&!finite(values?.[hi])&&times[hi+1]*1000-time<=10800000)hi++;
+   if(!finite(values?.[lo])||!finite(values?.[hi])||times[hi]-times[lo]>10800)return null;
+   if(name!=='wave_period')recovered=true;
+  }
+  const x=values[lo],y=values[hi],f=lo===b&&hi===a?ratio:lo===hi?0:(time/1000-times[lo])/(times[hi]-times[lo]);
+  return angle?(x+f*((y-x+540)%360-180)+360)%360:x+(y-x)*f;
+ }
+ return {h,units:product.hourly_units,get,from:times[b]*1000,to:times[a]*1000,get recovered(){return recovered;}};
 }
 export function weatherAt(point,time){
  const w=slot(point.wind,time),m=slot(point.marine,time);
  const ws=w.get('wind_speed_10m'),wd=w.get('wind_direction_10m',true),cs=m.get('ocean_current_velocity'),cd=m.get('ocean_current_direction',true),hs=m.get('wave_height'),waveFrom=m.get('wave_direction',true),period=m.get('wave_period');
- if(ws===null||cs===null||hs===null||ws<0||cs<0||hs<0||(ws>0&&wd===null)||(cs>0&&cd===null)||(hs>0&&waveFrom===null))throw Object.assign(Error('Data angin, arus, atau gelombang kosong pada segmen ini.'),{code:'FORECAST_MISSING'});
+ const missing=[];if(ws===null||ws<0||(ws>0&&wd===null))missing.push('angin');if(cs===null||cs<0||(cs>0&&cd===null))missing.push('arus');if(hs===null||hs<0||(hs>0&&waveFrom===null))missing.push('gelombang');if(missing.length)throw Object.assign(Error('Data '+missing.join(', ')+' kosong pada segmen ini.'),{code:'FORECAST_MISSING'});
  if(m.units?.wave_height!=='m')throw Error('Satuan gelombang tidak dikenali.');
- return {wind:ws*factor(w.units?.wind_speed_10m),windFrom:wd??0,current:cs*factor(m.units?.ocean_current_velocity),currentTo:cd??0,wave:hs,waveFrom:waveFrom??0,period,slotFrom:Math.min(w.from,m.from),slotTo:Math.max(w.to,m.to)};
+ return {wind:ws*factor(w.units?.wind_speed_10m),windFrom:wd??0,current:cs*factor(m.units?.ocean_current_velocity),currentTo:cd??0,wave:hs,waveFrom:waveFrom??0,period,gapInterpolated:w.recovered||m.recovered,slotFrom:Math.min(w.from,m.from),slotTo:Math.max(w.to,m.to)};
 }
 export function segmentSpeed(p,weather,course){
  const {wind,windFrom,current,currentTo,wave,waveFrom}=weather;
@@ -108,7 +120,7 @@ export async function integrate(segments,p,start,sample,signal){
     // Verify coverage to the interval endpoint, not only its midpoint.
     endpointWeather=await sample(s,time+duration);aborted();
     if(!hourly.length){const initial=await sample(s,start);hourly.push({time:start,...s.start,distance:0,remaining:total,weather:initial,sog:segmentSpeed(p,initial,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course});}
-   }catch(e){aborted();return {complete:false,code:e.code||'FORECAST_UNAVAILABLE',reason:e.message,failedIndex:i,covered,total,rows,waypoints,hourly,eta:null,standardEta};}
+   }catch(e){aborted();return {complete:false,code:e.code||'FORECAST_UNAVAILABLE',reason:e.message,failedIndex:i,failedAt:time,covered,total,rows,waypoints,hourly,eta:null,standardEta};}
    const depart=time;time+=duration;within+=distance;covered+=distance;
    if(s.dist-within<1e-7)within=s.dist;
    const position=routePoint(s.start,s.endPoint,within/s.dist);

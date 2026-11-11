@@ -1,5 +1,5 @@
-import {profile,integrate,segmentSpeed,MODEL} from './weather-eta-core.js?v=4';
-import {createForecastSampler} from './weather-eta-data.js?v=2';
+import {profile,integrate,segmentSpeed,MODEL} from './weather-eta-core.js?v=5';
+import {createForecastSampler} from './weather-eta-data.js?v=3';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=4';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -65,12 +65,13 @@ function openSimulation(){
   output.replaceChildren(el('h3',result.complete?'SIMULASI · Hasil ETA Pandu Cuaca':'SIMULASI · Hasil parsial'));
   output.append(el('p',source.title+' · mulai '+trip.points[0].name+' · '+date(start)+' · '+p.condition+' · KPI '+p.baseline+' kn · draft '+p.draft+' m'),el('p','ETA KPI: '+date(result.standardEta)));
   if(result.complete)output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)));
-  else output.append(el('p',result.reason+' · tercakup '+result.covered.toFixed(1)+' / '+result.total.toFixed(1)+' NM. ETA akhir belum tersedia.'));
+  else {const failed=trip.segments[result.failedIndex];output.append(el('p',(failed?'Berhenti menuju '+failed.waypoint+' · '+date(result.failedAt)+' · '+failed.lat.toFixed(4)+', '+failed.lon.toFixed(4)+' · ':'')+result.reason+' · tercakup '+result.covered.toFixed(1)+' / '+result.total.toFixed(1)+' NM. ETA akhir belum tersedia.'));}
+  if(sampler.metadata.recoveredSamples)output.append(el('small','Celah pendek data diinterpolasi dari dua jam valid pada titik yang sama (jarak maksimum 3 jam).'));
   const summary=el('section');summary.className='simulation-summary';output.append(summary);
   const renderSummary=()=>{const h=(result.standardEta-start)/3600000,c=result.complete?(result.eta-start)/3600000:null,read=id=>{const v=document.getElementById(id)?.value;return v?.trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;},me=read('fuel-me'),ae=read('fuel-ae'),n=v=>v.toLocaleString('id-ID',{maximumFractionDigits:2}),fuel=t=>t==null?'Belum tersedia':me==null||ae==null?'Isi total ME dan AE':n(t*(me+ae))+' L (ME '+n(t*me)+' · AE '+n(t*ae)+')';summary.replaceChildren(el('h3','Ringkasan sailing & fuel'),el('p','KPI: '+n(h)+' jam · Fuel '+fuel(h)),el('p','Pandu Cuaca: '+(c==null?'Parsial; durasi akhir belum tersedia':n(c)+' jam')+' · Fuel '+fuel(c)),el('strong',c==null?'Selisih akhir belum tersedia.':'Selisih: '+n(Math.abs(c-h))+' jam '+(c>=h?'lebih lama':'lebih cepat')+(me!=null&&ae!=null?' · Fuel '+n(Math.abs((c-h)*(me+ae)))+' L '+(c>=h?'lebih banyak':'lebih sedikit'):'')),el('small','Konsumsi ME/AE tetap sesuai input L/jam; hanya durasi sailing yang berubah.'));};updateSummary=renderSummary;renderSummary();
   const table=el('table'),thead=el('thead'),tr=el('tr');for(const label of ['Waypoint','KPI (WIB)','Pandu Cuaca (WIB)'])tr.append(el('th',label));thead.append(tr);table.append(thead);const tbody=el('tbody');
   const reached=new Map(result.waypoints.map(w=>[w.name+'|'+w.distance.toFixed(6),w]));
-  for(const s of trip.segments.filter(s=>s.end)){const wp=reached.get(s.waypoint+'|'+s.total.toFixed(6)),row=el('tr');[s.waypoint,date(start+s.total/p.baseline*3600000),date(wp?.eta)].forEach(v=>row.append(el('td',v)));tbody.append(row);}table.append(tbody);output.append(table);
+  for(const s of trip.segments.filter(s=>s.end)){const wp=reached.get(s.waypoint+'|'+s.total.toFixed(6)),row=el('tr');[s.waypoint,date(start+s.total/p.baseline*3600000),wp?date(wp.eta):result.complete?'Tidak tersedia':'Belum tercapai · simulasi parsial'].forEach(v=>row.append(el('td',v)));tbody.append(row);}table.append(tbody);output.append(table);
   const inspection=el('section');inspection.className='simulation-inspector';const label=el('label','Periksa waktu WIB'),clock=el('input');clock.type='datetime-local';clock.value=toWibInput(start);label.append(clock);const inspectStatus=el('div');inspectStatus.setAttribute('aria-live','polite');inspection.append(label,button('Periksa waktu',()=>inspect(clock.value)),button('Tunjukkan titik di peta',()=>{if(currentInspection?.position){map.panTo([currentInspection.position.lat,currentInspection.position.lon]);if(!dialog.classList.contains('simulation-minimized'))minimize.click();}}),inspectStatus);output.append(inspection);
   async function inspect(value,exactTime){
    const check=++inspectionSerial;try{

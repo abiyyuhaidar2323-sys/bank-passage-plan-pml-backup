@@ -47,3 +47,4 @@ test('force receipt zero-weather and blocked cases remain honest; hourly course 
  assert.equal(c.speedBreakdown(p,{...calm,current:8,currentTo:180},0).blocked,true);
  const r=await c.integrate(c.splitRoute([{name:'A',lat:0,lon:110},{name:'B',lat:.1,lon:110}]),p,Date.now(),async()=>calm);assert.ok(r.hourly.every(row=>Number.isFinite(row.course)));
 });
+test('interpolates a short internal marine gap but does not extrapolate',async()=>{const c=await load(),f=forecast(1.852);for(const q of [f.wind,f.marine]){q.hourly.time=[1000,4600,8200];for(const [k,v] of Object.entries(q.hourly)){if(k!=='time')q.hourly[k]=[v[0],v[0],v[0]];}}f.marine.hourly.ocean_current_velocity=[1.852,null,3.704];const w=c.weatherAt(f,4600000);assert.equal(w.gapInterpolated,true);assert.ok(Math.abs(w.current-1.5)<1e-6);f.marine.hourly.ocean_current_velocity=[1.852,null,null];assert.throws(()=>c.weatherAt(f,4600000),/arus kosong/);});

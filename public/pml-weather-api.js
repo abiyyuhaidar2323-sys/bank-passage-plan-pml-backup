@@ -1,6 +1,16 @@
 const metadata = new Map(), grids = new Map();
 const endpoint = '/api/weather?';
 const hour = 3600000;
+const pending = new Map();
+const ttl = 30 * 60000;
+let activeDownloads=0;
+const waiting=[];
+async function download(url) {
+  if(activeDownloads>=3) await new Promise(resolve=>waiting.push(resolve));
+  activeDownloads++;
+  try {return await fetch(url,{signal:AbortSignal.timeout(90000)});}
+  finally {activeDownloads--;waiting.shift()?.();}
+}
 const keys = ['south','north','west','east'];
 
 export function nearestWeatherSlot(product, time) {
@@ -11,14 +21,40 @@ export function nearestWeatherSlot(product, time) {
 }
 
 async function request(query, signal) {
-  const response = await fetch(endpoint + new URLSearchParams(query), {signal});
-  if (!response.ok) throw Error((await response.json().catch(() => ({}))).message || 'Data cuaca tidak tersedia');
-  return response;
+  const url = endpoint + new URLSearchParams(query);
+  let job = pending.get(url);
+  if (!job) {
+    job = (async () => {
+      const disk = await globalThis.caches?.open('pml-weather-v2').catch(()=>null);
+      const saved = await disk?.match(url);
+      if (saved && Date.now()-Number(saved.headers.get('X-Browser-Stored')) < ttl) {
+        const headers=new Headers(saved.headers);
+        if(headers.get('X-Weather-State')!=='Stale')headers.set('X-Weather-State','Cached');
+        return new Response(saved.body,{headers});
+      }
+      const response = await download(url);
+      if (!response.ok) throw Error((await response.json().catch(() => ({}))).message || 'Data cuaca tidak tersedia');
+      const headers = new Headers(response.headers);
+      headers.set('X-Browser-Stored',String(Date.now()));
+      const stored = new Response(await response.arrayBuffer(),{headers});
+      if (disk) {
+        await disk.put(url,stored.clone()).catch(()=>{});
+        const entries=await disk.keys();
+        await Promise.all(entries.slice(0,Math.max(0,entries.length-40)).map(key=>disk.delete(key)));
+      }
+      return stored;
+    })().finally(()=>pending.delete(url));
+    pending.set(url,job);
+  }
+  // A moving viewport cancels its subscriber, not the reusable download.
+  const response = await job;
+  signal?.throwIfAborted();
+  return response.clone();
 }
 
 export async function product(kind, signal) {
   const old = metadata.get(kind);
-  if (old && Date.now()-old.loadedAt<60000) return old;
+  if (old && Date.now()-old.loadedAt<ttl) return old;
   const response = await request({kind}, signal);
   const result = {...await response.json(), state:response.headers.get('X-Weather-State'),loadedAt:Date.now()};
   metadata.set(kind,result);
@@ -38,13 +74,14 @@ export function windowBounds(bounds, block) {
 export async function loadGrid(kind, at, bounds, stride, signal) {
   const query = {kind,mode:'grid',at,stride,...bounds};
   const key = [kind,at,stride,...keys.map(k=>bounds[k])].join('/');
-  const old = grids.get(key);
-  if (old && Date.now()-old.loadedAt<60000) return {...old,state:old.state==='Stale'?'Stale':'Cached'};
+  const old = grids.get(key) || [...grids.values()].find(row => row.kind===kind && row.at===at && row.stride<=stride &&
+    row.bounds.south<=bounds.south && row.bounds.north>=bounds.north && row.bounds.west<=bounds.west && row.bounds.east>=bounds.east);
+  if (old && Date.now()-old.loadedAt<ttl) return {...old,state:old.state==='Stale'?'Stale':'Cached'};
   const response = await request(query, signal);
   const grid = JSON.parse(response.headers.get('X-Weather-Grid'));
   const data = new Float32Array(await response.arrayBuffer());
   if (data.length!==grid.width*grid.height*4) throw Error('Grid cuaca tidak lengkap');
-  const result = {grid:{...grid,data,wave:kind==='wave'},at,
+  const result = {kind,stride,bounds,grid:{...grid,data,wave:kind==='wave'},at,
     source:response.headers.get('X-Weather-Source'), state:response.headers.get('X-Weather-State'),
     run:Number(response.headers.get('X-Weather-Run'))||null,storedAt:Number(response.headers.get('X-Weather-Stored')),
     updatedAt:response.headers.get('X-Weather-Updated'),loadedAt:Date.now()};

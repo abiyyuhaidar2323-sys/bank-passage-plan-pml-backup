@@ -139,3 +139,8 @@ body>header .eyebrow{font-size:9px;letter-spacing:1.2px}
 @media(max-width:700px){.mapwrap .nautical-options:not([open]){bottom:112px!important}}
 
 .mapwrap .chart-details-button{position:absolute;right:10px;bottom:112px;z-index:1000;width:auto;height:38px;min-height:0;padding:8px 12px;border:1px solid #b8cbd1;border-radius:8px;background:#fffffff5;color:#244451;font-size:12px;box-shadow:0 3px 18px #15364718}
+
+.bmkg-card{top:12px;left:12px;width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);font-size:14px;padding:16px;box-sizing:border-box}
+.bmkg-card.bmkg-expanded{inset:12px;width:auto;max-height:none;height:calc(100% - 24px)}
+.bmkg-heading{display:flex;align-items:center;gap:8px}.bmkg-heading strong{flex:1}
+.bmkg-card.bmkg-expanded [data-result]{max-width:1000px;margin:16px auto}

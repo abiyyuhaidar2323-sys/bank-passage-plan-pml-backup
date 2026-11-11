@@ -70,7 +70,7 @@
   function stamp(d){return d.toISOString().slice(0,13)+':00';}
   if (typeof PMLBmkg !== 'undefined') {
    map.pmlBmkg = PMLBmkg.setup(map,wrap,panel,selectedDate);
-   panel.querySelector('[data-provider]').add(new Option('BMKG · prakiraan maritim','bmkg'));
+   const bmkgButton=document.createElement('button');bmkgButton.type='button';bmkgButton.textContent='☁ Cuaca BMKG';toolbar.append(bmkgButton);bmkgButton.onclick=()=>{choose('off');map.pmlBmkg.open();};
   }
   function updateTime(){if(provider==='pml'){const t=pmlProduct?.slots[Number(slider.value)];output.textContent=t?wib(t):'Memeriksa cakupan data…';return;}if(provider==='ecmwf'){output.textContent=ecmwfRun?'Wind Forecast · '+wib(ecmwfRun.run+ecmwfRun.steps[Number(slider.value)]*3600000):'Memeriksa run ECMWF…';return;}if(provider==='copernicus'&&layer==='wind'){const r=marineRanges.get('wind');output.textContent=r?'Wind NRT · '+wib(marineRequested||r.end)+' · bukan prakiraan':'Memeriksa waktu Wind NRT…';return;}const d=selectedDate(),delta=Number(slider.value)*6/24;output.textContent=d.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' WIB · '+(delta===0?'sekarang':delta>0?'+'+delta.toFixed(delta%1?1:0)+' hari':delta.toFixed(delta%1?1:0)+' hari');}
   function grid(){
@@ -190,9 +190,10 @@
    requestController=new AbortController();
    const signal=requestController.signal,kind=layer;
    status.textContent='Memuat '+kind+' · PML Weather API…';
+   panel.querySelector('.weather-note').textContent='ECMWF / Copernicus Marine · cakupan diperiksa dari produk sumber.';
    if(!keepView&&pmlLayer!==kind){field=[];projected=[];particles=[];bgReady=false;draw();}
    try{
-    const api=await import('./pml-weather-api.js?v=1'),p=await api.product(kind,signal);
+    const api=await import('./pml-weather-api.js?v=2'),p=await api.product(kind,signal);
     if(id!==serial||signal.aborted)return;
     if(pmlLayer!==kind||pmlProduct?.run!==p.run||pmlProduct?.provider!==p.provider||pmlProduct?.to!==p.to){
      const now=Date.now();
@@ -286,7 +287,7 @@
    if(typeof loadChartTile==='function'){
     const z=Math.min(12,Math.max(2,Math.floor(map.getZoom()))),bounds=map.getPixelBounds(),factor=2**(map.getZoom()-z),minX=Math.floor(bounds.min.x/factor/256),maxX=Math.floor(bounds.max.x/factor/256),minY=Math.floor(bounds.min.y/factor/256),maxY=Math.floor(bounds.max.y/factor/256),jobs=[];
     for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++)if(jobs.length<30)jobs.push({x,y});
-    const loaded=await Promise.all(jobs.map(async p=>{try{return {...p,data:await loadChartTile(z,p.x,p.y)};}catch{return null;}}));if(id!==serial)return;
+    const loaded=await Promise.all(jobs.map(async p=>{try{return {...p,data:await Promise.race([loadChartTile(z,p.x,p.y),new Promise((_,reject)=>setTimeout(()=>reject(Error('Coast tile timeout')),1200))])};}catch{return null;}}));if(id!==serial)return;
     for(const tile of loaded.filter(Boolean)){const top=map.latLngToContainerPoint(map.unproject([tile.x*256,tile.y*256],z)),scale=map.getZoomScale(map.getZoom(),z);m.save();m.beginPath();m.rect(top.x,top.y,256*scale,256*scale);m.clip();m.globalCompositeOperation='source-over';m.fillRect(top.x,top.y,256*scale,256*scale);m.globalCompositeOperation='destination-out';for(const f of tile.data.features.filter(f=>f.layer==='land'&&f.type===3)){m.beginPath();for(const ring of f.geometry){ring.forEach(([x,y],i)=>{const px=top.x+x/f.extent*256*scale,py=top.y+y/f.extent*256*scale;i?m.lineTo(px,py):m.moveTo(px,py);});m.closePath();}m.fill('evenodd');}m.restore();}
    }
    return {canvas:stagedMask,pixels:m.getImageData(0,0,stagedMask.width,stagedMask.height).data};

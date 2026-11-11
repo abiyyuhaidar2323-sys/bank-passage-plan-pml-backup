@@ -15,7 +15,7 @@ test('panning reprojects the retained frame without repainting during gestures',
    for(let i=0;i<data.length;i+=4)data.set([8,8,0,NaN],i);
    return {grid:{lat0:-6,lon0:109,latStep:1,lonStep:1,width:8,height:6,data},at,state:'Fresh',source:'Test'};
   }};
- c.weatherQueue={request:c.fetch};vm.runInContext(fs.readFileSync('public/weather-overlay.js','utf8').replace("import('./openmeteo-queue.js?v=1').then(m=>m.weatherQueue)",'Promise.resolve(weatherQueue)').replace("import('./pml-weather-api.js?v=1')",'Promise.resolve(testWeather)'),c);
+ c.weatherQueue={request:c.fetch};vm.runInContext(fs.readFileSync('public/weather-overlay.js','utf8').replace("import('./openmeteo-queue.js?v=1').then(m=>m.weatherQueue)",'Promise.resolve(weatherQueue)').replace("import('./pml-weather-api.js?v=2')",'Promise.resolve(testWeather)'),c);
  created[0].onclick();
  const flush=async()=>{for(let i=0;i<100;i++)await Promise.resolve()};await flush();
  assert.ok(frames.size,'animation starts after data loads');

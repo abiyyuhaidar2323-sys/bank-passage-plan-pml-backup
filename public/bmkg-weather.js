@@ -24,7 +24,7 @@ const PMLBmkg = (() => {
     const card=document.createElement('section');
     card.className='bmkg-card';
     card.hidden=true;
-    card.innerHTML='<div class="bmkg-heading"><strong>Prakiraan Maritim BMKG</strong><button type="button" aria-label="Tutup BMKG">×</button></div><label>Layer BMKG per zona <select data-layer><option value="wave_height">Gelombang</option><option value="wind_speed">Angin</option><option value="current_speed">Arus</option></select></label><label>Jam layer <input data-time type="datetime-local" aria-label="Jam layer BMKG WIB"> WIB</label><p data-scale></p><label>Prakiraan pelabuhan<select><option value="">Pilih pelabuhan</option></select></label><p role="status"></p><div data-result></div><p>Sumber: <a href="https://maritim.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a> · <a href="https://maritim.bmkg.go.id/cuaca/peringatan/gelombang" target="_blank" rel="noopener">Peringatan gelombang resmi</a></p>';
+    card.innerHTML='<div class="bmkg-heading"><strong>Prakiraan Maritim BMKG</strong><button type="button" data-expand aria-label="Perluas BMKG">⛶</button><button type="button" data-close aria-label="Tutup BMKG">×</button></div><label>Layer BMKG per zona <select data-layer><option value="wave_height">Gelombang</option><option value="wind_speed">Angin</option><option value="current_speed">Arus</option></select></label><label>Jam layer <input data-time type="datetime-local" aria-label="Jam layer BMKG WIB"> WIB</label><p data-scale></p><label>Prakiraan pelabuhan<select><option value="">Pilih pelabuhan</option></select></label><p role="status"></p><div data-result></div><p>Sumber: <a href="https://maritim.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a> · <a href="https://maritim.bmkg.go.id/cuaca/peringatan/gelombang" target="_blank" rel="noopener">Peringatan gelombang resmi</a></p>';
     wrap.append(card);
     L.DomEvent.disableClickPropagation(card);
     L.DomEvent.disableScrollPropagation(card);
@@ -52,15 +52,18 @@ const PMLBmkg = (() => {
     settings.textContent='Pengaturan BMKG';
     settings.hidden=true;
     settings.onclick=()=>open();
-    panel.querySelector('.weather-source').after(settings);
+    card.append(settings);
+    const national=document.createElement('button');national.type='button';national.textContent='Cakupan Indonesia';national.onclick=()=>{card.hidden=true;map.fitBounds([[-12,94],[7,142]]);};card.append(national);
+    settings.textContent='Matikan layer BMKG';
+    settings.onclick=()=>close();
     const compass=['utara','utara timur laut','timur laut','timur timur laut','timur','timur tenggara','tenggara','selatan tenggara','selatan','selatan barat daya','barat daya','barat barat daya','barat','barat barat laut','barat laut','utara barat laut'];
-    const selectedTime=()=>layerTime.value ? Date.parse(layerTime.value+'+07:00') : +selectedDate();
+    const selectedTime=()=>layerTime.value ? Date.parse(layerTime.value+'+07:00') : Date.now();
     async function refreshZones() {
       if (!active) return;
       zoneRequest?.abort();
       zoneRequest=new AbortController();
       const {signal}=zoneRequest;
-      overlay.clearLayers();
+      const nextOverlay=L.layerGroup();
       const metric=layerChoice.value, target=selectedTime(), breaks=thresholds[metric];
       const unit=metric==='wave_height'?'m':'kt';
       scale.replaceChildren(...colors.map((color,i)=>{
@@ -83,10 +86,10 @@ const PMLBmkg = (() => {
         const bounds=map.getBounds(), center=map.getCenter();
         const visible=zones.filter(z=>z.bounds.intersects(bounds)).sort((a,b)=>
           center.distanceTo(a.bounds.getCenter())-center.distanceTo(b.bounds.getCenter()));
-        let painted=0;
-        for (let i=0;i<Math.min(24,visible.length);i+=6) {
+        let painted=0,committed=false;
+        for (let i=0;i<visible.length;i+=6) {
           if (signal.aborted) return;
-          await Promise.all(visible.slice(i,Math.min(i+6,24)).map(async ({feature})=>{
+          await Promise.all(visible.slice(i,i+6).map(async ({feature})=>{
             try {
               const code=encodeURIComponent(feature.properties.ID_MAR);
               const data=await read('perairan/'+code+'.json',signal);
@@ -101,7 +104,7 @@ const PMLBmkg = (() => {
               const direction=metric==='wind_speed'?row.wind_from:metric==='current_speed'?row.current_to:null;
               label.textContent=data.name+' · '+value+' '+unit+(direction?' · '+direction:'')+' · '+wib(row.time);
               L.geoJSON(feature,{style:{color,weight:1,fillOpacity:.38},bubblingMouseEvents:false})
-                .bindTooltip(label,{sticky:true}).on('click',event=>lookup('perairan',event.latlng,feature.properties.ID_MAR)).addTo(overlay);
+                .bindTooltip(label,{sticky:true}).on('click',event=>lookup('perairan',event.latlng,feature.properties.ID_MAR)).addTo(nextOverlay);
               const heading=compass.indexOf(String(direction||'').trim().toLowerCase().replace(/\s+/g,' '));
               if (heading>=0 && value>0) {
                 const extent=L.geoJSON(feature).getBounds();
@@ -116,19 +119,23 @@ const PMLBmkg = (() => {
                   const angle=heading*22.5+(metric==='wind_speed'?180:0);
                   const icon=L.divIcon({className:'bmkg-direction-arrow',iconSize:[28,28],iconAnchor:[14,14],
                     html:'<span style="transform:rotate('+angle+'deg)">↑</span>'});
-                  L.marker(point,{icon,interactive:false,keyboard:false}).addTo(overlay);
+                  L.marker(point,{icon,interactive:false,keyboard:false}).addTo(nextOverlay);
                 }
               }
               painted++;
             } catch { /* Leave unavailable zones transparent. */ }
           }));
+          if (!signal.aborted && painted && !committed) {overlay.clearLayers();overlay.addLayer(nextOverlay);committed=true;}
+          if (!signal.aborted) note.textContent=' · '+painted+' zona · memuat area lain…';
         }
-        if (!signal.aborted) note.textContent=painted?' · '+painted+' zona'+(visible.length>24?' · perbesar untuk zona lain':''):' · Tidak ada data untuk area atau jam ini.';
+        if (!signal.aborted && !committed) overlay.clearLayers();
+        if (!signal.aborted) note.textContent=painted?' · '+painted+' zona'+'':' · Tidak ada data untuk area atau jam ini.';
       } catch {
         if (!signal.aborted) note.textContent=' · Layer zona gagal dimuat.';
       }
     }
-    map.on('moveend',refreshZones);
+    let moveTimer;
+    map.on('moveend',()=>{clearTimeout(moveTimer);moveTimer=setTimeout(refreshZones,250);});
     layerChoice.onchange=refreshZones;
     layerTime.onchange=()=>{
       refreshZones();
@@ -222,7 +229,8 @@ const PMLBmkg = (() => {
         for (const {properties} of index) ports.add(new Option(properties.name,properties.code));
       } catch {ports.options[0].textContent='Indeks gagal dimuat · buka ulang BMKG';}
     }
-    card.querySelector('button').onclick=()=>{
+    card.querySelector('[data-expand]').onclick=()=>card.classList.toggle('bmkg-expanded');
+    card.querySelector('[data-close]').onclick=()=>{
       controller?.abort();
       card.hidden=true;
     };
@@ -234,12 +242,6 @@ const PMLBmkg = (() => {
     };
     map.on('click',event=>{
       if (!card.hidden && !mapTool && !adding && !editing) lookup('perairan',event.latlng);
-    });
-    panel.querySelector('input[type=range]').addEventListener('input',()=>{
-      if (!card.hidden && !layerTime.value) {
-        refreshZones();
-        if (current) render(current.data,current.kind,current.point);
-      }
     });
     return {open,close,waypoint:point=>{if (!card.hidden) lookup('perairan',point);}};
   }

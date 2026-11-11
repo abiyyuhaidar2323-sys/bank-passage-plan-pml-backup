@@ -2,7 +2,9 @@
 export async function GET(request:Request){
  const q=new URL(request.url).searchParams,lat=(q.get('lat')||'').split(','),lon=(q.get('lon')||'').split(',');
  if(!q.has('lat')||!q.has('lon')||lat.length!==lon.length||lat.length>8||lat.some(x=>!x.trim()||!Number.isFinite(+x)||Math.abs(+x)>85)||lon.some(x=>!x.trim()||!Number.isFinite(+x)||Math.abs(+x)>180))return Response.json({message:'Maksimal 8 koordinat valid per permintaan.'},{status:400});
- const base={latitude:lat.join(','),longitude:lon.join(','),forecast_days:'7',past_days:'1',timezone:'GMT',timeformat:'unixtime'};
+ const departure=Number(q.get('departure'));
+ const base:Record<string,string>={latitude:lat.join(','),longitude:lon.join(','),forecast_days:'7',past_days:'1',timezone:'GMT',timeformat:'unixtime'};
+ if(q.has('departure')){const earliest=new Date();earliest.setUTCMonth(earliest.getUTCMonth()-3);if(!Number.isFinite(departure)||departure<earliest.getTime()||departure>Date.now()+7*86400000)return Response.json({message:'Waktu di luar batas 3 bulan lalu sampai prakiraan tersedia.'},{status:400});delete base.forecast_days;delete base.past_days;base.start_date=new Date(departure).toISOString().slice(0,10);base.end_date=new Date(Math.min(departure+30*86400000,Date.now()+6*86400000)).toISOString().slice(0,10);}
  async function get(url:string,extra:Record<string,string>){
   const product=url.includes('marine-api')?'marine':'wind';
   for(let attempt=0;attempt<2;attempt++){

@@ -34,5 +34,21 @@
  while(head<tail){const i=queue[head++];if(dist[i]>=limit)continue;visit(i,j=>{if(water[j]&&dist[j]<0&&coast[j]>0&&coast[j]<=limit&&connected(i,j)){dist[j]=dist[i]+1;owner[j]=owner[i];queue[tail++]=j;}});}
  return cells.map((v,i)=>v||owner[i]<0? v : {...cells[owner[i]],coastalEstimate:true,sourceIndex:owner[i],displayDistance:dist[i]});
  }
- root.PMLWeatherField={lattice,overviewLattice,field,gridField,strictField,coastalDisplay};
+ // Colour can use a single nearby marine cell when the interpolation stencil
+ // is cut by a shoreline. Keep that fallback out of the vector field.
+ function localMarineColor(points,radius,connected){
+  const buckets=new Map(),key=(x,y)=>Math.floor(x/radius)+','+Math.floor(y/radius);
+  for(const p of points){const k=key(p.x,p.y);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(p);}
+  return (x,y)=>{
+   let best=null,bestDistance=radius*radius;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    for(const p of buckets.get(key(x+dx*radius,y+dy*radius))||[]){
+     const distance=(p.x-x)**2+(p.y-y)**2;
+     if(distance<=bestDistance&&connected(x,y,p.x,p.y)){best=p;bestDistance=distance;}
+    }
+   }
+   return best;
+  };
+ }
+ root.PMLWeatherField={lattice,overviewLattice,field,gridField,strictField,coastalDisplay,localMarineColor};
 })(typeof window==='undefined'?globalThis:window);

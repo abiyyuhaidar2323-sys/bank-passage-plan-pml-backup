@@ -7,3 +7,12 @@ test('a missing coastal model node does not erase the surrounding ocean cell',()
 
 test('coastal interpolation stays fixed when viewport coverage changes',()=>{const make=b=>lattice(b,1).points.filter(p=>!(p.lat===0&&p.lon===0)).map(sample);const a=field(make({south:-3,north:1,west:-3,east:1})),b=field(make({south:-1,north:3,west:-1,east:3}));for(let lat=-.8;lat<.9;lat+=.2)for(let lon=-.8;lon<.9;lon+=.2)assert.ok(Math.abs(a(lat,lon).heading-b(lat,lon).heading)<1e-10);});
 test('adaptive zoom samples remain earth anchored and finer levels include coarse locations',()=>{const source=fs.readFileSync('public/weather-overlay.js','utf8'),body=source.slice(source.indexOf('  function grid('),source.indexOf('  function apiConfig('));let zoom=5;c.map={getZoom:()=>zoom,getBounds:()=>({getNorth:()=>2,getSouth:()=>-10,getWest:()=>108,getEast:()=>124})};vm.runInContext(body,c);const coarse=c.grid().points;zoom=12;const fine=c.grid().points,keys=new Set(fine.map(p=>p.lat+','+p.lon));for(const p of coarse.filter(p=>p.lat>=-10&&p.lat<=2&&p.lon>=108&&p.lon<=124))assert.ok(keys.has(p.lat+','+p.lon));assert.ok(coarse.length<=480);assert.ok(fine.length<=480);zoom=3;assert.equal(JSON.stringify(c.grid().points),JSON.stringify(coarse));});
+
+test('one nearby Open-Meteo cell can colour a water gap without crossing land',()=>{
+ const a={x:3,y:4,magnitude:1.3},b={x:12,y:4,magnitude:2.1};
+ const sample=c.PMLWeatherField.localMarineColor([a,b],8,(x,y,sx)=>(x<8)===(sx<8));
+ assert.equal(sample(6,4),a);
+ assert.equal(sample(9,4),b);
+ assert.equal(sample(7,12),null);
+ assert.equal(sample(19,4),b);
+});

@@ -13,7 +13,10 @@ function source(run: number, step: number) {
 }
 
 async function upstream(url: string, headers?: HeadersInit) {
-  return fetch(url, {headers, signal: AbortSignal.timeout(12000)});
+  const result = await fetch(url, {headers, signal: AbortSignal.timeout(12000)});
+  if (result.status === 429) throw Object.assign(Error('ECMWF HTTP 429'),
+    {status: 429, retryAfter: result.headers.get('Retry-After') || '60'});
+  return result;
 }
 
 async function latest() {
@@ -86,7 +89,9 @@ export async function GET(request: Request) {
       pending.set(key, task);
     }
     return (await task).clone();
-  } catch {
-    return Response.json({message: 'Data angin ECMWF belum dapat dimuat. Coba lagi.'}, {status: 502});
+  } catch (error) {
+    const upstream = error as {status?: number; retryAfter?: string};
+    return Response.json({message: 'Data angin ECMWF belum dapat dimuat. Coba lagi.'},
+      {status: upstream.status === 429 ? 429 : 502, headers: {'Retry-After': upstream.retryAfter || '60'}});
   }
 }

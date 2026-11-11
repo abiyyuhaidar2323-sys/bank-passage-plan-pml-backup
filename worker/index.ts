@@ -3,6 +3,11 @@ import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
+  async scheduled() {
+    const {warmWeather} = await import("../app/api/weather/route");
+    const results = await warmWeather("https://bank-passage-plan-pml-abi.abiyyuhaidar32.chatgpt.site");
+    console.info("PML Weather scheduled refresh", results.map(result => result.status));
+  },
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and

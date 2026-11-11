@@ -1,3 +1,4 @@
+import {routeWeather} from './pml-weather-route.js?v=1';
 import {profile,integrate,segmentSpeed,MODEL} from './weather-eta-core.js?v=5';
 import {createForecastSampler} from './weather-eta-data.js?v=6';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=6';
@@ -28,10 +29,16 @@ function openSimulation(){
  choices();const departure=field('Keberangkatan WIB','datetime-local');departure.required=true;const earliest=new Date();earliest.setMonth(earliest.getMonth()-3);departure.min=toWibInput(earliest.getTime());
  const workspaceStart=Date.parse(document.getElementById('departure').value);departure.value=toWibInput(Number.isFinite(workspaceStart)?workspaceStart:Date.now());
  const condition=field('Kondisi tongkang','select');for(const [v,t]of [['loaded','Loaded / isi · 3,4 kn'],['ballast','Ballast / kosong · 4,4 kn']]){const o=el('option',t);o.value=v;condition.append(o);}
+ const routeSpeed=field('Kecepatan rencana (kn)','number',document.getElementById('speed')?.value||'3.4');
+ routeSpeed.min='0.1';routeSpeed.step='0.1';
+ const routeInterval=field('Interval sampling (NM)','number','30');routeInterval.min='1';routeInterval.step='1';
+ const limits=['Batas wind (kt)','Batas wave (m)','Batas current (kt)'].map(label=>{
+  const input=field(label,'number','');input.min='0.1';input.step='0.1';return input;
+ });
  const draft=field('Draft aktual (m)','number','4.5');draft.min='.1';draft.max='6';draft.step='.01';draft.required=true;
  form.append(el('p','Tongkang 93 × 27,43 × 6,10 m · angin + gelombang bersama, kemudian arus vektor. Model eksperimental; periode gelombang belum mengubah speed.'));
- const actions=el('div');actions.className='voyage-actions';const run=el('button','Hitung simulasi');run.type='submit';actions.append(run,button('Batalkan',()=>invalidate('Perhitungan dibatalkan.')));form.append(actions);body.append(form);
- const coverage=el('p','Cakupan prakiraan diperiksa saat Hitung simulasi.'),output=el('section');coverage.className='simulation-coverage';output.className='weather-eta-output';output.setAttribute('aria-live','polite');body.append(el('small','Sumber API: Open-Meteo Weather / Marine · model prakiraan/arsip terbaru · backdate maksimal 3 bulan, sesuai kelengkapan respons.'),coverage,button('Gunakan waktu sekarang',()=>{departure.value=toWibInput(Date.now());invalidate();}),output);
+ const actions=el('div');actions.className='voyage-actions';const run=el('button','Hitung simulasi');run.type='submit';actions.append(button('Cek cuaca sepanjang rute',checkRouteWeather),run,button('Batalkan',()=>invalidate('Perhitungan dibatalkan.')));form.append(actions);body.append(form);
+ const coverage=el('p','Cakupan prakiraan diperiksa saat Hitung simulasi.'),output=el('section');coverage.className='simulation-coverage';output.className='weather-eta-output';output.setAttribute('aria-live','polite');body.append(el('small','Cek cuaca sepanjang rute memakai PML Weather API. Hitung simulasi ETA memakai sumber Open-Meteo yang sudah tersedia.'),coverage,button('Gunakan waktu sekarang',()=>{departure.value=toWibInput(Date.now());invalidate();}),output);
  function invalidate(message='Parameter berubah. Hasil perlu dihitung ulang.'){
   updateSummary=null;
   window.dispatchEvent(new CustomEvent('pml:weather-fuel',{detail:null}));serial++;controller?.abort();controller=null;result=null;sampler=null;trip=null;p=null;start=null;marker=null;currentInspection=null;layer.clearLayers();run.disabled=false;output.replaceChildren(el('p',message));
@@ -54,6 +61,43 @@ function openSimulation(){
   }catch(error){if(token===serial&&!signal.aborted){metadata();output.replaceChildren(el('p',error.message));}}
   finally{if(token===serial)run.disabled=false;}
  };
+ async function checkRouteWeather(){
+  invalidate('Menyiapkan titik prakiraan…');controller=new AbortController();
+  const token=++serial,{signal}=controller;
+  try{
+   if(snapshotKey(route,points)!==signature)throw Error('Rute aktif berubah. Klik Muat ulang rute aktif.');
+   const departureTime=parseWibInput(departure.value);
+   const rows=await routeWeather(parameters().points,{
+    start:departureTime,speed:Number(routeSpeed.value),interval:Number(routeInterval.value),signal,
+    onProgress:(done,total)=>{if(token===serial)output.textContent='Memeriksa cuaca '+done+'/'+total+' titik…';}
+   });
+   if(token!==serial||signal.aborted)return;
+   output.replaceChildren(el('h3','Prakiraan sepanjang rute'),el('p',
+    'ETA memakai kecepatan rencana '+routeSpeed.value+' kn. Data memakai slot model terdekat yang tersedia.'));
+   const table=el('table'),head=el('thead'),header=el('tr'),body=el('tbody');
+   for(const text of ['Titik / NM','ETA (WIB)','Wind (kt)','Wave (m)','Current (kt)','Perhatian'])header.append(el('th',text));
+   head.append(header);table.append(head,body);
+   for(const row of rows){
+    const tr=el('tr'),flags=[];
+    tr.append(el('td',row.name+' · '+row.distance.toFixed(1)),el('td',date(row.eta)));
+    row.data.forEach((entry,i)=>{
+     const names=['Wind','Wave','Current'];
+     if(!entry){flags.push(names[i]+' unavailable');tr.append(el('td','Unavailable'));return;}
+     if(entry.state==='Stale')flags.push(names[i]+' stale');
+     if(Number(limits[i].value)>0&&entry.magnitude>=Number(limits[i].value))flags.push(names[i]+' mencapai batas');
+     const direction=entry.direction==null?'':(i===2?' menuju ':' dari ')+Math.round(entry.direction)+'°';
+     const cell=el('td',entry.magnitude.toFixed(1)+direction+
+      (i===1&&entry.period!==null?' · '+entry.period.toFixed(1)+' s':''));
+     cell.append(el('small',' · '+entry.source+' · '+date(entry.at)+' · '+entry.state+
+      (entry.ageHours==null?'':' · cache '+Math.max(0,Math.round(entry.ageHours*60))+' mnt')));
+     tr.append(cell);
+    });
+    tr.append(el('td',flags.join(' · ')||'—'));body.append(tr);
+   }
+   const scroll=el('div');scroll.style.overflowX='auto';scroll.append(table);output.append(scroll);
+  }catch(error){if(token===serial&&!signal.aborted)output.replaceChildren(el('p',error.message));}
+ }
+ for(const input of [routeSpeed,routeInterval,...limits])input.oninput=()=>invalidate();
  function showResult(token,signal){
   window.dispatchEvent(new CustomEvent('pml:weather-fuel',{detail:{complete:result.complete,hours:result.complete?(result.eta-start)/3600000:null,routeKey:signature,label:trip.points[0].name+' → '+trip.points.at(-1).name}}));
   output.replaceChildren(el('h3',result.complete?'SIMULASI · Hasil ETA Pandu Cuaca':'SIMULASI · Hasil parsial'));

@@ -1,8 +1,8 @@
 /* Sailing estimate: constant total hourly rates, no waiting or manoeuvring. */
 (function(){
  const section=document.createElement('section');section.className='fuel-sailing';section.setAttribute('aria-labelledby','fuel-title');
- section.innerHTML='<h3 id="fuel-title">Estimasi Fuel Sailing</h3><div class="fuel-inputs"><label for="fuel-me">Total konsumsi ME (L/jam)<input id="fuel-me" type="number" min="0" step="any" inputmode="decimal" placeholder="Isi total ME"><small>Gabungan seluruh main engine yang beroperasi.</small></label><label for="fuel-ae">Total konsumsi AE (L/jam)<input id="fuel-ae" type="number" min="0" step="any" inputmode="decimal" placeholder="Isi total AE"><small>Gabungan auxiliary engine selama sailing.</small></label></div><div id="fuel-result" aria-live="polite"></div><small>Estimasi = jam sailing × konsumsi per jam. Laju konsumsi tetap sesuai input; belum termasuk manuver dan waktu tunggu. Input diingat di browser ini.</small>';
- document.querySelector('.voyage').after(section);
+ section.innerHTML='<h3 id="fuel-title">Estimasi Fuel Sailing</h3><div class="fuel-inputs"><label for="fuel-me">Total ME (L/jam)<input id="fuel-me" type="number" min="0" step="any" inputmode="decimal" placeholder="Isi total ME"></label><label for="fuel-ae">Total AE (L/jam)<input id="fuel-ae" type="number" min="0" step="any" inputmode="decimal" placeholder="Isi total AE"></label></div><div id="fuel-result" aria-live="polite"></div><small>Estimasi = jam sailing × konsumsi ME/AE per jam, belum termasuk laytime AE dan <em>Outbond</em></small>';
+ const arrival=document.querySelector('.arrival'),row=document.createElement('div');row.className='eta-fuel-row';arrival.before(row);row.append(arrival,section);
  const me=section.querySelector('#fuel-me'),ae=section.querySelector('#fuel-ae'),out=section.querySelector('#fuel-result');
  try{const saved=JSON.parse(localStorage.getItem('pml-fuel-sailing'));if(saved){me.value=saved.me??'';ae.value=saved.ae??'';}}catch{}
  const number=new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});

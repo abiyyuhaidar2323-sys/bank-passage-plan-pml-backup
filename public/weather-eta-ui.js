@@ -1,4 +1,4 @@
-import {createForecastSampler} from './weather-eta-data.js?v=4';
+import {createForecastSampler} from './weather-eta-data.js?v=5';
 import {profile,splitRoute,weatherAt,integrate,MODEL,speedBreakdown} from './weather-eta-core.js?v=4';
 import {evaluate} from './voyage-core.js';
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});

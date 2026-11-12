@@ -23,3 +23,50 @@ export async function routeWeather(points, {start,speed,interval,signal,onProgre
   }
   return output;
 }
+
+// ETA Pandu Cuaca uses the same PML Weather API as the map and route check.
+// Its provider catalogs expose the real valid-time window, including recent
+// backdated model slots; no synthetic historical weather is created.
+export function createPmlForecastSampler(segments,{signal,onProgress=()=>{}}={}) {
+  const kinds=['wind','wave','current'], cache=new Map(), products=new Map();
+  let fetchedAt=null, locations=0, coverage=null;
+  async function catalog(kind) {
+    if(!products.has(kind)) products.set(kind,(async()=>{
+      const response=await fetch('/api/weather?kind='+kind,{signal});
+      const data=await response.json();
+      if(!response.ok||!Array.isArray(data.slots)||!data.slots.length)
+        throw Error(data.message||'Cakupan '+kind+' PML Weather API tidak tersedia.');
+      return data;
+    })());
+    return products.get(kind);
+  }
+  const indices=new Map(segments.map((s,i)=>[s,i]));
+  async function point(segment) {
+    if(signal?.aborted)throw new DOMException('Dibatalkan','AbortError');
+    const i=indices.get(segment);if(i==null)throw Error('Segmen prakiraan tidak dikenali.');
+    const row=await Promise.all(kinds.map(catalog));
+    const range={from:Math.max(...row.map(p=>p.from)),to:Math.min(...row.map(p=>p.to))};
+    if(!Number.isFinite(range.from)||!Number.isFinite(range.to)||range.from>range.to)
+      throw Error('Rentang waktu Wind, Wave, dan Current pada API PML tidak saling tersedia.');
+    locations++;
+    coverage=coverage?{from:Math.max(coverage.from,range.from),to:Math.min(coverage.to,range.to)}:range;
+    onProgress(i+1,segments.length);
+    return {segment,range};
+  }
+  async function sample(segment,time) {
+    if(signal?.aborted)throw new DOMException('Dibatalkan','AbortError');
+    const id=[segment.lat.toFixed(4),segment.lon.toFixed(4),Math.round(time/3600000)].join('|');
+    if(cache.has(id))return cache.get(id);
+    const meta=await point(segment);
+    if(time<meta.range.from||time>meta.range.to)
+      throw Object.assign(Error('Waktu '+new Date(time).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB di luar cakupan PML Weather API ('+new Date(meta.range.from).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' – '+new Date(meta.range.to).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB). API PML menyediakan data model terbaru, bukan arsip cuaca lama.'),{code:'FORECAST_HORIZON'});
+    const data=await Promise.all(kinds.map(kind=>sampleWeather(kind,segment,time,signal)));
+    if(data.some(x=>!x))throw Object.assign(Error('Wind, Wave, atau Current belum tersedia pada waktu ini di API PML.'),{code:'FORECAST_MISSING'});
+    const [wind,wave,current]=data;
+    const result={wind:wind.magnitude,windFrom:wind.direction??0,current:current.magnitude,currentTo:current.direction??0,
+      wave:wave.magnitude,waveFrom:wave.direction??0,period:wave.period,gapInterpolated:false,
+      slotFrom:Math.min(...data.map(x=>x.at)),slotTo:Math.max(...data.map(x=>x.at))};
+    cache.set(id,result);fetchedAt=Date.now();return result;
+  }
+  return {point, sample, get metadata(){return {range:coverage,fetchedAt,locations,recoveredSamples:0};}};
+}

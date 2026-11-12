@@ -52,12 +52,13 @@ async function request(query, signal) {
   return response.clone();
 }
 
-export async function product(kind, signal) {
-  const old = metadata.get(kind);
+export async function product(kind, signal, history = false) {
+  const cacheKey=kind+(history?'|history':'');
+  const old = metadata.get(cacheKey);
   if (old && Date.now()-old.loadedAt<ttl) return old;
-  const response = await request({kind}, signal);
+  const response = await request({kind,...(history?{history:'1'}:{})}, signal);
   const result = {...await response.json(), state:response.headers.get('X-Weather-State'),loadedAt:Date.now()};
-  metadata.set(kind,result);
+  metadata.set(cacheKey,result);
   return result;
 }
 
@@ -92,7 +93,8 @@ export async function loadGrid(kind, at, bounds, stride, signal) {
 }
 
 export async function sampleWeather(kind, point, time, signal) {
-  const p=await product(kind,signal),at=nearestWeatherSlot(p,time);
+  let p=await product(kind,signal),at=nearestWeatherSlot(p,time);
+  if(at===null&&kind==='wind'){p=await product(kind,signal,true);at=nearestWeatherSlot(p,time);}
   if(at===null) return null;
   const {lat,lon}=point;
   const bounds=windowBounds({south:lat-.01,north:lat+.01,west:lon-.01,east:lon+.01},4);

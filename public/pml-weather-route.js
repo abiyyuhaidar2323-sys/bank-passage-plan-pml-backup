@@ -30,22 +30,23 @@ export async function routeWeather(points, {start,speed,interval,signal,onProgre
 export function createPmlForecastSampler(segments,{signal,onProgress=()=>{}}={}) {
   const kinds=['wind','wave','current'], cache=new Map(), products=new Map();
   let fetchedAt=null, locations=0, coverage=null;
-  async function catalog(kind) {
-    if(!products.has(kind)) products.set(kind,(async()=>{
-      const response=await fetch('/api/weather?kind='+kind,{signal});
+  async function catalog(kind,history=false) {
+    const key=kind+(history?'|history':'');
+    if(!products.has(key)) products.set(key,(async()=>{
+      const response=await fetch('/api/weather?kind='+kind+(history?'&history=1':''),{signal});
       const data=await response.json();
       if(!response.ok||!Array.isArray(data.slots)||!data.slots.length)
         throw Error(data.message||'Cakupan '+kind+' PML Weather API tidak tersedia.');
       return data;
     })());
-    return products.get(kind);
+    return products.get(key);
   }
   const indices=new Map(segments.map((s,i)=>[s,i]));
   async function point(segment) {
     if(signal?.aborted)throw new DOMException('Dibatalkan','AbortError');
     const i=indices.get(segment);if(i==null)throw Error('Segmen prakiraan tidak dikenali.');
-    const row=await Promise.all(kinds.map(catalog));
-    const range={from:Math.max(...row.map(p=>p.from)),to:Math.min(...row.map(p=>p.to))};
+    const [wind,windHistory,wave,current]=await Promise.all([catalog('wind'),catalog('wind',true),catalog('wave'),catalog('current')]);
+    const range={from:Math.max(windHistory.from,wave.from,current.from),to:Math.min(wind.to,wave.to,current.to)};
     if(!Number.isFinite(range.from)||!Number.isFinite(range.to)||range.from>range.to)
       throw Error('Rentang waktu Wind, Wave, dan Current pada API PML tidak saling tersedia.');
     locations++;

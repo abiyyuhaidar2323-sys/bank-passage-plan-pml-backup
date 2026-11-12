@@ -35,9 +35,9 @@ function marineRange(meta: any) {
 function call(origin: string, path: string, params: Record<string,string>) {
   return new Request(origin + path + '?' + new URLSearchParams(params));
 }
-async function catalog(origin: string, kind: string, refresh = false) {
-  return cached(origin+'/api/weather?meta='+kind, 10*60000, 12*hour, async () => {
-    if (kind === 'wind') {
+async function catalog(origin: string, kind: string, refresh = false, history = false) {
+  return cached(origin+'/api/weather?meta='+kind+(history?'&history=1':''), 10*60000, 12*hour, async () => {
+    if (kind === 'wind' && !history) {
       try {
         const m = await fromProvider('ecmwf-wind', async () => required(await ecmwf(call(origin,'/api/ecmwf-wind',{}))).json());
         const slots = m.steps.map((lead: number) => m.run + lead*hour);
@@ -75,8 +75,12 @@ async function scheduledSnapshot(kind: string, at: number, bounds: any, stride: 
 }
 
 async function grid(origin: string, kind: string, at: number, bounds: any, stride: number, refresh = false) {
-  const metaResponse=await catalog(origin,kind);
-  const meta=await metaResponse.json();
+  let metaResponse=await catalog(origin,kind);
+  let meta=await metaResponse.json();
+  if ((at<meta.from || at>meta.to || !meta.slots.includes(at)) && kind==='wind') {
+    metaResponse=await catalog(origin,kind,false,true);
+    meta=await metaResponse.json();
+  }
   if (at<meta.from || at>meta.to || !meta.slots.includes(at)) {
     throw Object.assign(Error('Waktu di luar slot produk'),{status:404});
   }
@@ -126,7 +130,7 @@ export async function GET(request: Request) {
   if(!products.includes(kind))return Response.json({state:'Unavailable',message:'Parameter tidak valid'},{status:400});
   try {
     if(q.get('mode')!=='grid'){
-      const response=await catalog(url.origin,kind);
+      const response=await catalog(url.origin,kind,false,q.get('history')==='1');
       const {meta: _internal,...data}=await response.json();
       return Response.json(data,{headers:response.headers});
     }

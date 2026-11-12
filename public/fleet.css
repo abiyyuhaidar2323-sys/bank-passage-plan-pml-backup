@@ -79,3 +79,24 @@
 .fleet-mini-popup #fleet-detail button{min-height:23px!important;height:auto!important;padding:3px 6px!important;font-size:10px!important;margin:2px!important;border-radius:6px!important}
 .fleet-mini-popup #fleet-detail td{padding:4px 2px!important;font-size:10px!important;line-height:1.25!important;overflow-wrap:anywhere}
 .fleet-mini-popup .fleet-detail-heading{margin-bottom:3px!important;gap:4px!important}
+
+/* Compact independent AIS toggle; CLS Fleet Tracking remains a separate control. */
+.fleet-controls{display:flex;align-items:center;gap:6px}
+.fleet-control>#ais-toggle{position:relative;display:inline-flex;align-items:center;gap:5px;justify-content:center;min-height:36px;padding:6px 10px;border:1px solid #c7d5e7;border-radius:10px;background:#fff;color:#425e75;box-shadow:0 3px 16px #19345130;font-size:11px;font-weight:700;line-height:1}
+.fleet-control>#ais-toggle svg{width:18px;height:20px;fill:#45647a;stroke:#fff;stroke-width:.8}
+.fleet-control>#ais-toggle.is-on{border-color:#168c83;background:#eaf9f6;color:#087b70}
+.fleet-control>#ais-toggle.is-on svg{fill:#087b70}
+.fleet-control>#ais-toggle [data-ais-dot]{width:7px;height:7px;border-radius:50%;background:#9aa9b4}
+.fleet-control>#ais-toggle [data-ais-dot].is-on{background:#13a58d;box-shadow:0 0 0 3px #13a58d25}
+.fleet-control>#ais-toggle [data-ais-state]:not(:empty){font-size:9px;line-height:1;background:#d8f1eb;border-radius:8px;padding:3px 5px;color:#087b70}
+.ais-target-icon{background:transparent;border:0}
+.ais-target-ship{display:grid;width:24px;height:28px;place-items:center;filter:drop-shadow(0 1px 2px #10283b99);transform-origin:50% 50%}
+.ais-target-ship svg{width:21px;height:25px;overflow:visible;fill:#21a3d8;stroke:#fff;stroke-width:1.5;stroke-linejoin:round}
+.ais-vessel-label{border:1px solid #8cc5dc!important;border-radius:5px!important;background:#f3fbffef!important;color:#13435b!important;font:600 10px/1.2 Inter,Arial,sans-serif!important;padding:3px 5px!important;box-shadow:0 1px 5px #153b5066!important}
+.ais-vessel-popup{min-width:190px;color:#17344b;font:11px/1.4 Inter,Arial,sans-serif}
+.ais-vessel-popup>strong{display:block;margin:0 20px 5px 0;font-size:13px}
+.ais-vessel-popup table{width:100%;border-collapse:collapse}
+.ais-vessel-popup td{padding:3px 4px;border-bottom:1px solid #e6edf1}
+.ais-vessel-popup td:first-child{color:#607786}
+.ais-vessel-popup small{display:block;margin-top:6px;color:#6a7e88;font-size:9px}
+@media(max-width:600px){.fleet-control>#ais-toggle{min-width:54px;padding:6px 8px}.fleet-control>#ais-toggle [data-ais-state]:not(:empty){display:none}}

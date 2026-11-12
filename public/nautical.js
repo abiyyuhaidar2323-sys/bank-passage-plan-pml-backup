@@ -43,9 +43,13 @@ setupBathymetry=function(){
  satellite.on('loading',()=>{satelliteFailed=false;});
  satellite.on('load',()=>{if(selector.value==='satellite'&&!satelliteFailed)status.textContent='Satelit BIG · komposit 2025 · 10 m';});
  document.getElementById('depthtool').onclick=()=>{depthMode=!depthMode;adding=false;document.getElementById('depthtool').classList.toggle('primary',depthMode);toast(depthMode?'Klik peta untuk estimasi kedalaman GEBCO.':'Mode kedalaman dinonaktifkan');};
- const base=L.layerGroup().addTo(map),coast=createChartCoast(map,()=>flags);coast.addTo(base);
+ const landFill=()=>selector.value==='barito'?'#f6d17b':'#f2efe9';
+ const base=L.layerGroup().addTo(map),coast=createChartCoast(map,()=>flags,landFill);coast.addTo(base);
  const fallbackPane=map.createPane('landFallback');fallbackPane.style.zIndex=220;fallbackPane.style.pointerEvents='none';
- fetch('land.json').then(r=>r.json()).then(data=>L.geoJSON(data,{pane:'landFallback',style:{color:'#a8a58e',weight:.6,fillColor:'#f6d17b',fillOpacity:1},interactive:false}).addTo(base)).catch(()=>{status.textContent='Garis pantai belum termuat';});
+ let landFallback;
+ fetch('land.json').then(r=>r.json()).then(data=>{
+  landFallback=L.geoJSON(data,{pane:'landFallback',style:{color:'#a8a58e',weight:.6,fillColor:landFill(),fillOpacity:1},interactive:false}).addTo(base);
+ }).catch(()=>{status.textContent='Garis pantai belum termuat';});
  const marks=L.layerGroup(),labels=L.layerGroup();let seamarkData=[],geographicLabels=[],occupied=[];
  const seamarkPane=map.createPane('seamarkPoints');seamarkPane.style.zIndex=450;
  const labelPane=map.createPane('chartLabels');labelPane.style.zIndex=410;labelPane.style.pointerEvents='none';
@@ -177,6 +181,7 @@ setupBathymetry=function(){
   detail.textContent=isBarito?'Citra JPG offline · zoom 10–18 · area kosong menampilkan peta dasar.':isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':isOsm?'Peta dasar OpenStreetMap · nama lokasi mengikuti tingkat zoom.':'Memuat tile kedalaman…';
   document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite||isBarito);
   barito.deactivate();map.removeLayer(base);map.removeLayer(chartLand);map.removeLayer(osmBase);map.removeLayer(satellite);map.removeLayer(vectorDepth);
+  landFallback?.setStyle({fillColor:landFill()});
   if(isBarito){base.addTo(map);marks.addTo(map);barito.activate();renderMarks();loadMarks();loadPlaces();return;}
   if(isSatellite){satellite.addTo(map);marks.addTo(map);status.textContent='BIG · memuat citra 2025';renderMarks();loadMarks();return;}
   if(isOsm){osmBase.addTo(map);marks.addTo(map);status.textContent='Peta Ringan · OpenStreetMap';renderMarks();loadMarks();loadPlaces();return;}

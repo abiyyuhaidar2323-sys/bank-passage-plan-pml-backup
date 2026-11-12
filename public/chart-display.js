@@ -19,7 +19,7 @@ function loadChartTile(z,x,y,signal){
   signal?.addEventListener('abort',abort,{once:true});entry.promise.then(data=>finish(resolve,data),error=>finish(reject,error));
  });
 }
-function createChartCoast(map,getFlags=()=>({areas:true})){
+function createChartCoast(map,getFlags=()=>({areas:true}),getLandFill=()=> '#f6d17b'){
  const pane=map.createPane('chartCoast');pane.style.zIndex=240;pane.style.pointerEvents='none';
  const Coast=L.GridLayer.extend({createTile(coords,done){
   const tile=document.createElement('canvas'),ratio=Math.min(window.devicePixelRatio||1,2);tile.width=tile.height=256*ratio;
@@ -30,7 +30,7 @@ function createChartCoast(map,getFlags=()=>({areas:true})){
    for(const layer of ['land','wetland','water','waterway'])for(const f of data.features.filter(f=>f.layer===layer)){
     if(f.type===1)continue;const scale=256/f.extent;
     ctx.beginPath();for(const part of f.geometry){part.forEach(([x,y],i)=>i?ctx.lineTo(x*scale,y*scale):ctx.moveTo(x*scale,y*scale));if(f.type===3)ctx.closePath();}
-    if(f.type===3){ctx.fillStyle=layer==='land'?'#f6d17b':layer==='wetland'?'#b7c795':'#bce6ed';ctx.fill('evenodd');count++;}
+    if(f.type===3){ctx.fillStyle=layer==='land'?getLandFill():layer==='wetland'?'#b7c795':'#bce6ed';ctx.fill('evenodd');count++;}
     // Do not stroke artificial clipped polygon edges at the tile boundary.
     ctx.beginPath();for(const part of f.geometry)for(let i=1;i<part.length;i++){
      const [a,b]=[part[i-1],part[i]],e=f.extent;

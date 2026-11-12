@@ -8,8 +8,8 @@ function save(key,data){const row={data,savedAt:Date.now()};memory.set(key,row);
 function wait(ms,signal){return new Promise((resolve,reject)=>{const stop=()=>{clearTimeout(timer);reject(new DOMException('aborted','AbortError'));},timer=setTimeout(()=>{signal?.removeEventListener('abort',stop);resolve();},ms);signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();});}
 export async function fetchVoyageWeather(batch,signal,departure){
  if(signal?.aborted)throw new DOMException('aborted','AbortError');
- const base={latitude:batch.map(s=>s.lat.toFixed(5)).join(','),longitude:batch.map(s=>s.lon.toFixed(5)).join(','),forecast_days:'7',past_days:'1',timezone:'GMT',timeformat:'unixtime'};
- if(Number.isFinite(departure)){const earliest=new Date();earliest.setUTCMonth(earliest.getUTCMonth()-3);if(departure<earliest.getTime())throw Error('Backdate maksimal 3 bulan.');delete base.forecast_days;delete base.past_days;base.start_date=new Date(departure).toISOString().slice(0,10);base.end_date=new Date(Math.min(departure+30*86400000,Date.now()+6*86400000)).toISOString().slice(0,10);}
+ const day=86400000,base={latitude:batch.map(s=>s.lat.toFixed(5)).join(','),longitude:batch.map(s=>s.lon.toFixed(5)).join(','),forecast_days:'16',past_days:'1',timezone:'GMT',timeformat:'unixtime'};
+ if(Number.isFinite(departure)){if(departure<Date.now()-92*day)throw Error('Backdate maksimal 92 hari sesuai arsip Open-Meteo.');base.past_days=String(Math.min(92,Math.max(1,Math.ceil((Date.now()-departure)/day))));}
  async function product(url,extra){
   const key=url+'?'+new URLSearchParams({...base,...extra}),cached=read(key);if(cached)return cached;
   // A second caller waits for the first, but cancellation never poisons its cache.
@@ -31,7 +31,7 @@ export async function fetchVoyageWeather(batch,signal,departure){
  }catch(e){
   if(signal?.aborted||e.status===429)throw e; // Never reroute a rate limit to repeat the same upstream work.
   const controller=new AbortController(),stop=()=>controller.abort();signal?.addEventListener('abort',stop,{once:true});const timer=setTimeout(stop,55000);
-  try{const q=new URLSearchParams({lat:base.latitude,lon:base.longitude,...(Number.isFinite(departure)?{departure:String(Date.parse(base.start_date))}:{})}),r=await fetch('/api/weather-voyage?'+q,{signal:controller.signal}),data=await r.json();if(r.status===429||data.upstreamStatus===429)throw limited(Date.now()+(data.retryAfterSeconds||60)*1000);if(!r.ok)throw Object.assign(Error(data.message||'Koneksi prakiraan gagal.'),{code:data.code||'UPSTREAM_CONNECTION'});return {...data,transport:'proxy'};
+  try{const q=new URLSearchParams({lat:base.latitude,lon:base.longitude,...(Number.isFinite(departure)?{departure:String(departure)}:{})}),r=await fetch('/api/weather-voyage?'+q,{signal:controller.signal}),data=await r.json();if(r.status===429||data.upstreamStatus===429)throw limited(Date.now()+(data.retryAfterSeconds||60)*1000);if(!r.ok)throw Object.assign(Error(data.message||'Koneksi prakiraan gagal.'),{code:data.code||'UPSTREAM_CONNECTION'});return {...data,transport:'proxy'};
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);}
  }
 }

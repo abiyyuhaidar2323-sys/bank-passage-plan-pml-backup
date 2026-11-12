@@ -25,8 +25,12 @@ function nauticalSmoothSample(g,lat,lon){
 setupBathymetry=function(){
  // No relief WMS is mounted: zooming must never reveal the old bathymetry.
  const selector=document.getElementById('maplayer'),status=document.getElementById('mapstatus');
- selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Peta ringan · nama & objek OSM','osm'),new Option('Satelit Indonesia · BIG 2025','satellite'),new Option('Satelit Alur Barito','barito'));
+ selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Peta Ringan · OpenStreetMap','osm'),new Option('Satelit Indonesia · BIG 2025','satellite'),new Option('Satelit Alur Barito','barito'));
  selector.hidden=false;document.getElementById('depthlegend').hidden=true;
+ const osmBase=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxNativeZoom:19,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">Kontributor OpenStreetMap</a>'
+ });
  const satellite=L.tileLayer.wms('https://ows.piksel.big.go.id/wms',{
   layers:'s2_geomad_annual_spectral',styles:'rgb',time:'2025-01-01',format:'image/png',transparent:true,version:'1.3.0',tileSize:256,maxNativeZoom:14,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
   attribution:'<a href="https://piksel.big.go.id/">Piksel · BIG</a> · Sentinel-2 GeoMAD 2025 · contains modified Copernicus Sentinel data 2025 · 10 m'
@@ -167,13 +171,13 @@ setupBathymetry=function(){
   if(selector.value==='satellite'&&new Date().getFullYear()-2025>3){selector.value='nautical';toast('Citra 2025 melewati batas usia 3 tahun. Sumber perlu diperbarui.');return;}
   active=true;const isBarito=selector.value==='barito',isSatellite=selector.value==='satellite',isOsm=selector.value==='osm';++serial;controller?.abort();clearTimeout(timer);canvas.hidden=isSatellite||isOsm||isBarito;panel.hidden=false;
   panel.querySelectorAll('input[data-layer="numbers"],input[data-layer="contours"]').forEach(input=>input.disabled=isSatellite||isOsm||isBarito);
-  document.querySelector('.maplegend').textContent=isBarito?PMLBarito.credit:isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':isOsm?'Peta ringan · garis pantai Natural Earth · nama & objek OSM · bukan navigasi':'≈ Kedalaman model Seascape (m) · objek OSM · bukan navigasi';
-  detail.textContent=isBarito?'Citra JPG offline · zoom 10–18 · area kosong menampilkan peta dasar.':isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':isOsm?'Peta ringan aktif · nama tempat dan objek OSM dimuat saat zoom mendekat.':'Memuat tile kedalaman…';
+  document.querySelector('.maplegend').textContent=isBarito?PMLBarito.credit:isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':isOsm?'Peta Ringan · OpenStreetMap · bukan navigasi':'≈ Kedalaman model Seascape (m) · objek OSM · bukan navigasi';
+  detail.textContent=isBarito?'Citra JPG offline · zoom 10–18 · area kosong menampilkan peta dasar.':isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':isOsm?'Peta dasar OpenStreetMap · nama lokasi mengikuti tingkat zoom.':'Memuat tile kedalaman…';
   document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite||isBarito);
-  barito.deactivate();map.removeLayer(base);map.removeLayer(satellite);map.removeLayer(vectorDepth);
+  barito.deactivate();map.removeLayer(base);map.removeLayer(osmBase);map.removeLayer(satellite);map.removeLayer(vectorDepth);
   if(isBarito){base.addTo(map);marks.addTo(map);barito.activate();renderMarks();loadMarks();loadPlaces();return;}
   if(isSatellite){satellite.addTo(map);marks.addTo(map);status.textContent='BIG · memuat citra 2025';renderMarks();loadMarks();return;}
-  if(isOsm){base.addTo(map);marks.addTo(map);status.textContent='Peta ringan · OSM nama & objek';renderMarks();loadMarks();loadPlaces();return;}
+  if(isOsm){osmBase.addTo(map);marks.addTo(map);status.textContent='Peta Ringan · OpenStreetMap';renderMarks();loadMarks();loadPlaces();return;}
   if(!active)return;
   base.addTo(map);marks.addTo(map);map.attributionControl.addAttribution(credit);
   status.textContent='Chart nautik · simbol OSM';draw();moved();

@@ -27,10 +27,12 @@ setupBathymetry=function(){
  const selector=document.getElementById('maplayer'),status=document.getElementById('mapstatus');
  selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Peta Ringan · OpenStreetMap','osm'),new Option('Satelit Indonesia · BIG 2025','satellite'),new Option('Satelit Alur Barito','barito'));
  selector.hidden=false;document.getElementById('depthlegend').hidden=true;
- const osmBase=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+ const osmUrl='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+ const osmBase=L.tileLayer(osmUrl,{
   maxNativeZoom:19,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
   attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">Kontributor OpenStreetMap</a>'
  });
+ const chartLand=createChartLandBasemap(map,osmUrl,osmBase.options.attribution);
  const satellite=L.tileLayer.wms('https://ows.piksel.big.go.id/wms',{
   layers:'s2_geomad_annual_spectral',styles:'rgb',time:'2025-01-01',format:'image/png',transparent:true,version:'1.3.0',tileSize:256,maxNativeZoom:14,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
   attribution:'<a href="https://piksel.big.go.id/">Piksel · BIG</a> · Sentinel-2 GeoMAD 2025 · contains modified Copernicus Sentinel data 2025 · 10 m'
@@ -174,12 +176,12 @@ setupBathymetry=function(){
   document.querySelector('.maplegend').textContent=isBarito?PMLBarito.credit:isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':isOsm?'Peta Ringan · OpenStreetMap · bukan navigasi':'≈ Kedalaman model Seascape (m) · objek OSM · bukan navigasi';
   detail.textContent=isBarito?'Citra JPG offline · zoom 10–18 · area kosong menampilkan peta dasar.':isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':isOsm?'Peta dasar OpenStreetMap · nama lokasi mengikuti tingkat zoom.':'Memuat tile kedalaman…';
   document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite||isBarito);
-  barito.deactivate();map.removeLayer(base);map.removeLayer(osmBase);map.removeLayer(satellite);map.removeLayer(vectorDepth);
+  barito.deactivate();map.removeLayer(base);map.removeLayer(chartLand);map.removeLayer(osmBase);map.removeLayer(satellite);map.removeLayer(vectorDepth);
   if(isBarito){base.addTo(map);marks.addTo(map);barito.activate();renderMarks();loadMarks();loadPlaces();return;}
   if(isSatellite){satellite.addTo(map);marks.addTo(map);status.textContent='BIG · memuat citra 2025';renderMarks();loadMarks();return;}
   if(isOsm){osmBase.addTo(map);marks.addTo(map);status.textContent='Peta Ringan · OpenStreetMap';renderMarks();loadMarks();loadPlaces();return;}
   if(!active)return;
-  base.addTo(map);marks.addTo(map);map.attributionControl.addAttribution(credit);
+  base.addTo(map);chartLand.addTo(map);marks.addTo(map);map.attributionControl.addAttribution(credit);
   status.textContent='Chart nautik · simbol OSM';draw();moved();
  };
  const legend=document.querySelector('.maplegend');legend.textContent='≈ Kedalaman model Seascape (m) · objek OSM · bukan navigasi';

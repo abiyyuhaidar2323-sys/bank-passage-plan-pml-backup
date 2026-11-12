@@ -44,6 +44,77 @@ function createChartCoast(map,getFlags=()=>({areas:true})){
  }});
  const coast=new Coast({pane:'chartCoast',tileSize:256,minZoom:2,maxNativeZoom:12,maxZoom:19,updateWhenIdle:true,keepBuffer:2,updateWhenZooming:false});coast.on('tileunload',e=>e.tile._chartAbort?.abort());return coast;
 }
+function createChartLandBasemap(map, url, attribution) {
+ const pane=map.createPane('chartLandBasemap');
+ pane.style.zIndex=241;
+ pane.style.pointerEvents='none';
+ const LandBasemap=L.GridLayer.extend({
+  createTile(coords, done) {
+   const tile=document.createElement('canvas');
+   tile.width=tile.height=256;
+   tile.style.visibility='hidden';
+   const finish=()=>{tile.style.visibility='';done(null,tile);};
+   const controller=new AbortController();
+   tile._chartAbort=controller;
+   const maskZoom=Math.min(coords.z,12);
+   const subdivision=2**(coords.z-maskZoom);
+   const parentX=Math.floor(coords.x/subdivision);
+   const parentY=Math.floor(coords.y/subdivision);
+   const offsetX=(coords.x-parentX*subdivision)*256;
+   const offsetY=(coords.y-parentY*subdivision)*256;
+
+   loadChartTile(maskZoom,parentX,parentY,controller.signal).then(data=>{
+    if(controller.signal.aborted)return;
+    const context=tile.getContext('2d');
+    if(!context){finish();return;}
+    // Rasterize the same coastline used by the nautical chart, including holes.
+    for(const layer of ['land','water']){
+     context.globalCompositeOperation=layer==='land'?'source-over':'destination-out';
+     for(const feature of data.features){
+      if(feature.layer!==layer||feature.type!==3)continue;
+      const scale=256*subdivision/feature.extent;
+      context.beginPath();
+      for(const ring of feature.geometry){
+       ring.forEach(([x,y],i)=>{
+        const px=x*scale-offsetX,py=y*scale-offsetY;
+        if(i)context.lineTo(px,py);
+        else context.moveTo(px,py);
+       });
+       context.closePath();
+      }
+      context.fill('evenodd');
+     }
+    }
+    const pixels=context.getImageData(0,0,256,256).data;
+    // Avoid requesting OpenStreetMap tiles for open water.
+    if(!pixels.some((value,index)=>index%4===3&&value>0)){finish();return;}
+    const image=new Image();
+    image.onload=()=>{
+     if(controller.signal.aborted)return;
+     context.globalCompositeOperation='source-in';
+     context.drawImage(image,0,0,256,256);
+     finish();
+    };
+    image.onerror=()=>{
+     if(controller.signal.aborted)return;
+     context.clearRect(0,0,256,256);
+     finish();
+    };
+    controller.signal.addEventListener('abort',()=>{image.onload=image.onerror=null;image.removeAttribute('src');},{once:true});
+    image.src=L.Util.template(url,coords);
+   }).catch(()=>{
+    if(controller.signal.aborted)return;
+    tile.getContext('2d')?.clearRect(0,0,256,256);
+    finish();
+   });
+   return tile;
+  }
+ });
+ const layer=new LandBasemap({pane:'chartLandBasemap',attribution,minZoom:2,maxZoom:19,
+  updateWhenIdle:true,updateWhenZooming:false,keepBuffer:1});
+ layer.on('tileunload',event=>event.tile._chartAbort?.abort());
+ return layer;
+}
 function chartSymbol(tags){
  const type=String(tags['seamark:type']||'unknown'),buoy=type.startsWith('buoy'),beacon=type.startsWith('beacon'),light=type.startsWith('light')||tags.man_made==='lighthouse';
  const category=tags['seamark:'+type+':category']||tags.category||'',raw=tags['seamark:'+type+':colour']||'',palette={red:'#d73848',green:'#158451',yellow:'#e9c734',black:'#1f2630',white:'#fff'};

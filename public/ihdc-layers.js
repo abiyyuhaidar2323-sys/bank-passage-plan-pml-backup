@@ -101,9 +101,7 @@ function createIhdcLayers(map, status) {
       try {
         let data = cache.get(key);
         if (!data) {
-          const response = await fetch(`ihdc/${def.file}`, { cache: 'force-cache' });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const raw = await response.json();
+          const raw = await fetchPmlGzipJson(`ihdc/${def.file}.gz`);
           const features = (raw.features || []).map(feature => clipFeature(feature, key)).filter(Boolean);
           data = { type: 'FeatureCollection', features }; cache.set(key, data);
         }
@@ -117,4 +115,16 @@ function createIhdcLayers(map, status) {
     pending.set(key, job); return job;
   }
   return { setVisible, definitions };
+}
+
+async function fetchPmlGzipJson(url) {
+  const response = await fetch(url, { cache: 'force-cache' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  // Some hosts transparently decompress .gz responses; others return raw gzip bytes.
+  const isGzip = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  const text = isGzip
+    ? (typeof window.pako?.ungzip === 'function' ? window.pako.ungzip(bytes, { to: 'string' }) : (() => { throw new Error('Modul pembuka data terkompresi tidak tersedia.'); })())
+    : new TextDecoder().decode(bytes);
+  return JSON.parse(text);
 }

@@ -47,7 +47,7 @@ setupBathymetry=function(){
  const base=L.layerGroup().addTo(map),coast=createChartCoast(map,()=>flags,landFill);coast.addTo(base);
  const fallbackPane=map.createPane('landFallback');fallbackPane.style.zIndex=220;fallbackPane.style.pointerEvents='none';
  let landFallback;
- fetch('land.json').then(r=>r.json()).then(data=>{
+ fetchPmlGzipJson('land.json.gz').then(data=>{
   landFallback=L.geoJSON(data,{pane:'landFallback',style:{color:'#a8a58e',weight:.6,fillColor:landFill(),fillOpacity:1},interactive:false}).addTo(base);
  }).catch(()=>{status.textContent='Garis pantai belum termuat';});
  const marks=L.layerGroup(),labels=L.layerGroup();let seamarkData=[],geographicLabels=[],occupied=[];
@@ -135,7 +135,7 @@ setupBathymetry=function(){
  const ihdcStatus=document.createElement('div');ihdcStatus.className='nautical-data-status';panel.append(ihdcStatus);
  const ihdc=createIhdcLayers(map,ihdcStatus);
  const symbolStatus=document.createElement('div');symbolStatus.className='nautical-data-status';panel.append(symbolStatus);
- const legend=document.createElement('div');legend.className='ihdc-layer-legend';legend.innerHTML='<span class="ihdc-alur">Alur</span><span class="ihdc-labuh">Area labuh</span><span class="ihdc-pipa">Pipa</span><span class="ihdc-kabel">Kabel</span>';panel.append(legend);const coverage=document.createElement('p');coverage.textContent='Layer IHDC/PUSHIDROSAL ini berasal dari paket publik dan dimuat saat dipilih; paketnya statis, tidak otomatis mengikuti pembaruan IHDC. Periksa dasar penetapan dan publikasi nautika terbaru sebelum dipakai untuk perencanaan. Peta ini bukan pengganti ENC resmi.';panel.append(coverage);const ihdcLink=document.createElement('a');ihdcLink.href='https://ihdc.pushidrosal.id/arcgis/apps/sites/';ihdcLink.target='_blank';ihdcLink.rel='noopener';ihdcLink.textContent='Sumber & pembaruan: Geoportal IHDC ↗';panel.append(ihdcLink);const auditLink=document.createElement('a');auditLink.href='chart-coverage.json';auditLink.target='_blank';auditLink.rel='noopener';auditLink.textContent='Lihat audit cakupan Barito & Gresik ↗';panel.append(auditLink);
+ const ihdcLegend=document.createElement('div');ihdcLegend.className='ihdc-layer-legend';ihdcLegend.innerHTML='<span class="ihdc-alur">Alur</span><span class="ihdc-labuh">Area labuh</span><span class="ihdc-pipa">Pipa</span><span class="ihdc-kabel">Kabel</span>';panel.append(ihdcLegend);const coverage=document.createElement('p');coverage.textContent='Layer IHDC/PUSHIDROSAL ini berasal dari paket publik dan dimuat saat dipilih; paketnya statis, tidak otomatis mengikuti pembaruan IHDC. Periksa dasar penetapan dan publikasi nautika terbaru sebelum dipakai untuk perencanaan. Peta ini bukan pengganti ENC resmi.';panel.append(coverage);const ihdcLink=document.createElement('a');ihdcLink.href='https://ihdc.pushidrosal.id/arcgis/apps/sites/';ihdcLink.target='_blank';ihdcLink.rel='noopener';ihdcLink.textContent='Sumber & pembaruan: Geoportal IHDC ↗';panel.append(ihdcLink);const auditLink=document.createElement('a');auditLink.href='chart-coverage.json';auditLink.target='_blank';auditLink.rel='noopener';auditLink.textContent='Lihat audit cakupan Barito & Gresik ↗';panel.append(auditLink);
  panel.querySelector('[data-chart-weather]').onclick=()=>document.getElementById('weather-toggle')?.click();
  document.querySelector('.mapwrap').classList.toggle('chart-route-hidden',!flags.route);
  const routeToggle=document.createElement('button');
@@ -154,6 +154,7 @@ setupBathymetry=function(){
  L.DomEvent.disableClickPropagation(routeToggle);
 
  panel.querySelectorAll('input').forEach(input=>{input.checked=flags[input.dataset.layer];input.onchange=()=>{flags[input.dataset.layer]=input.checked;try{localStorage.setItem('pml-chart-layers-v1',JSON.stringify(flags));}catch{}if(input.dataset.layer.startsWith('ihdc'))ihdc.setVisible(input.dataset.layer,input.checked).catch(()=>{});vectorDepth.repaint();objects.redraw();document.querySelector('.mapwrap').classList.toggle('chart-route-hidden',!flags.route);if(active){marks.addTo(map);loadMarks();}if(input.dataset.layer==='names'&&!input.checked)map.removeLayer(labels);renderMarks();};});
+ panel.querySelectorAll('input[data-layer^="ihdc"]').forEach(input=>{if(input.checked)ihdc.setVisible(input.dataset.layer,true).catch(()=>{});});
  const importButton=document.createElement('button');importButton.type='button';importButton.textContent='Impor objek GeoJSON · browser ini';
  const importFile=document.createElement('input');importFile.type='file';importFile.accept='.geojson,.json';importFile.hidden=true;
  const note=document.createElement('p');note.textContent='GeoJSON: properties.type, source, source_date (YYYY-MM-DD), permission, verification (verified/unverified), datum (WGS84). Impor mengganti layer internal browser ini; tidak mengubah Bank Route atau dibagikan ke user lain.';

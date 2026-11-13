@@ -27,7 +27,9 @@ export function evaluate(v,track,now=Date.now()){
  const time=Date.parse(p.timestamp),ageMinutes=Math.max(0,(now-time)/60000),stale=ageMinutes>(v.staleMinutes??360);
  const prior=valid.filter(q=>Date.parse(q.timestamp)<time&&time-Date.parse(q.timestamp)<=6*3600000).at(-1);
  const movement=prior&&leg(prior,p).dist>=0.03?leg(prior,p).course:null;
- let next=old.nextIndex,ambiguous=!!old.needsConfirmation;
+ // A prior ambiguous flag must be re-evaluated against each newer position.
+ // Keeping it sticky made one uncertain report require manual confirmation forever.
+ let next=old.nextIndex,ambiguous=false;
  const candidates=pts.slice(1).map((b,i)=>({next:i+1,...project(p,pts[i],b),course:leg(pts[i],b).course})).sort((a,b)=>a.distance-b.distance);
  if(!Number.isInteger(next)||next<1||next>=pts.length){
   const best=candidates[0];next=best.next;
@@ -42,10 +44,31 @@ export function evaluate(v,track,now=Date.now()){
  const gap=old.position&&time-Date.parse(old.position.timestamp)>6*3600000;
  if((gap||candidates[0].next>next+1)&&candidates[0].next!==next&&candidates[0].distance+radius<seg.distance)ambiguous=true;
  const reverse=movement!=null&&Math.abs(wrap(leg(pts[next-1],pts[next]).course-movement))>110;
+ const targetReached=leg(p,pts[next]).dist<=radius;
+ // If the report is already on the following leg in the planned direction,
+ // that is positive evidence the intervening waypoint was passed. Require a
+ // fresh prior sample on the approach leg when possible; otherwise require
+ // meaningful progress beyond the waypoint on the outgoing leg.
+ let crossedIntoNextLeg=false;
+ if(next<pts.length-1&&!gap&&!stale&&!reverse&&!old.manualPending&&movement!=null){
+  const outgoing=project(p,pts[next],pts[next+1]),outCourse=leg(pts[next],pts[next+1]).course;
+  const aligned=Math.abs(wrap(outCourse-movement))<70;
+  const previousApproach=prior?project(prior,pts[next-1],pts[next]):null;
+  const crossedBetweenReports=previousApproach&&previousApproach.t<1&&previousApproach.distance<=v.corridorNm&&outgoing.distance<=v.corridorNm;
+  const establishedOnOutgoing=outgoing.t>=.05&&leg(p,pts[next]).dist>radius&&outgoing.distance<=v.corridorNm;
+  crossedIntoNextLeg=aligned&&(crossedBetweenReports||establishedOnOutgoing);
+ }
+ // Clear a previous confirmation request once the current or immediately
+ // following leg is uniquely supported by fresh, on-route movement.
+ if(old.needsConfirmation&&!gap&&!stale&&!reverse&&!old.manualPending){
+  const incomingAligned=movement!=null&&Math.abs(wrap(leg(pts[next-1],pts[next]).course-movement))<70;
+  if(targetReached||crossedIntoNextLeg||(incomingAligned&&seg.distance<=v.corridorNm))ambiguous=false;
+  else ambiguous=true;
+ }
  // Advance only one sequential leg per new report. No silent skipping across gaps.
  if(!ambiguous&&!stale&&!reverse&&!old.manualPending&&time>Date.parse(old.position?.timestamp||0)&&next<pts.length-1){
-  const reached=leg(p,pts[next]).dist<=radius;
-  const passed=seg.t>=1&&seg.lineDistance<=v.corridorNm&&movement!=null&&candidates[0].next<=next+1;
+  const reached=targetReached;
+  const passed=(seg.t>=1&&seg.lineDistance<=v.corridorNm&&movement!=null&&candidates[0].next<=next+1)||crossedIntoNextLeg;
   if(reached||passed){next++;seg=project(p,pts[next-1],pts[next]);}
  }
  const limit=v.legLimits?.[next-1]??v.corridorNm,ratio=seg.distance/limit;

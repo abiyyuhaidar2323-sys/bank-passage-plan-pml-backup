@@ -92,8 +92,7 @@ function render(id){
   if(p.stopped)body.append(node('p','Kapal 0 knot. ETA rencana mengasumsikan kembali bergerak dengan kecepatan rencana.'));
  }else body.append(node('p','Belum ada posisi. Muat posisi kapal melalui Fleet Tracking.'));
  body.append(button('Riwayat penugasan',()=>showHistory(id)));
- if(canEdit){const manual=node('div');manual.className='voyage-manual';const wp=field(manual,'Konfirmasi waypoint berikutnya','select');v.route.points.slice(1).forEach((p,i)=>{const o=node('option',(i+2)+'. '+p.name);o.value=i+1;wp.append(o);});wp.value=p?.nextIndex||1;
- manual.append(button('Terapkan segmen',()=>mutate(id,'manual',{nextIndex:+wp.value,track:reports(id)}).catch(()=>{})));body.append(manual);
+ if(canEdit){
  const actions=node('div');actions.className='voyage-actions';actions.append(button('Ganti rute',()=>config(id)),button('Selesaikan',()=>mutate(id,'finish').catch(()=>{})),button('Batalkan voyage',()=>mutate(id,'cancel').catch(()=>{})));body.append(actions); }
  body.append(node('p','Sumber posisi: CLS · ETA dihitung dari waktu laporan, jarak ke next WP lalu sisa passage plan. Belum termasuk cuaca, arus, antrean atau waktu tunggu. Garis putus-putus bukan rekomendasi jalur aman atau pemeriksaan kedalaman.'));
 }

@@ -22,53 +22,46 @@ export function evaluate(v,track,now=Date.now()){
  const valid=[...new Map(track.map(p=>[p.timestamp,p])).values()].filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Number.isFinite(Date.parse(p.timestamp))&&Date.parse(p.timestamp)<=now+60000)
  .sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
  let p=valid.at(-1);
- if(!p)return {...old,status:'Belum ada posisi',eta:[],needsConfirmation:true};
+ if(!p)return {...old,status:'Belum ada posisi',eta:[],needsConfirmation:false};
  if(old.position&&Date.parse(p.timestamp)<Date.parse(old.position.timestamp))p=old.position;
  const time=Date.parse(p.timestamp),ageMinutes=Math.max(0,(now-time)/60000),stale=ageMinutes>(v.staleMinutes??360);
  const prior=valid.filter(q=>Date.parse(q.timestamp)<time&&time-Date.parse(q.timestamp)<=6*3600000).at(-1);
  const movement=prior&&leg(prior,p).dist>=0.03?leg(prior,p).course:null;
- // A prior ambiguous flag must be re-evaluated against each newer position.
- // Keeping it sticky made one uncertain report require manual confirmation forever.
- let next=old.nextIndex,ambiguous=false;
+ // The monitor always resolves the next segment from route geometry and fresh
+ // movement. Confirmation is not required to advance the assigned route.
+ let next=old.nextIndex;
  const candidates=pts.slice(1).map((b,i)=>({next:i+1,...project(p,pts[i],b),course:leg(pts[i],b).course})).sort((a,b)=>a.distance-b.distance);
  if(!Number.isInteger(next)||next<1||next>=pts.length){
   const best=candidates[0];next=best.next;
-  const others=candidates.filter(c=>c.next!==next&&c.distance<=best.distance+radius&&c.distance<=v.corridorNm);
+  const others=candidates.filter(c=>c.next!==next&&c.distance<=best.distance+radius);
   if(movement!=null){
    const aligned=[best,...others].filter(c=>Math.abs(wrap(c.course-movement))<70);
    if(aligned.length===1)next=aligned[0].next;
-   ambiguous=aligned.length!==1||best.distance>v.corridorNm;
-  }else ambiguous=others.length>0||best.distance>v.corridorNm;
+  }
  }
  let seg=project(p,pts[next-1],pts[next]);
  const gap=old.position&&time-Date.parse(old.position.timestamp)>6*3600000;
- if((gap||candidates[0].next>next+1)&&candidates[0].next!==next&&candidates[0].distance+radius<seg.distance)ambiguous=true;
  const reverse=movement!=null&&Math.abs(wrap(leg(pts[next-1],pts[next]).course-movement))>110;
  const targetReached=leg(p,pts[next]).dist<=radius;
  // If the report is already on the following leg in the planned direction,
- // that is positive evidence the intervening waypoint was passed. Require a
- // fresh prior sample on the approach leg when possible; otherwise require
- // meaningful progress beyond the waypoint on the outgoing leg.
+ // that is positive evidence the intervening waypoint was passed. Compare
+ // route geometry even when XTE is outside the alert corridor; XTE remains a
+ // separate monitoring warning.
  let crossedIntoNextLeg=false;
- if(next<pts.length-1&&!gap&&!stale&&!reverse&&!old.manualPending&&movement!=null){
+ if(next<pts.length-1&&!gap&&!stale&&!reverse&&movement!=null){
   const outgoing=project(p,pts[next],pts[next+1]),outCourse=leg(pts[next],pts[next+1]).course;
   const aligned=Math.abs(wrap(outCourse-movement))<70;
   const previousApproach=prior?project(prior,pts[next-1],pts[next]):null;
-  const crossedBetweenReports=previousApproach&&previousApproach.t<1&&previousApproach.distance<=v.corridorNm&&outgoing.distance<=v.corridorNm;
-  const establishedOnOutgoing=outgoing.t>=.05&&leg(p,pts[next]).dist>radius&&outgoing.distance<=v.corridorNm;
+  const crossedBetweenReports=previousApproach&&previousApproach.t<1&&outgoing.distance<=seg.distance+radius;
+  const establishedOnOutgoing=outgoing.t>=.05&&leg(p,pts[next]).dist>radius&&outgoing.distance<=seg.distance+radius;
   crossedIntoNextLeg=aligned&&(crossedBetweenReports||establishedOnOutgoing);
  }
- // Clear a previous confirmation request once the current or immediately
- // following leg is uniquely supported by fresh, on-route movement.
- if(old.needsConfirmation&&!gap&&!stale&&!reverse&&!old.manualPending){
-  const incomingAligned=movement!=null&&Math.abs(wrap(leg(pts[next-1],pts[next]).course-movement))<70;
-  if(targetReached||crossedIntoNextLeg||(incomingAligned&&seg.distance<=v.corridorNm))ambiguous=false;
-  else ambiguous=true;
- }
- // Advance only one sequential leg per new report. No silent skipping across gaps.
- if(!ambiguous&&!stale&&!reverse&&!old.manualPending&&time>Date.parse(old.position?.timestamp||0)&&next<pts.length-1){
+ // Advance automatically when the vessel reaches or passes the next waypoint.
+ // Allow off-corridor passage; XTE remains visible as a separate route warning.
+ if(!stale&&!reverse&&time>Date.parse(old.position?.timestamp||0)&&next<pts.length-1){
   const reached=targetReached;
-  const passed=(seg.t>=1&&seg.lineDistance<=v.corridorNm&&movement!=null&&candidates[0].next<=next+1)||crossedIntoNextLeg;
+  const aligned=movement!=null&&Math.abs(wrap(leg(pts[next-1],pts[next]).course-movement))<70;
+  const passed=(seg.t>=1&&aligned)||crossedIntoNextLeg;
   if(reached||passed){next++;seg=project(p,pts[next-1],pts[next]);}
  }
  const limit=v.legLimits?.[next-1]??v.corridorNm,ratio=seg.distance/limit;
@@ -77,7 +70,7 @@ export function evaluate(v,track,now=Date.now()){
  if(old.routeStatus==='Mendekati batas'&&ratio>=0.7&&ratio<1)routeStatus='Mendekati batas';
  const stopped=p.speed===0;
  const arrived=next===pts.length-1&&leg(p,pts[next]).dist<=radius;
- const status=stale?'Posisi kedaluwarsa':ambiguous?'Perlu konfirmasi segmen':reverse?'Arah gerak berlawanan':stopped?'Berhenti':arrived?'Tiba di waypoint akhir':routeStatus;
+ const status=stale?'Posisi kedaluwarsa':reverse?'Arah gerak berlawanan':stopped?'Berhenti':arrived?'Tiba di waypoint akhir':routeStatus;
  const recent=valid.filter(q=>time-Date.parse(q.timestamp)<=3*3600000&&q.speed>0&&q.speed<=100);
  const sameReport=old.position?.timestamp===p.timestamp;
  const cachedSpeed=sameReport&&Number.isFinite(old.speed)?old.speed:null;
@@ -85,8 +78,8 @@ export function evaluate(v,track,now=Date.now()){
  let distance=leg(p,pts[next]).dist;
  const eta=pts.slice(next).map((wp,i)=>{
   if(i)distance+=leg(pts[next+i-1],wp).dist;
-  const usable=!stale&&!ambiguous&&!reverse;
+  const usable=!stale&&!reverse;
   return {name:wp.name,index:next+i,distanceNm:distance,planned:usable?new Date(time+distance/v.plannedSpeed*3600000).toISOString():null,actual:usable&&speed?new Date(time+distance/speed*3600000).toISOString():null};
  });
- return {nextIndex:next,position:p,ageMinutes,stale,needsConfirmation:ambiguous,reverse,stopped,arrived,status,routeStatus,xteNm:seg.xte,deviationNm:seg.distance,limitNm:limit,speed,speedSamples:recent.length>=2?recent.length:(sameReport?old.speedSamples||recent.length:recent.length),courseOverGround:movement,eta,requiresRejoin:routeStatus==='Keluar rute',manualPending:false};
+ return {nextIndex:next,position:p,ageMinutes,stale,needsConfirmation:false,reverse,stopped,arrived,status,routeStatus,xteNm:seg.xte,deviationNm:seg.distance,limitNm:limit,speed,speedSamples:recent.length>=2?recent.length:(sameReport?old.speedSamples||recent.length:recent.length),courseOverGround:movement,eta,requiresRejoin:routeStatus==='Keluar rute',manualPending:false};
 }

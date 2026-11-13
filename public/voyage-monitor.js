@@ -1,4 +1,5 @@
 import {mountWeatherETA} from './weather-eta-ui.js?v=6';
+import {evaluate} from './voyage-core.js?v=2';
 const records=new Map(),fleet=new Map();
 let canEdit=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
 const $=s=>document.querySelector(s),node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -19,7 +20,8 @@ async function load(){
 }
 function view(id){
  const v=records.get(id);if(!v||v.state!=='active')return null;
- const p=v.progress;if(!p?.position)return v;
+ const stored=v.progress;if(!stored?.position)return v;
+ const track=reports(id),p=track.length?evaluate(v,track):stored;
  const ageMinutes=Math.max(0,(Date.now()-Date.parse(p.position.timestamp))/60000),stale=ageMinutes>v.staleMinutes;
  return {...v,progress:{...p,ageMinutes,stale,status:stale?'Posisi kedaluwarsa':p.status,eta:(p.eta||[]).map(x=>stale?{...x,actual:null,planned:null}:x)}};
 }

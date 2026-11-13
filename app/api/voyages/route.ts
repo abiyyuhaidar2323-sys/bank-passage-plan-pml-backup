@@ -52,7 +52,9 @@ export async function POST(req:Request){
   const track=input.track??(v.progress.position?[v.progress.position]:[]);
   if(!Array.isArray(track)||track.length>200)throw Error('Laporan posisi tidak valid.');
   const clean=track.map((p:any)=>{if(!number(p.lat,-85,85)||!number(p.lon,-180,180)||!Number.isFinite(Date.parse(p.timestamp))||Date.parse(p.timestamp)>Date.now()+60000||(p.speed!==null&&!number(p.speed,0,100)))throw Error('Laporan posisi tidak valid.');return {lat:p.lat,lon:p.lon,timestamp:p.timestamp,speed:p.speed};});
-  if(action==='progress'&&v.progress.position&&(!clean.length||Math.max(...clean.map((p:any)=>Date.parse(p.timestamp)))<=Date.parse(v.progress.position.timestamp)))return json({voyage:{...v,revision:rev}});
+  const latestTrackTime=clean.length?Math.max(...clean.map((p:any)=>Date.parse(p.timestamp))):0;
+  const needsAutoRecheck=v.progress.needsConfirmation||v.progress.status==='Perlu konfirmasi segmen';
+  if(action==='progress'&&v.progress.position&&latestTrackTime<=Date.parse(v.progress.position.timestamp)&&!needsAutoRecheck)return json({voyage:{...v,revision:rev}});
   if(clean.length)v.progress=evaluate(v,clean);
  }
  const payload=JSON.stringify(v);

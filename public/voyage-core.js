@@ -27,6 +27,7 @@ export function evaluate(v,track,now=Date.now()){
  const time=Date.parse(p.timestamp),ageMinutes=Math.max(0,(now-time)/60000),stale=ageMinutes>(v.staleMinutes??360);
  const prior=valid.filter(q=>Date.parse(q.timestamp)<time&&time-Date.parse(q.timestamp)<=6*3600000).at(-1);
  const movement=prior&&leg(prior,p).dist>=0.03?leg(prior,p).course:null;
+ const recheckingOldConfirmation=!!old.needsConfirmation||old.status==='Perlu konfirmasi segmen';
  // The monitor always resolves the next segment from route geometry and fresh
  // movement. Confirmation is not required to advance the assigned route.
  let next=old.nextIndex;
@@ -58,7 +59,7 @@ export function evaluate(v,track,now=Date.now()){
  }
  // Advance automatically when the vessel reaches or passes the next waypoint.
  // Allow off-corridor passage; XTE remains visible as a separate route warning.
- if(!stale&&!reverse&&time>Date.parse(old.position?.timestamp||0)&&next<pts.length-1){
+ if(!stale&&!reverse&&(time>Date.parse(old.position?.timestamp||0)||recheckingOldConfirmation)&&next<pts.length-1){
   const reached=targetReached;
   const aligned=movement!=null&&Math.abs(wrap(leg(pts[next-1],pts[next]).course-movement))<70;
   const passed=(seg.t>=1&&aligned)||crossedIntoNextLeg;

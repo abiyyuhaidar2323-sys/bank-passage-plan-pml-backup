@@ -9,15 +9,16 @@ function render(fit=false){const st=stats();$('#distance').innerHTML=st.total.to
 function draw(fit){markers.forEach(m=>m.remove());lines.forEach(l=>l.remove());markers=[];lines=[];let coords=[];points.forEach((p,i)=>{if(!valid(p))return;coords.push([p.lat,p.lon]);const icon=L.divIcon({className:'wpmarker'+(selected===i?' chosen':''),html:String(i+1),iconSize:[27,27],iconAnchor:[13,13]});const m=L.marker([p.lat,p.lon],{icon,draggable:editing&&mapTool!=='measure'}).addTo(map).bindTooltip(esc(p.name),{direction:'top'});m.on('click',()=>{if(mapTool==='measure'){measurePoint(p);return}selected=i;render();map.pmlBmkg?.waypoint({lat:p.lat,lng:p.lon})});m.on('dragend',e=>{remember();let v=e.target.getLatLng();points[i].lat=v.lat;points[i].lon=v.lng;selected=i;render()});markers.push(m);if(i&&valid(points[i-1])){let l=L.polyline([[points[i-1].lat,points[i-1].lon],[p.lat,p.lon]],{className:'pml-route-line',color:'#3045f4',weight:3,opacity:.85}).addTo(map);l.on('click',e=>{if(mapTool==='manual'&&editing){L.DomEvent.stopPropagation(e);addManualPoint(e.latlng,i);return}if(editing&&adding){L.DomEvent.stopPropagation(e);insertionIndex=i;insertAt(e.latlng.lat,e.latlng.lng)}});lines.push(l)}});if(fit&&coords.length)map.fitBounds(coords,{padding:[65,65],maxZoom:12});}
 function details(){let p=points[selected];if(!p){for(const id of ['wpname','lat','lon','ddm','course','dtg','apply','delete','prev','next']){const el=$('#'+id);if('value'in el)el.value='';else if(!('disabled'in el))el.textContent='—';el.disabled=true}return}$('#wpname').value=p.name;$('#lat').value=Number.isFinite(p.lat)?p.lat:'';$('#lon').value=Number.isFinite(p.lon)?p.lon:'';$('#ddm').textContent=valid(p)?ddm(p.lat,true)+' / '+ddm(p.lon,false):'Sumber: '+p.rawLat+' / '+p.rawLon;let st=stats();$('#course').textContent=st.legs[selected]?st.legs[selected].course.toFixed(1)+'°':'—';let remain=st.legs.slice(selected+1);$('#dtg').textContent=remain.some(x=>x===null)?'Belum valid':remain.reduce((a,b)=>a+b.dist,0).toFixed(1)+' NM';$('#prev').disabled=selected===0;$('#next').disabled=selected>=points.length-1}
 $('#source').href=SOURCE;$('#search').oninput=listing;document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));listing()});$('#fit').onclick=()=>draw(true);$('#edit').onclick=()=>{stopMapTool();editing=!editing;adding=false;render()};$('#add').onclick=()=>{stopMapTool();openInsert()};$('#prev').onclick=()=>{selected--;render()};$('#next').onclick=()=>{selected++;render()};$('#apply').onclick=()=>{const lat=axisCoordinate($('#lat').value,true),lon=axisCoordinate($('#lon').value,false);if(!$('#lat').value||!$('#lon').value||!valid({lat,lon})||!$('#wpname').value.trim())return toast('Isi nama dan koordinat valid (latitude ±90°, longitude ±180°).');remember();Object.assign(points[selected],{name:$('#wpname').value.trim(),lat,lon});render();toast('Waypoint diperbarui di draft')};$('#undo').onclick=()=>{if(history.length){points=history.pop();selected=Math.max(0,Math.min(selected,points.length-1));render()}};$('#delete').onclick=()=>{if(!points.length||(points.length<=2&&mapTool!=='manual'))return toast('Rute membutuhkan minimal dua waypoint.');remember();points.splice(selected,1);selected=Math.max(0,Math.min(selected,points.length-1));render()};$('#reset').onclick=()=>{if(confirm('Kembalikan rute ini ke data impor spreadsheet?')){remember();points=clone(route.points);selected=0;localStorage.removeItem('pml-route-'+route.id);render(true);toast('Kembali ke versi spreadsheet')}};$('#save').onclick=()=>{if(points.length<2||!stats().complete)return;stopMapTool();render();try{localStorage.setItem('pml-route-'+route.id,JSON.stringify({points,saved:new Date().toISOString()}));if(typeof route.id==='string'){route.points=clone(points);route.distance=stats().total.toFixed(1);persistCustomRoutes();}listing();toast('Draft tersimpan; tetap sama setelah refresh di browser ini');if(window.PMLIntegrity)PMLIntegrity.update()}catch{toast('Browser tidak mengizinkan penyimpanan lokal. Ekspor GPX untuk menyimpan.')}};$('#export').onclick=()=>{if(!stats().complete)return;let xml=`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Bank Passage Plan PML" xmlns="http://www.topografix.com/GPX/1/1"><rte><name>${esc(route.title)} DRAFT</name><desc>Draft editor PML; perlu validasi Master.</desc>${points.map(p=>`<rtept lat="${p.lat}" lon="${p.lon}"><name>${esc(p.name)}</name></rtept>`).join('')}</rte></gpx>`,a=document.createElement('a'),url=URL.createObjectURL(new Blob([xml],{type:'application/gpx+xml'}));a.href=url;a.download=route.title.replace(/[^a-z0-9 -]/gi,'')+' DRAFT.gpx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-async function init(){try{all=await (await fetch('routes.json')).json();all=restoreRouteBank(all);await refreshSharedBank(true);map=L.map('map',{zoomControl:false}).setView([-3,115],5);L.control.zoom({position:'bottomright'}).addTo(map);setupBathymetry(); map.on('click',e=>{if(mapTool==='measure'){measurePoint({lat:e.latlng.lat,lon:e.latlng.lng});return;}if(mapTool==='manual'&&editing){addManualPoint(e.latlng);return;}if(depthMode&&!adding){sampleDepth(e.latlng);return;}if(editing&&adding){insertAt(e.latlng.lat,e.latlng.lng)}});if(all.length)load(all.find(r=>r.title.startsWith('R49'))?.id||all[0].id);else showEmptyBank();window.dispatchEvent(new Event('pml-ready'))}catch(e){$('#routetitle').textContent='Peta belum dapat dimuat';$('#notice').textContent='Muat ulang halaman atau periksa koneksi. '+e.message}}
+async function init(){try{all=await (await fetch('routes.json')).json();all=restoreRouteBank(all);await refreshSharedBank(true);map=L.map('map',{zoomControl:false}).setView([-3,115],5);L.control.zoom({position:'bottomright'}).addTo(map);setupBathymetry(); map.on('mousemove',e=>{if(mapTool!=='measure'||!measurePoints.length)return;const last=measurePoints.at(-1),from=[last.lat,last.lon];measurePreviewLine||=L.polyline([], {color:'#098067',weight:2,dashArray:'3 7',opacity:.65,interactive:false}).addTo(map);measurePreviewLine.setLatLngs([from,e.latlng]);const nm=map.distance(from,e.latlng)/1852;$('#measure-preview').textContent=`Preview segmen ${measurePoints.length} → ${measurePoints.length+1}: ${nm.toFixed(2)} NM`;});map.on('click',e=>{if(mapTool==='measure'){measurePoint({lat:e.latlng.lat,lon:e.latlng.lng});return;}if(mapTool==='manual'&&editing){addManualPoint(e.latlng);return;}if(depthMode&&!adding){sampleDepth(e.latlng);return;}if(editing&&adding){insertAt(e.latlng.lat,e.latlng.lng)}});if(all.length)load(all.find(r=>r.title.startsWith('R49'))?.id||all[0].id);else showEmptyBank();window.dispatchEvent(new Event('pml-ready'))}catch(e){$('#routetitle').textContent='Peta belum dapat dimuat';$('#notice').textContent='Muat ulang halaman atau periksa koneksi. '+e.message}}
 init();
 
-let mapTool = '', measurePoints = [], measureLayer;
+let mapTool = '', measurePoints = [], measureLayer, measurePreviewLine;
 function stopMapTool() {
   const wasMeasuring = mapTool === 'measure';
   mapTool = '';
   measurePoints = [];
   measureLayer?.clearLayers();
+  measurePreviewLine?.remove(); measurePreviewLine = null;
   $('#measure-panel').hidden = true;
   $('#measure-map').setAttribute('aria-pressed', 'false');
   $('#manual-route').setAttribute('aria-pressed', 'false');
@@ -44,14 +45,18 @@ function renderMeasurement() {
   const distances = measurePoints.slice(1).map((p, i) =>
     map.distance([measurePoints[i].lat, measurePoints[i].lon], [p.lat, p.lon]) / 1852);
   const total = distances.reduce((sum, distance) => sum + distance, 0);
-  $('#measure-result').textContent = distances.length
-    ? distances.map((d, i) => `${i+1}→${i+2}: ${d.toFixed(2)} NM`).join(' · ') + ` | Total: ${total.toFixed(2)} NM`
-    : coords.length ? 'Pilih titik berikutnya.' : 'Pilih waypoint atau titik bebas di peta.';
+  const result = $('#measure-result'); result.replaceChildren();
+  if (distances.length) {
+    for (const [i, d] of distances.entries()) { const row = document.createElement('span'); row.textContent = `${i+1} → ${i+2}  ${d.toFixed(2)} NM`; result.append(row); }
+    const sum = document.createElement('strong'); sum.textContent = `Total  ${total.toFixed(2)} NM`; result.append(sum);
+  } else result.textContent = coords.length ? 'Belum ada segmen. Gerakkan kursor untuk melihat preview.' : 'Pilih waypoint atau titik bebas di peta.';
+  $('#measure-preview').textContent = coords.length ? 'Preview segmen berikutnya muncul saat kursor digerakkan.' : 'Pilih titik pertama untuk mulai mengukur.';
   $('#measure-undo').disabled = !coords.length;
 }
 
 function measurePoint(point) {
   measurePoints.push({ lat: point.lat, lon: point.lon });
+  measurePreviewLine?.remove(); measurePreviewLine = null;
   renderMeasurement();
 }
 
@@ -72,8 +77,9 @@ $('#measure-map').onclick = () => {
   if (route) draw(false);
   renderMeasurement();
 };
-$('#measure-undo').onclick = () => { measurePoints.pop(); renderMeasurement(); };
-$('#measure-reset').onclick = () => { measurePoints = []; renderMeasurement(); };
+$('#measure-undo').onclick = () => { measurePoints.pop(); measurePreviewLine?.remove(); measurePreviewLine = null; renderMeasurement(); };
+$('#measure-reset').onclick = () => { measurePoints = []; measurePreviewLine?.remove(); measurePreviewLine = null; renderMeasurement(); };
+$('#measure-close').onclick = stopMapTool;
 $('#manual-route').onclick = () => {
   if (!map) return;
   if (mapTool === 'manual') return stopMapTool();

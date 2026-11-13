@@ -3,22 +3,40 @@
   const button = document.getElementById('ais-toggle');
   if (!button) return;
   const box = button.querySelector('[data-ais-state]');
-  let enabled = false, socket = null, layer = null, moveTimer = 0, staleTimer = 0, boundsKey = '', count = 0;
+  let enabled = false, socket = null, layer = null, moveTimer = 0, staleTimer = 0, reconnectTimer = 0, boundsKey = '', activeBounds = null, count = 0, reconnectAttempt = 0, switchingArea = false;
   const vessels = new Map();
   const timeFmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Jakarta' });
-  const setStatus = text => { button.title = text; button.setAttribute('aria-label', text); if (box) box.textContent = enabled ? String(count) : ''; };
+  const setStatus = text => {
+    button.title = text; button.setAttribute('aria-label', text);
+    if (box) {
+      box.textContent = /gagal|error|ditolak|tidak bisa/i.test(text) ? 'Error' : count ? `${count} kapal` : /tersambung|siap/i.test(text) ? 'Tersambung' : /menunggu|nunggu/i.test(text) ? 'Menunggu kapal' : /menyambung|sinkron/i.test(text) ? 'Menyambung…' : enabled ? '0 kapal' : '';
+      box.dataset.state = /gagal|error|ditolak|tidak bisa/i.test(text) ? 'error' : count ? 'active' : 'waiting';
+    }
+  };
 
   function currentBounds() {
     const center = map.getCenter();
     const lat = Math.max(-10, Math.min(6, center.lat));
     const lon = Math.max(96, Math.min(140, center.lng));
-    const halfLat = Math.min(2.8, Math.max(0.8, 14 / Math.pow(2, map.getZoom() - 5)));
-    const halfLon = Math.min(2.8, Math.max(0.8, 18 / Math.pow(2, map.getZoom() - 5)));
+    // Keep a stable regional subscription. Zooming must not churn the stream.
+    const halfLat = 2.8, halfLon = 2.8;
     const round = n => Math.round(n * 10) / 10;
     return {
       south: round(Math.max(-12, lat - halfLat)), north: round(Math.min(8, lat + halfLat)),
       west: round(Math.max(94, lon - halfLon)), east: round(Math.min(142, lon + halfLon)),
     };
+  }
+
+  function centerInsideActiveBounds(margin = .65) {
+    if (!activeBounds) return false;
+    const c = map.getCenter(), b = activeBounds;
+    return c.lat > b.south + margin && c.lat < b.north - margin && c.lng > b.west + margin && c.lng < b.east - margin;
+  }
+
+  function retryConnection() {
+    if (!enabled) return;
+    const delay = Math.min(60000, 2500 * (2 ** Math.min(reconnectAttempt++, 5))) + Math.floor(Math.random() * 900);
+    clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connect, delay);
   }
 
   function targetIcon(heading) {
@@ -93,10 +111,17 @@
   function consume(raw) {
     let data;
     try { data = JSON.parse(raw); } catch { return; }
-    if (data.MessageType === 'SubscriptionConfirmation') return;
+    if (data.MessageType === 'SubscriptionConfirmation') {
+      reconnectAttempt = 0;
+      const compressed = data.Message?.CompressionEnabled;
+      setStatus(`AISStream berlangganan${compressed === false ? ' · kompresi tidak aktif' : ' · kompresi aktif'} · menunggu laporan kapal live di area ini`);
+      return;
+    }
     if (data.Error || data.MessageType === 'Error') {
       const message = String(data.Error || data.Message?.error || data.Message?.message || 'AISStream menolak koneksi').slice(0, 160);
-      setStatus(`AIS gagal: ${message}`); shutdown(false); return;
+      setStatus(`AIS gagal: ${message}`);
+      if (socket) { try { socket.close(1011, 'AISStream mengirim error'); } catch { /* already closed */ } }
+      return;
     }
     const meta = data.MetaData || {}, mmsi = String(meta.MMSI ?? meta.Mmsi ?? '');
     if (!mmsi) return;
@@ -116,28 +141,37 @@
 
   function shutdown(update = true) {
     clearTimeout(moveTimer);
+    clearTimeout(reconnectTimer); reconnectTimer = 0; switchingArea = false;
     if (socket) { const old = socket; socket = null; try { old.close(1000, 'AIS dimatikan'); } catch { /* already closed */ } }
     if (layer) { layer.clearLayers(); map.removeLayer(layer); layer = null; }
     clearInterval(staleTimer); staleTimer = 0;
-    vessels.clear(); count = 0; boundsKey = '';
+    vessels.clear(); count = 0; boundsKey = ''; activeBounds = null; reconnectAttempt = 0;
     if (update) setStatus('AIS nonaktif');
   }
 
   async function connect() {
-    if (!enabled || !map) return;
+    if (!enabled || !map || switchingArea) return;
+    if (socket && socket.readyState <= WebSocket.OPEN && centerInsideActiveBounds()) return;
+    if (socket) {
+      switchingArea = true;
+      setStatus('Pembaruan area AIS…');
+      const old = socket; socket = null;
+      try { old.close(1000, 'Keluar area langganan'); } catch { /* already closed */ }
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => { switchingArea = false; connect(); }, 1400);
+      return;
+    }
     const bounds = currentBounds(), key = Object.values(bounds).join(',');
-    if (key === boundsKey && socket && socket.readyState <= WebSocket.OPEN) return;
-    boundsKey = key;
-    if (socket) { try { socket.close(1000, 'Pembaruan area'); } catch { /* already closed */ } }
-    socket = null;
-    if (!layer) layer = L.layerGroup().addTo(map); else layer.clearLayers();
-    vessels.clear(); count = 0;
+    const changedArea = key !== boundsKey;
+    boundsKey = key; activeBounds = bounds;
+    if (!layer) layer = L.layerGroup().addTo(map);
+    if (changedArea) { layer.clearLayers(); vessels.clear(); count = 0; }
     setStatus('Menyambungkan AISStream…');
     try {
       const health = await fetch('/api/aisstream', { cache: 'no-store' });
       const config = await health.json();
-      if (!health.ok || !config.configured) { setStatus(config.error || 'API key AISStream belum diatur di backend PML.'); return; }
-    } catch { setStatus('Tidak bisa memeriksa koneksi AIS PML.'); return; }
+      if (!health.ok || !config.configured) { setStatus(config.error || 'API key AISStream belum diatur di backend PML.'); retryConnection(); return; }
+    } catch { setStatus('Tidak bisa memeriksa koneksi AIS PML; mencoba lagi.'); retryConnection(); return; }
     if (!enabled || key !== boundsKey) return;
     const params = new URLSearchParams(bounds);
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -145,11 +179,14 @@
     socket = ws;
     ws.onopen = () => { if (enabled && socket === ws) setStatus('AISStream tersambung · menunggu target di area'); };
     ws.onmessage = event => { if (enabled && socket === ws) consume(event.data); };
-    ws.onerror = () => { if (enabled && socket === ws) setStatus('AISStream gagal tersambung; coba lagi sebentar.'); };
+    ws.onerror = () => { if (enabled && socket === ws) setStatus('AISStream gagal tersambung; mencoba lagi.'); };
     ws.onclose = event => {
       if (socket !== ws) return;
       socket = null;
-      if (enabled) setStatus(`AISStream terputus${event.reason ? ': ' + event.reason : ''}`);
+      if (enabled) {
+        setStatus(`AISStream terputus${event.reason ? ': ' + event.reason : ''} · mencoba ulang`);
+        retryConnection();
+      }
     };
   }
 
@@ -173,10 +210,10 @@
     if (typeof map === 'undefined' || !map) return setTimeout(ready, 120);
     layer = L.layerGroup();
     button.addEventListener('click', toggle);
-    map.on('moveend zoomend', () => {
+      map.on('moveend', () => {
       if (!enabled) return;
       clearTimeout(moveTimer);
-      moveTimer = setTimeout(connect, 800);
+        moveTimer = setTimeout(() => { if (!centerInsideActiveBounds()) connect(); }, 1400);
     });
     map.on('zoomend', () => vessels.forEach(updateLabel));
     setStatus('Aktifkan kapal AIS sekitar');

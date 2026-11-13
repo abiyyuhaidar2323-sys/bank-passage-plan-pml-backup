@@ -1,5 +1,5 @@
 import {sampleWeather} from './pml-weather-api.js?v=1';
-import {splitRoute} from './weather-eta-core.js?v=5';
+import {splitRoute} from './weather-eta-core.js?v=6';
 
 const kinds=['wind','wave','current'];
 

@@ -1,5 +1,5 @@
 import {createForecastSampler} from './weather-eta-data.js?v=6';
-import {profile,splitRoute,weatherAt,integrate,MODEL,speedBreakdown} from './weather-eta-core.js?v=4';
+import {profile,splitRoute,weatherAt,integrate,MODEL,speedBreakdown} from './weather-eta-core.js?v=6';
 import {evaluate} from './voyage-core.js';
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const date=x=>x==null?'Tidak tersedia':fmt.format(new Date(x))+' WIB';
@@ -11,41 +11,40 @@ const percent=x=>(x>=0?'+':'−')+Math.abs(x).toFixed(1)+'%';
 export function renderForceBreakdown(p,w,course){
  const box=el('details');box.className='weather-force-detail';box.append(el('summary','Pengaruh cuaca · rincian speed'));
  const b=speedBreakdown(p,w,course);if(b.blocked){box.append(el('p',b.reason));return box;}
- box.append(el('p','Angin + gelombang dihitung bersama. Arus dihitung sebagai vektor, bukan pengali persen.'));
- const table=el('table'),body=el('tbody');
- for(const [label,value]of [['Acuan KPI',speed(b.baseline)],['Hasil beban angin + gelombang · STW',speed(b.stw)+' ('+signed(b.weatherDelta)+')'],['Koreksi mempertahankan arah · arus samping',signed(b.crossDelta)],['Arus sepanjang perjalanan',signed(b.alongDelta)],['Laju akhir terhadap daratan · SOG',speed(b.sog)],['Perubahan terhadap KPI',signed(b.totalDelta)+' · '+percent(b.totalPercent)]]){const tr=el('tr');tr.append(el('th',label),el('td',value));body.append(tr);}table.append(body);box.append(table);
- box.append(el('p','STW: laju melalui air. SOG: laju terhadap daratan untuk ETA. STW juga menyesuaikan angin relatif ketika arus mengubah SOG; efeknya saling berkaitan. Arus samping tidak seluruhnya dikurangkan dari speed.'));
- const examples=el('details');examples.append(el('summary','Pembanding tiap faktor'));
- for(const [label,value]of [['Angin saja, arus dan gelombang nol',b.scenarios.windOnly],['Gelombang saja, angin dan arus nol',b.scenarios.waveOnly],['Angin + gelombang, arus nol',b.scenarios.jointNoCurrent]])examples.append(el('p',label+': '+speed(value)+(value==null?'':' · '+percent((value/p.baseline-1)*100))));
- examples.append(el('p','Ini skenario pembanding pada jam dan arah yang sama. Persentasenya tidak dijumlahkan atau dikalikan untuk menghasilkan ETA.'));
- const f=b.forces;examples.append(el('p','Anggaran gaya model (ton-force): air '+f.water.toFixed(3)+' · angin memanjang '+f.windLong.toFixed(3)+' · angin samping '+f.windSide.toFixed(3)+' · gelombang '+f.wave.toFixed(3)+' · resultan '+f.combined.toFixed(3)+' / acuan '+f.reference.toFixed(3)+'. Angin memanjang positif berarti melawan. Ini gaya model, bukan pengukuran bollard pull.'));box.append(examples);return box;
+ box.append(el('p','Referensi parameter: PANDU CUACA 1.9 · '+b.vessel+' · metode '+b.method+'.'));
+ const table=el('table'),body=el('tbody'),weighted=b.windPct*b.weights.wind+b.wavePct*b.weights.wave+b.currentPct*b.weights.current;
+ const total=b.method==='ADITIF'?b.windPct+b.wavePct+b.currentPct:weighted;
+ const rows=[['Kecepatan standar',speed(b.baseline)],['Angin · BF loss × faktor arah',percent(b.windPct)+' · '+b.windAngle.toFixed(0)+'°'],['Gelombang · SS loss × faktor arah',percent(b.wavePct)+' · '+b.waveAngle.toFixed(0)+'°'],['Arus · −V cos(sudut) / speed',percent(b.currentPct)+' · '+b.currentAngle.toFixed(0)+'°'],...(b.method==='BERBOBOT'?[['Kontribusi bobot (angin/gelombang/arus)',percent(b.windPct*b.weights.wind)+' / '+percent(b.wavePct*b.weights.wave)+' / '+percent(b.currentPct*b.weights.current)]]:[]),['Total speed loss · '+b.method,percent(total)],['Kecepatan hasil',speed(b.sog)]];
+ for(const [label,value]of rows){const tr=el('tr');tr.append(el('th',label),el('td',value));body.append(tr);}table.append(body);box.append(table);
+ box.append(el('p','Rumus speed hasil = speed standar × (1 − total speed loss / 100). Sudut relatif memakai selisih terkecil arah cuaca terhadap course; angin/gelombang “dari”, arus “ke”.'));
+ if(p.vessel==='Tug-Barge'&&w.wind>21&&w.wind<=27)box.append(el('p','Catatan: tabel spreadsheet menetapkan loss Tug-Barge BF6 = 0,80 (80%). Nilai dipertahankan apa adanya; cek apakah memang nilai yang dimaksud.'));
+ return box;
 }
 export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,back}){
  let controller=null,serial=0;container.replaceChildren();
  const heading=el('div');heading.className='voyage-actions';heading.append(button('‹ Kembali',back),el('strong','ETA Pandu Cuaca'));container.append(heading);
- container.append(el('p','Estimasi eksperimental berbasis KPI · proyeksi posisi setiap jam dan saat tiba, berdasarkan prakiraan di lokasi serta waktu perjalanan.'));
+ container.append(el('p','Proyeksi posisi per jam dan ETA memakai prakiraan Open-Meteo serta parameter speed loss PANDU CUACA 1.9.'));
  const form=el('form'),grid=el('div');grid.className='voyage-grid';form.append(grid);
  const input=(name,type,value)=>{const label=el('label',name),e=el(type==='select'?'select':'input');if(type!=='select')e.type=type;e.value=value;label.append(e);if(type==='select')label.style.gridColumn='1 / -1';grid.append(label);return e;};
- const condition=input('Kondisi tongkang','select','');for(const [value,label]of [['loaded','Loaded / isi · 3,4 kn'],['ballast','Ballast / kosong · 4,4 kn']]){const o=el('option',label);o.value=value;condition.append(o);}condition.value=voyage.weatherConfig?.condition||'loaded';
- const draft=input('Draft aktual (m)','number',voyage.weatherConfig?.draft??(condition.value==='loaded'?4.5:.8));draft.min='.1';draft.max='6';draft.step='.01';draft.required=true;
- condition.onchange=()=>{draft.value=condition.value==='loaded'?'4.5':'.8';invalidate();};draft.oninput=()=>invalidate();
- const method=el('p','Metode: beban angin + gelombang bersama → koreksi arus vektor → speed terhadap daratan → ETA. Tidak memakai bobot persen tetap.');form.append(method);
- const summary=el('p','Tongkang 93 × 27,43 × 6,10 m · raked bow · tanpa tinggi muatan, histori atau mesin.');form.append(summary);
+ const condition=input('Kondisi pelayaran','select','');for(const [value,label]of [['loaded','Sailing Loaded'],['ballast','Sailing Ballast']]){const o=el('option',label);o.value=value;condition.append(o);}condition.value=voyage.weatherConfig?.condition||'loaded';
+ const baseline=input('Speed standar / KPI (kn)','number',voyage.weatherConfig?.baseline??document.querySelector('#speed')?.value??'3.4');baseline.min='.1';baseline.max='60';baseline.step='.1';baseline.required=true;
+ const vessel=input('Kategori kapal','select','');for(const value of ['Tug-Barge','General Cargo/Bulk','Tanker','Container']){const o=el('option',value);o.value=value;vessel.append(o);}vessel.value=voyage.weatherConfig?.vessel||'Tug-Barge';
+ const method=input('Metode total speed loss','select','');for(const [value,label]of [['BERBOBOT','Berbobot · default sheet'],['ADITIF','Aditif · hasil tersimpan lama']]){const o=el('option',label);o.value=value;method.append(o);}method.value=voyage.weatherConfig?.method||'BERBOBOT';
+ for(const x of [condition,baseline,vessel,method])x.onchange=x.oninput=()=>invalidate();
+ form.append(el('p','Bobot kondisi: Loaded angin 20% / gelombang 30% / arus 50%; Ballast 50% / 30% / 20%. Spreadsheet saat ini memilih BERBOBOT, sementara hasil tersimpan masih berlabel ADITIF.'));
  const actions=el('div');actions.className='voyage-actions';const run=el('button','Hitung ETA Pandu Cuaca');run.type='submit';actions.append(run,button('Batalkan hitung',()=>{invalidate();output.textContent='Perhitungan dibatalkan.';}));
- if(canEdit)actions.append(button('Simpan profil voyage',async()=>{try{const p=profile(condition.value,+draft.value);await onSave({condition:p.condition,draft:p.draft,model:MODEL.version});}catch(e){output.textContent=e.message;}}));form.append(actions);container.append(form);
+ if(canEdit)actions.append(button('Simpan profil voyage',async()=>{try{const p=profile(condition.value,+baseline.value,vessel.value,method.value);await onSave({condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method,model:MODEL.version});}catch(e){output.textContent=e.message;}}));form.append(actions);container.append(form);
  const output=el('section');output.className='weather-eta-output';output.setAttribute('aria-live','polite');container.append(output);
- const assumptions=el('details'),caption=el('summary','Asumsi model & sumber');assumptions.append(caption,
- el('p','KPI dianggap sebagai kecepatan melalui air pada kondisi referensi tenang. Gaya tarik virtual disetarakan ke KPI dan dianggap tetap; bukan bollard pull aktual.'),
- el('p','KR2010: F1=0,8; Cs=1; CH=1. Adaptasi awal: C=1 untuk air tenang; F2=0,2 dipilih sebagai asumsi haluan raked, bukan hasil pengukuran bentuk haluan PML. Luas lambung pendekatan kotak.'),
- el('p','Gelombang: pendekatan wave drift nol-kecepatan DNV, R=0,67; diterapkan untuk screening saat bergerak. Bobot arah asumsi: cos² untuk gelombang depan + 0,25 sin² untuk gelombang samping. Ini bukan model respons gelombang tervalidasi. Periode ditampilkan, belum memengaruhi speed.'),
- el('p','Angin: bidang depan/samping dan kecepatan relatif. Beban samping mengurangi anggaran gaya tarik melalui pendekatan resultan gaya; yaw/leeway dinamis belum dimodelkan. Tidak termasuk bentuk muatan, hambatan tug, towline, dangkal, sungai, waktu tunggu atau penurunan operasi oleh nakhoda.'),
- el('p','Rincian pengaruh menampilkan hasil rumus yang sama, bukan perubahan koefisien atau peningkatan validasi model. Sumber cuaca: Open-Meteo Weather / Marine. Ketelitian arus pesisir terbatas. Titik prakiraan di tengah segmen ≤2 NM (hingga 1 NM sepanjang rute dari posisi proyeksi), integrasi dibatasi tiap jam; interpolasi antarjam sesuai cakupan data; segmen rapat tidak menambah resolusi model cuaca. Tidak ada penggantian data kosong dengan nol.'));
- for(const [title,url]of [['Rujukan KR2010','https://eclass.krs.co.kr/KRRules/KRRules2011/data/DATA_OTHER/ENGLISH/rb12e000.pdf'],['Rujukan DNV-RP-H103 (salinan)','https://armcol.org/wp-content/uploads/2024/08/3219.-DNV-Modelling-ans-Analysis-of-Marine-Operations.pdf'],['Dokumentasi Open-Meteo Marine','https://open-meteo.com/en/docs/marine-weather-api']]){const a=el('a',title);a.href=url;a.target='_blank';a.rel='noopener';assumptions.append(a,el('br'));}container.append(assumptions);
+ const assumptions=el('details'),caption=el('summary','Parameter & sumber');assumptions.append(caption,
+ el('p','Tabel lookup speed loss: Beaufort untuk angin, Sea State dari Hs untuk gelombang, faktor sudut relatif, serta komponen arus sepanjang course. Metode ADITIF menjumlahkan tiga komponen; BERBOBOT mengalikan komponen dengan bobot kondisi Loaded/Ballast.'),
+ el('p','Nilai lookup berasal dari PANDU CUACA 1.9. Data prakiraan diambil Open-Meteo Weather / Marine; angin dan gelombang memakai arah “dari”, arus memakai arah “ke”. Periode gelombang hanya ditampilkan dan tidak masuk rumus sheet.'),
+ el('p','Hasil merupakan estimasi berbasis prakiraan, bukan jaminan speed aktual. Waktu tunggu, hambatan lokal/tug/towline terperinci, keputusan nakhoda, dan kekurangan resolusi data API tidak dimodelkan. Titik prakiraan di tengah segmen ≤2 NM; interpolasi antarjam mengikuti data yang tersedia.'));
+ const a=el('a','Dokumentasi Open-Meteo Marine');a.href='https://open-meteo.com/en/docs/marine-weather-api';a.target='_blank';a.rel='noopener';assumptions.append(a);container.append(assumptions);
  function invalidate(){serial++;controller?.abort();run.disabled=false;output.replaceChildren(el('p','Parameter berubah. Hitung ulang untuk melihat hasil terbaru.'));}
  form.onsubmit=async event=>{
  event.preventDefault();controller?.abort();controller=new AbortController();const {signal}=controller,token=++serial;run.disabled=true;output.textContent='Menyiapkan sisa passage plan…';
  try{
-  const p=profile(condition.value,+draft.value),v={...voyage,progress:track.length?evaluate(voyage,track):voyage.progress},progress=v.progress;
+  const p=profile(condition.value,+baseline.value,vessel.value,method.value),v={...voyage,progress:track.length?evaluate(voyage,track):voyage.progress},progress=v.progress;
   if(!progress?.position)throw Error('Muat posisi kapal melalui Fleet Tracking terlebih dahulu.');
   const start=Date.parse(progress.position.timestamp),age=(Date.now()-start)/60000;
   if(age>v.staleMinutes||age< -1)throw Error('Posisi kapal kedaluwarsa atau waktu laporan tidak valid. Muat posisi terbaru.');
@@ -56,7 +55,7 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
   const sampler=createForecastSampler(segments,{signal,onProgress:(i,total)=>{if(token===serial)output.textContent='Memuat prakiraan · segmen '+i+'/'+total;}}),sample=sampler.sample;
   const result=await integrate(segments,p,start,sample,signal);if(token!==serial||signal.aborted)return;
   output.replaceChildren(el('h3',result.complete?'Hasil ETA Pandu Cuaca':result.code?.startsWith('UPSTREAM')?'Koneksi API cuaca gagal':result.code==='FORECAST_HORIZON'?'Batas waktu prakiraan tercapai':result.code?.startsWith('MODEL')?'Proyeksi laju belum dapat dilanjutkan':'Data prakiraan belum lengkap'));
-  output.append(el('p','Acuan posisi: '+date(start)+' · '+Math.floor(age)+' menit lalu. Perhitungan mulai dari lokasi laporan, tanpa memproyeksikan posisi kapal ke saat ini.'),el('p','Loaded/ballast: '+p.condition+' · KPI '+p.baseline+' kn · draft '+p.draft+' m'),el('p','ETA Standar KPI: '+date(result.standardEta)));
+  output.append(el('p','Acuan posisi: '+date(start)+' · '+Math.floor(age)+' menit lalu. Perhitungan mulai dari lokasi laporan, tanpa memproyeksikan posisi kapal ke saat ini.'),el('p','Kondisi '+p.condition+' · '+p.vessel+' · speed standar '+p.baseline+' kn · metode '+p.method),el('p','ETA Standar KPI: '+date(result.standardEta)));
   if(result.complete){const hours=(result.eta-result.standardEta)/3600000;output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)),el('p',Math.abs(hours)<1/120?'Setara dengan KPI (selisih kurang dari 30 detik)':(Math.abs(hours)<1?Math.round(Math.abs(hours)*60)+' menit ':Math.abs(hours).toFixed(1)+' jam ')+(hours>=0?'lebih lambat':'lebih cepat')+' dari KPI'));}
   else output.append(el('p',result.reason+' · Selesai dihitung '+result.covered.toFixed(1)+' dari '+result.total.toFixed(1)+' NM. ETA akhir tidak diterbitkan.'));
   if(progress.stopped)output.append(el('p','Laporan kapal 0 kn. Skenario ini mengasumsikan kapal melanjutkan pelayaran; waktu berhenti tidak dimodelkan.'));

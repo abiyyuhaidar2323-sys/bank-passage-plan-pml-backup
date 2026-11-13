@@ -1,4 +1,4 @@
-import {routePoint,splitRoute} from './weather-eta-core.js?v=4';
+import {routePoint,splitRoute} from './weather-eta-core.js?v=6';
 export function toWibInput(time){return new Date(time+7*3600000).toISOString().slice(0,16);}
 export function parseWibInput(value){
  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value))throw Error('Isi waktu WIB yang valid.');

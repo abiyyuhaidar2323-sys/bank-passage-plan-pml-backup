@@ -1,5 +1,5 @@
 import {routeWeather} from './pml-weather-route.js?v=2';
-import {profile,integrate,segmentSpeed,MODEL} from './weather-eta-core.js?v=5';
+import {profile,integrate,segmentSpeed,MODEL} from './weather-eta-core.js?v=6';
 import {createForecastSampler} from './weather-eta-data.js?v=6';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=6';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
@@ -29,14 +29,15 @@ function openSimulation(){
  choices();const departure=field('Keberangkatan WIB','datetime-local');departure.required=true;departure.min=toWibInput(Date.now()-92*86400000);
  const workspaceStart=Date.parse(document.getElementById('departure').value);departure.value=toWibInput(Number.isFinite(workspaceStart)?workspaceStart:Date.now());
  const condition=field('Kondisi tongkang','select');for(const [v,t]of [['loaded','Loaded / isi · 3,4 kn'],['ballast','Ballast / kosong · 4,4 kn']]){const o=el('option',t);o.value=v;condition.append(o);}
- const routeSpeed=field('Kecepatan rencana (kn)','number',document.getElementById('speed')?.value||'3.4');
- routeSpeed.min='0.1';routeSpeed.step='0.1';
+ const routeSpeed=field('Speed standar / KPI (kn)','number',document.getElementById('speed')?.value||'3.4');
+ routeSpeed.min='0.1';routeSpeed.max='60';routeSpeed.step='0.1';routeSpeed.required=true;
  const routeInterval=field('Interval sampling (NM)','number','30');routeInterval.min='1';routeInterval.step='1';
  const limits=['Batas wind (kt)','Batas wave (m)','Batas current (kt)'].map(label=>{
   const input=field(label,'number','');input.min='0.1';input.step='0.1';return input;
  });
- const draft=field('Draft aktual (m)','number','4.5');draft.min='.1';draft.max='6';draft.step='.01';draft.required=true;
- form.append(el('p','Tongkang 93 × 27,43 × 6,10 m · angin + gelombang bersama, kemudian arus vektor. Model eksperimental; periode gelombang belum mengubah speed.'));
+ const vessel=field('Kategori kapal','select','Tug-Barge');for(const v of ['Tug-Barge','General Cargo/Bulk','Tanker','Container']){const o=el('option',v);o.value=v;vessel.append(o);}
+ const method=field('Metode speed loss','select','BERBOBOT');for(const [v,t]of [['BERBOBOT','Berbobot · default sheet'],['ADITIF','Aditif · hasil tersimpan lama']]){const o=el('option',t);o.value=v;method.append(o);}
+ form.append(el('p','Parameter mengikuti PANDU CUACA 1.9: tabel Beaufort, Sea State, faktor arah, arus, dan bobot kondisi. Backdate mengikuti jangkauan Open-Meteo yang ditampilkan setelah prakiraan dimuat.'));
  const actions=el('div');actions.className='voyage-actions';const run=el('button','Hitung simulasi');run.type='submit';actions.append(button('Cek cuaca sepanjang rute',checkRouteWeather),run,button('Batalkan',()=>invalidate('Perhitungan dibatalkan.')));form.append(actions);body.append(form);
  const coverage=el('p','Cakupan Open-Meteo diperiksa saat Hitung simulasi.'),output=el('section');coverage.className='simulation-coverage';output.className='weather-eta-output';output.setAttribute('aria-live','polite');body.append(el('small','Hitung ETA memakai Open-Meteo Forecast + Marine. Arsip cuaca lampau tersedia sampai 92 hari; data adalah keluaran model, bukan pengukuran kapal.'),coverage,button('Gunakan waktu sekarang',()=>{departure.value=toWibInput(Date.now());invalidate();}),output);
  function invalidate(message='Parameter berubah. Hasil perlu dihitung ulang.'){
@@ -46,14 +47,14 @@ function openSimulation(){
  function metadata(){const m=sampler?.metadata;if(!m?.range)return;coverage.textContent='Rentang Open-Meteo yang dimuat: '+date(m.range.from)+' — '+date(m.range.to)+' · '+m.locations+' titik prakiraan. Kelengkapan diperiksa pada setiap langkah.';}
  function parameters(){return prepareSimulation(source.points,{direction:direction.value,startIndex:Number(waypoint.value)});}
  direction.onchange=()=>{choices();invalidate();};waypoint.onchange=()=>{invalidate();};
- condition.onchange=()=>{draft.value=condition.value==='loaded'?'4.5':'.8';invalidate();};draft.oninput=()=>invalidate();departure.oninput=()=>{invalidate();};
+ condition.onchange=()=>invalidate();for(const x of [routeSpeed,vessel,method])x.onchange=x.oninput=()=>invalidate();departure.oninput=()=>{invalidate();};
  const routeChanged=()=>{if(snapshotKey(route,points)!==signature)invalidate('Passage plan atau draft di layar berubah. Muat ulang rute aktif sebelum menghitung lagi.');};
  window.addEventListener('pml:route-view-change',routeChanged);
  form.onsubmit=async e=>{
   e.preventDefault();invalidate('Menyiapkan simulasi…');controller=new AbortController();const token=++serial,{signal}=controller;run.disabled=true;
   try{
    if(snapshotKey(route,points)!==signature)throw Error('Rute aktif berubah. Klik Muat ulang rute aktif.');
-   trip=parameters();p=profile(condition.value,Number(draft.value));start=parseWibInput(departure.value);
+   trip=parameters();p=profile(condition.value,Number(routeSpeed.value),vessel.value,method.value);start=parseWibInput(departure.value);
    sampler=createForecastSampler(trip.segments,{signal,departure:start,onProgress:(i,total)=>{if(token===serial)output.textContent='Memuat prakiraan Open-Meteo · segmen '+i+'/'+total;}});
    await sampler.point(trip.segments[0]);metadata();const range=sampler.metadata.range;
    if(start<range.from||start>range.to)throw Error('Keberangkatan di luar cakupan API yang tersedia. Pilih waktu dalam rentang di atas; data model untuk tanggal tersebut tidak tersedia.');
@@ -101,7 +102,7 @@ function openSimulation(){
  function showResult(token,signal){
   window.dispatchEvent(new CustomEvent('pml:weather-fuel',{detail:{complete:result.complete,hours:result.complete?(result.eta-start)/3600000:null,routeKey:signature,label:trip.points[0].name+' → '+trip.points.at(-1).name}}));
   output.replaceChildren(el('h3',result.complete?'SIMULASI · Hasil ETA Pandu Cuaca':'SIMULASI · Hasil parsial'));
-  output.append(el('p',source.title+' · mulai '+trip.points[0].name+' · '+date(start)+' · '+p.condition+' · KPI '+p.baseline+' kn · draft '+p.draft+' m'),el('p','ETA KPI: '+date(result.standardEta)));
+  output.append(el('p',source.title+' · mulai '+trip.points[0].name+' · '+date(start)+' · '+p.condition+' · '+p.vessel+' · KPI '+p.baseline+' kn · '+p.method),el('p','ETA KPI: '+date(result.standardEta)));
   if(result.complete)output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)));
   else {const failed=trip.segments[result.failedIndex];output.append(el('p',(failed?'Berhenti menuju '+failed.waypoint+' · '+date(result.failedAt)+' · '+failed.lat.toFixed(4)+', '+failed.lon.toFixed(4)+' · ':'')+result.reason+' · tercakup '+result.covered.toFixed(1)+' / '+result.total.toFixed(1)+' NM. ETA akhir belum tersedia.'));}
   if(sampler.metadata.recoveredSamples)output.append(el('small','Celah pendek data diinterpolasi dari dua jam valid pada titik yang sama (jarak maksimum 3 jam).'));
@@ -131,7 +132,7 @@ function openSimulation(){
   let inspectionSerial=0;inspect(clock.value);
   const timeline=el('details');timeline.append(el('summary','Proyeksi setiap jam dan tiba ('+result.hourly.length+' titik)'));const list=el('div');list.className='weather-hourly-list';
   for(const row of result.hourly){const w=row.weather,card=el('article');card.className='weather-hourly-row';card.append(el('strong',date(row.time)+(row.arrival?' · TIBA':'')),el('p',row.lat.toFixed(5)+', '+row.lon.toFixed(5)+' · '+sn(row.sog)+' · sisa '+row.remaining.toFixed(1)+' NM'),el('p','Angin '+sn(w.wind)+' dari '+w.windFrom.toFixed(0)+'° · arus '+sn(w.current)+' ke '+w.currentTo.toFixed(0)+'° · gelombang '+w.wave.toFixed(2)+' m'),button('Periksa titik ini',()=>{clock.value=toWibInput(row.time);inspect(clock.value,row.time);inspection.scrollIntoView({block:'nearest'});}),renderForceBreakdown(p,w,row.course));list.append(card);}timeline.append(list);output.append(timeline);
-  const note=el('details');note.append(el('summary','Asumsi & sumber'),el('p','Sumber: Open-Meteo Weather / Marine · '+MODEL.version+'. KPI dianggap sebagai laju melalui air pada kondisi referensi tenang. Gaya acuan virtual tetap; model gelombang screening dan luas lambung pendekatan kotak. Periode belum memengaruhi laju. Tidak mencakup waktu tunggu, hambatan sungai/dangkal, tug dan towline secara rinci, atau keputusan nakhoda. Tidak ada jaminan akurasi pelayaran aktual. Titik prakiraan di tengah segmen ≤2 NM; bukan peningkatan resolusi API.'));output.append(note);
+  const note=el('details');note.append(el('summary','Asumsi & sumber'),el('p','Sumber cuaca: Open-Meteo Weather / Marine · '+MODEL.version+'. Rumus speed loss mengikuti parameter sheet; bukan hasil pengukuran kecepatan aktual kapal. Periode gelombang tidak dipakai. Hasil adalah estimasi berbasis prakiraan, tidak mencakup waktu tunggu, hambatan lokal/tug/towline secara rinci, atau keputusan nakhoda. Titik prakiraan di tengah segmen ≤2 NM.'));output.append(note);
  }
  const ratesChanged=()=>updateSummary?.();document.getElementById('fuel-me')?.addEventListener('input',ratesChanged);document.getElementById('fuel-ae')?.addEventListener('input',ratesChanged);
  dispose=()=>{document.getElementById('fuel-me')?.removeEventListener('input',ratesChanged);document.getElementById('fuel-ae')?.removeEventListener('input',ratesChanged);serial++;controller?.abort();window.removeEventListener('pml:route-view-change',routeChanged);layer.clearLayers();map.removeLayer(layer);};

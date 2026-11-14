@@ -47,6 +47,9 @@
     b.onclick = action;
     return b;
   };
+  const historyDialog = document.createElement('dialog');
+  historyDialog.className = 'fleet-history-dialog';
+  document.body.append(historyDialog);
 
   async function request(query) {
     const response = await fetch('/api/cls?' + query, { cache: 'no-store' });
@@ -164,6 +167,8 @@
       b.setAttribute('aria-pressed', String(label === tab));
       detail.append(b);
     }
+    if (v.track.length) detail.append(button('⤢ Rentangkan riwayat', () => openHistory(v)));
+    appendHistorySummary(detail, v);
     const speeds = v.track.filter(q => q.speed != null);
     const mean = speeds.length >= 2 ? (speeds.reduce((sum, q) => sum + q.speed, 0) / speeds.length).toFixed(2) +
       ' kn · rata-rata ' + speeds.length + ' laporan · ' + wib(speeds[0].timestamp) + ' – ' + wib(speeds.at(-1).timestamp) : 'N/A';
@@ -183,7 +188,6 @@
       row.insertCell().textContent = value;
     }
     detail.append(table);
-    appendHistorySummary(detail, v);
     if (tab === 'Data' || tab === 'Lokasi') detail.append(button('Salin koordinat', async () => {
       try { await navigator.clipboard.writeText(p.lat + ', ' + p.lon); toast('Koordinat disalin'); }
       catch { toast('Koordinat desimal ' + p.lat + ', ' + p.lon); }
@@ -207,20 +211,17 @@
     if (!points.length) return;
     const section = document.createElement('section');
     section.className = 'fleet-history';
-    const heading = document.createElement('h4');
-    heading.textContent = 'Ringkasan riwayat AIS';
+    const heading = document.createElement('div');
+    heading.className = 'fleet-history-heading';
+    const title = document.createElement('h4');
+    title.textContent = 'Ringkasan riwayat AIS';
+    heading.append(title, button('Ekspor Excel', () => exportHistoryExcel(vessel)));
     section.append(heading);
 
     const distanceNm = points.slice(1).reduce((sum, point, i) =>
       sum + map.distance([points[i].lat, points[i].lon], [point.lat, point.lon]) / 1852, 0);
     const speeds = points.map(point => Number(point.speed)).filter(speed => Number.isFinite(speed) && speed >= 0);
-    const selectedMode = mode.value;
-    const periodInputs = [...el('period').querySelectorAll('input')].map(input => input.value);
-    const periodText = selectedMode === 'last' ? 'Posisi terakhir'
-      : selectedMode === 'hours' ? `${periodInputs[0] || 1} jam terakhir`
-      : selectedMode === 'daily' ? `${periodInputs[0] || '—'} WIB`
-      : selectedMode === 'monthly' ? `${periodInputs[0] || '—'} WIB`
-      : `${periodInputs[0] || '—'} s.d. ${periodInputs[1] || '—'} WIB`;
+    const periodText = historyPeriodLabel();
     const avgSpeed = speeds.length ? speeds.reduce((sum, speed) => sum + speed, 0) / speeds.length : null;
     const stats = document.createElement('table');
     stats.className = 'fleet-history-table fleet-history-stats';
@@ -282,6 +283,119 @@
     });
     section.append(disclosure);
     container.append(section);
+  }
+
+  function openHistory(vessel) {
+    historyDialog.replaceChildren();
+    const header = document.createElement('header');
+    header.className = 'fleet-history-dialog-head';
+    const title = document.createElement('strong');
+    title.textContent = `Historical Tracking · ${vessel.name} (${vessel.id})`;
+    const close = button('Tutup', () => historyDialog.close());
+    header.append(title, close);
+    const content = document.createElement('div');
+    content.className = 'fleet-history-dialog-content';
+    appendHistorySummary(content, vessel);
+    historyDialog.append(header, content);
+    historyDialog.showModal();
+  }
+
+  function historyPeriodLabel() {
+    const inputs = [...el('period').querySelectorAll('input')].map(input => input.value);
+    if (mode.value === 'last') return 'Posisi terakhir';
+    if (mode.value === 'hours') return `${inputs[0] || 1} jam terakhir`;
+    if (mode.value === 'daily') return `${inputs[0] || '—'} WIB`;
+    if (mode.value === 'monthly') return `${inputs[0] || '—'} WIB`;
+    return `${inputs[0] || '—'} s.d. ${inputs[1] || '—'} WIB`;
+  }
+
+  function exportHistoryExcel(vessel) {
+    const points = vessel.track || [];
+    if (!points.length) return;
+    const distance = (a, b) => map.distance([a.lat, a.lon], [b.lat, b.lon]) / 1852;
+    const speeds = points.map(point => Number(point.speed)).filter(value => Number.isFinite(value) && value >= 0);
+    const avgSpeed = speeds.length ? speeds.reduce((sum, value) => sum + value, 0) / speeds.length : '';
+    const maxSpeed = speeds.length ? speeds.reduce((max, value) => Math.max(max, value), -Infinity) : '';
+    const days = new Map();
+    points.forEach((point, i) => {
+      const dayKey = new Date(Date.parse(point.timestamp) + 7 * 3600000).toISOString().slice(0, 10);
+      let day = days.get(dayKey);
+      if (!day) days.set(dayKey, day = { count: 0, distance: 0, speeds: [], first: point.timestamp, last: point.timestamp });
+      day.count++;
+      day.last = point.timestamp;
+      if (i && new Date(Date.parse(points[i - 1].timestamp) + 7 * 3600000).toISOString().slice(0, 10) === dayKey) day.distance += distance(points[i - 1], point);
+      const speed = Number(point.speed);
+      if (Number.isFinite(speed) && speed >= 0) day.speeds.push(speed);
+    });
+    const dailyRows = [['Tanggal WIB', 'Jumlah laporan', 'Jarak jejak (NM)', 'Rata-rata SOG (kn)', 'SOG maksimum (kn)', 'Laporan awal WIB', 'Laporan akhir WIB']];
+    for (const [dayKey, day] of days) dailyRows.push([dayKey, day.count, day.distance,
+      day.speeds.length ? day.speeds.reduce((sum, value) => sum + value, 0) / day.speeds.length : '',
+      day.speeds.length ? day.speeds.reduce((max, value) => Math.max(max, value), -Infinity) : '', wib(day.first), wib(day.last)]);
+    const detailRows = [['No.', 'Waktu laporan WIB', 'Latitude', 'Longitude', 'SOG (kn)', 'Heading (°)', 'Jarak dari titik sebelumnya (NM)']];
+    points.forEach((point, i) => detailRows.push([i + 1, wib(point.timestamp), Number(point.lat), Number(point.lon),
+      point.speed == null ? '' : Number(point.speed), point.heading == null ? '' : Number(point.heading),
+      i ? distance(points[i - 1], point) : 0]));
+    const summaryRows = [['Ringkasan tracking kapal', 'Nilai'], ['Kapal', `${vessel.name} (${vessel.id})`], ['Periode', historyPeriodLabel()],
+      ['Jumlah laporan AIS', points.length], ['Jarak jejak total (NM)', points.slice(1).reduce((sum, point, i) => sum + distance(points[i], point), 0)],
+      ['Rata-rata SOG (kn)', avgSpeed], ['SOG maksimum (kn)', maxSpeed], ['Laporan pertama WIB', wib(points[0].timestamp)], ['Laporan terakhir WIB', wib(points.at(-1).timestamp)]];
+    const files = [
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Ringkasan" sheetId="1" r:id="rId1"/><sheet name="Rekap Harian" sheetId="2" r:id="rId2"/><sheet name="Detail AIS" sheetId="3" r:id="rId3"/></sheets></workbook>'],
+      ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>'],
+      ['xl/worksheets/sheet1.xml', spreadsheetXml(summaryRows)],
+      ['xl/worksheets/sheet2.xml', spreadsheetXml(dailyRows)],
+      ['xl/worksheets/sheet3.xml', spreadsheetXml(detailRows)],
+    ];
+    const blob = new Blob([zipStore(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Tracking_${vessel.name.replace(/[^a-z0-9-_]+/gi, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  function spreadsheetXml(rows) {
+    const col = index => { let name = ''; for (index++; index; index = Math.floor((index - 1) / 26)) name = String.fromCharCode(65 + (index - 1) % 26) + name; return name; };
+    const clean = value => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    const xmlRows = rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => {
+      const ref = `${col(c)}${r + 1}`;
+      return typeof value === 'number' && Number.isFinite(value) ? `<c r="${ref}"><v>${value}</v></c>`
+        : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${clean(value)}</t></is></c>`;
+    }).join('')}</row>`).join('');
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${xmlRows}</sheetData></worksheet>`;
+  }
+
+  function zipStore(files) {
+    const encoder = new TextEncoder(), entries = [], central = [];
+    const crc32 = bytes => {
+      let crc = -1;
+      for (const byte of bytes) { crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0); }
+      return (crc ^ -1) >>> 0;
+    };
+    let offset = 0;
+    for (const [path, contents] of files) {
+      const name = encoder.encode(path), data = encoder.encode(contents), crc = crc32(data);
+      const local = new Uint8Array(30 + name.length + data.length), lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true); lv.setUint16(12, 33, true);
+      lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true);
+      lv.setUint16(26, name.length, true); local.set(name, 30); local.set(data, 30 + name.length); entries.push(local);
+      const dir = new Uint8Array(46 + name.length), dv = new DataView(dir.buffer);
+      dv.setUint32(0, 0x02014b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 20, true); dv.setUint16(10, 0, true);
+      dv.setUint16(12, 0, true); dv.setUint16(14, 33, true);
+      dv.setUint32(16, crc, true); dv.setUint32(20, data.length, true); dv.setUint32(24, data.length, true);
+      dv.setUint16(28, name.length, true); dv.setUint32(42, offset, true); dir.set(name, 46); central.push(dir); offset += local.length;
+    }
+    const directorySize = central.reduce((sum, item) => sum + item.length, 0), end = new Uint8Array(22), ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, central.length, true); ev.setUint16(10, central.length, true);
+    ev.setUint32(12, directorySize, true); ev.setUint32(16, offset, true);
+    const parts = [...entries, ...central, end], archive = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+    let cursor = 0;
+    for (const part of parts) { archive.set(part, cursor); cursor += part.length; }
+    return archive;
   }
 
   function tableScroll(table) {

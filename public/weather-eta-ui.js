@@ -1,4 +1,4 @@
-import {createForecastSampler} from './weather-eta-data.js?v=9';
+import {createForecastSampler} from './weather-eta-data.js?v=10';
 import {profile,splitRoute,weatherAt,integrate,MODEL,speedBreakdown} from './weather-eta-core.js?v=6';
 import {evaluate} from './voyage-core.js';
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
@@ -52,7 +52,7 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
   if(progress.requiresRejoin)throw Error('Kapal keluar rute. Konfirmasi jalur kembali sebelum memakai ETA cuaca.');
   const points=[{...progress.position,name:'Posisi laporan'},...v.route.points.slice(progress.nextIndex)],segments=splitRoute(points);
   if(!segments.length)throw Error('Kapal sudah berada di waypoint akhir.');
-  const sampler=createForecastSampler(segments,{signal,onProgress:(i,total)=>{if(token===serial)output.textContent='Memuat prakiraan · segmen '+i+'/'+total;}}),sample=sampler.sample;
+  const sampler=createForecastSampler(segments,{signal,baseline:p.baseline,onProgress:(first,last,total)=>{if(token===serial)output.textContent='Memuat prakiraan · segmen '+first+'–'+last+'/'+total;}}),sample=sampler.sample;
   const result=await integrate(segments,p,start,sample,signal);if(token!==serial||signal.aborted)return;
   output.replaceChildren(el('h3',result.complete?'Hasil ETA Pandu Cuaca':result.code?.startsWith('UPSTREAM')?'Koneksi API cuaca gagal':result.code==='FORECAST_HORIZON'?'Batas waktu prakiraan tercapai':result.code?.startsWith('MODEL')?'Proyeksi laju belum dapat dilanjutkan':'Data prakiraan belum lengkap'));
   output.append(el('p','Acuan posisi: '+date(start)+' · '+Math.floor(age)+' menit lalu. Perhitungan mulai dari lokasi laporan, tanpa memproyeksikan posisi kapal ke saat ini.'),el('p','Kondisi '+p.condition+' · '+p.vessel+' · speed standar '+p.baseline+' kn · metode '+p.method),el('p','ETA Standar KPI: '+date(result.standardEta)));

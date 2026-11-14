@@ -1,6 +1,6 @@
 import {routeWeather} from './pml-weather-route.js?v=2';
 import {profile,integrate,segmentSpeed,MODEL} from './weather-eta-core.js?v=6';
-import {createForecastSampler} from './weather-eta-data.js?v=9';
+import {createForecastSampler} from './weather-eta-data.js?v=10';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=19';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -55,7 +55,7 @@ function openSimulation(){
   try{
    if(snapshotKey(route,points)!==signature)throw Error('Rute aktif berubah. Klik Muat ulang rute aktif.');
    trip=parameters();p=profile(condition.value,Number(routeSpeed.value),vessel.value,method.value);start=parseWibInput(departure.value);
-   sampler=createForecastSampler(trip.segments,{signal,departure:start,onProgress:(i,total)=>{if(token===serial)output.textContent='Memuat prakiraan PML Weather · segmen '+i+'/'+total;}});
+   sampler=createForecastSampler(trip.segments,{signal,baseline:p.baseline,onProgress:(first,last,total)=>{if(token===serial)output.textContent='Memuat prakiraan PML Weather · segmen '+first+'–'+last+'/'+total;}});
    result=await integrate(trip.segments,p,start,sampler.sample,signal);if(token!==serial||signal.aborted)return;metadata();showResult(token,signal);
   }catch(error){if(token===serial&&!signal.aborted){metadata();output.replaceChildren(el('p',error.message));}}
   finally{if(token===serial)run.disabled=false;}

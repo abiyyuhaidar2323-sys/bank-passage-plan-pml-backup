@@ -6,9 +6,15 @@ const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 
 export async function POST(request:Request) {
   const body=await request.json().catch(()=>null) as any;
-  const segments=body?.segments as Segment[]|undefined,raw=body?.profile;
+  const segments=body?.segments as Segment[]|undefined,raw=body?.profile,state=body?.state;
   const start=typeof body?.start==='string'?Date.parse(body.start):NaN;
+  const offset=Number.isInteger(body?.offset)?body.offset:0,totalSegments=Number.isInteger(body?.totalSegments)?body.totalSegments:segments?.length;
+  const totalDistance=finite(body?.totalDistance)?body.totalDistance:segments?.at(-1)?.total;
   if(!Array.isArray(segments)||segments.length<1||segments.length>2000||!Number.isFinite(start)||
+    !Number.isInteger(totalSegments)||totalSegments<segments.length||totalSegments>2000||!Number.isFinite(totalDistance)||totalDistance<=0||
+    !Number.isInteger(offset)||offset<0||offset+segments.length>totalSegments||
+    (state&&(!finite(state.time)||!finite(state.nextHour)||!finite(state.covered)||state.covered<0||
+      typeof state.initialEmitted!=='boolean'||state.time<start||state.nextHour<=state.time))||
     !raw||typeof raw.condition!=='string'||!finite(raw.baseline)||typeof raw.vessel!=='string'||typeof raw.method!=='string')
     return Response.json({message:'Rute, profil kapal, atau waktu keberangkatan tidak valid.'},{status:400});
   const stamp=new Date(start).toISOString();
@@ -46,7 +52,7 @@ export async function POST(request:Request) {
             slotFrom:Math.min(...provenance.map(x=>x?.from??Infinity)),slotTo:Math.max(...provenance.map(x=>x?.to??-Infinity))};
         },request.signal,(done,total)=>{
           if(done>lastProgress){send({type:'progress',done,total});lastProgress=done;}
-        });
+        },{...state,total:totalDistance,progressOffset:offset,progressTotal:totalSegments});
         send({type:'done',result,metadata:{range:Number.isFinite(from)&&Number.isFinite(to)?{from,to}:null,
           fetchedAt:Date.now(),locations:result.rows.length,sources:[...sources]}});
       }catch(error){send({type:'error',message:(error as Error).message||'Simulasi cuaca gagal.'});}

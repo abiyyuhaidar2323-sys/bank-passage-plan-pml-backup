@@ -71,9 +71,12 @@ export function routePoint(a,b,f){
  const ratio=Math.abs(dy)>1e-12?(y(lat)-y(a.lat))/dy:f;
  return {lat,lon:((a.lon+dl*ratio+540)%360)-180};
 }
-export async function integrate(segments,p,start,sample,signal,onProgress=()=>{}){
- let time=start,covered=0,nextHour=start+3600000;
- const rows=[],waypoints=[],hourly=[],total=segments.at(-1)?.total||0;
+export async function integrate(segments,p,start,sample,signal,onProgress=()=>{},resume={}){
+ let time=resume.time??start,covered=resume.covered??0,nextHour=resume.nextHour??start+3600000;
+ const rows=[],waypoints=[],hourly=[],total=resume.total??(segments.at(-1)?.total||0);
+ let initialEmitted=resume.initialEmitted??false;
+ const progressOffset=resume.progressOffset??0,progressTotal=resume.progressTotal??segments.length;
+ const finalChunk=progressOffset+segments.length>=progressTotal;
  const standardEta=start+total/p.baseline*3600000;
  const aborted=()=>{if(signal?.aborted)throw Error('Perhitungan dibatalkan.');};
  for(let i=0;i<segments.length;i++){
@@ -100,17 +103,17 @@ export async function integrate(segments,p,start,sample,signal,onProgress=()=>{}
     distance=Math.min(remaining,result.sog*duration/3600000);
     // Verify coverage to the interval endpoint, not only its midpoint.
     endpointWeather=await sample(s,time+duration);aborted();
-    if(!hourly.length){const initial=await sample(s,start);hourly.push({time:start,...s.start,distance:0,remaining:total,weather:initial,sog:segmentSpeed(p,initial,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course});}
-   }catch(e){aborted();return {complete:false,code:e.code||'FORECAST_UNAVAILABLE',reason:e.message,failedIndex:i,failedAt:time,covered,total,rows,waypoints,hourly,eta:null,standardEta};}
+    if(!initialEmitted){const initial=await sample(s,start);hourly.push({time:start,...s.start,distance:0,remaining:total,weather:initial,sog:segmentSpeed(p,initial,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course});initialEmitted=true;}
+   }catch(e){aborted();return {complete:false,code:e.code||'FORECAST_UNAVAILABLE',reason:e.message,failedIndex:progressOffset+i,failedAt:time,covered,total,rows,waypoints,hourly,eta:null,standardEta,state:{time,nextHour,covered,initialEmitted}};}
    const depart=time;time+=duration;within+=distance;covered+=distance;
    if(s.dist-within<1e-7)within=s.dist;
    const position=routePoint(s.start,s.endPoint,within/s.dist);
    rows.push({...s,...result,dist:distance,weather:w,weatherTime:depart+duration/2,departure:depart,arrival:time,position});
-   const atHour=Math.abs(time-nextHour)<1,atEnd=i===segments.length-1&&within===s.dist;
+   const atHour=Math.abs(time-nextHour)<1,atEnd=finalChunk&&i===segments.length-1&&within===s.dist;
    if(atHour||atEnd){hourly.push({time,...position,distance:covered,remaining:Math.max(0,total-covered),weather:endpointWeather,sog:segmentSpeed(p,endpointWeather,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course,arrival:atEnd});if(atHour)nextHour+=3600000;}
   }
   if(s.end)waypoints.push({name:s.waypoint,distance:covered,eta:time,standardEta:start+covered/p.baseline*3600000});
-  onProgress(i+1,segments.length);
+  onProgress(progressOffset+i+1,progressTotal);
  }
- return {complete:true,eta:time,standardEta,covered,total,rows,waypoints,hourly};
+ return {complete:true,eta:time,standardEta,covered,total,rows,waypoints,hourly,state:{time,nextHour,covered,initialEmitted}};
 }

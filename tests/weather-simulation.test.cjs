@@ -30,3 +30,11 @@ test('integrator reports completed segments while preserving its exact weather-t
  assert.equal(result.complete,true);assert.equal(progress.length,trip.length);assert.deepEqual(progress.at(-1),[trip.length,trip.length]);
  assert.ok(times.length>trip.length);assert.ok(times.at(-1)>times[0]);assert.ok(progress.every(([done,total],i)=>done===i+1&&total===trip.length));
 });
+test('resumed simulation chunks reproduce one uninterrupted ETA result',async()=>{
+ const c=await import('../public/weather-eta-core.js?v=7'),segments=c.splitRoute(points,2),p=c.profile('loaded',4.5),start=Date.parse('2026-11-09T00:00:00Z'),sample=async()=>calm;
+ const whole=await c.integrate(segments,p,start,sample),cut=Math.ceil(segments.length/2),total=segments.at(-1).total;
+ const first=await c.integrate(segments.slice(0,cut),p,start,sample,undefined,()=>{},{total,progressOffset:0,progressTotal:segments.length});
+ const second=await c.integrate(segments.slice(cut),p,start,sample,undefined,()=>{},{...first.state,total,progressOffset:cut,progressTotal:segments.length});
+ const resumed={...second,rows:[...first.rows,...second.rows],waypoints:[...first.waypoints,...second.waypoints],hourly:[...first.hourly,...second.hourly]};delete resumed.state;delete whole.state;
+ assert.equal(first.complete,true);assert.equal(second.complete,true);assert.deepEqual(resumed,whole);
+});

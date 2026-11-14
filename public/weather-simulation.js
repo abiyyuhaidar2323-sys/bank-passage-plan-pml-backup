@@ -8,21 +8,31 @@ const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'}),date=t=>t==null?'Tidak tersedia':fmt.format(new Date(t))+' WIB';
 const sn=x=>Number.isFinite(x)?x.toFixed(2)+' kn':'Tidak tersedia';
 async function runServerSimulation(segments,p,start,signal,onProgress){
- const response=await fetch('/api/weather-simulation',{method:'POST',signal,headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({segments,profile:{condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method},start:new Date(start).toISOString()})});
- if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.message||'Simulasi PML Weather gagal dimulai.');}
- if(!response.body)throw Error('Browser tidak menyediakan aliran progres simulasi. Muat ulang halaman.');
- const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',final=null;
- function consume(line){if(!line.trim())return;const message=JSON.parse(line);
-  if(message.type==='progress')onProgress(message.done,message.total);
-  else if(message.type==='done')final=message;
-  else if(message.type==='error')throw Error(message.message||'Simulasi PML Weather gagal.');
+ const chunkSize=8,rows=[],waypoints=[],hourly=[],sources=new Set();let state=null,range=null,fetchedAt=null,last=null;
+ for(let offset=0;offset<segments.length;offset+=chunkSize){
+  const response=await fetch('/api/weather-simulation',{method:'POST',signal,headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({segments:segments.slice(offset,offset+chunkSize),profile:{condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method},
+    start:new Date(start).toISOString(),offset,totalSegments:segments.length,totalDistance:segments.at(-1)?.total,state})});
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.message||'Simulasi PML Weather gagal dimulai.');}
+  if(!response.body)throw Error('Browser tidak menyediakan aliran progres simulasi. Muat ulang halaman.');
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',part=null,metadata=null;
+  function consume(line){if(!line.trim())return;const message=JSON.parse(line);
+   if(message.type==='progress')onProgress(message.done,message.total);
+   else if(message.type==='done'){part=message.result;metadata=message.metadata;}
+   else if(message.type==='error')throw Error(message.message||'Simulasi PML Weather gagal.');
+  }
+  while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});
+   const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines)consume(line);}
+  buffer+=decoder.decode();if(buffer.trim())consume(buffer);
+  if(!part)throw Error('Sambungan simulasi terputus sebelum hasil diterima.');
+  rows.push(...part.rows);waypoints.push(...part.waypoints);hourly.push(...part.hourly);state=part.state;last=part;
+  for(const source of metadata?.sources||[])sources.add(source);
+  if(metadata?.range)range=range?{from:Math.min(range.from,metadata.range.from),to:Math.max(range.to,metadata.range.to)}:metadata.range;
+  fetchedAt=Math.max(fetchedAt||0,metadata?.fetchedAt||0);
+  if(!part.complete)break;
  }
- while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});
-  const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines)consume(line);}
- buffer+=decoder.decode();if(buffer.trim())consume(buffer);
- if(!final)throw Error('Sambungan simulasi terputus sebelum hasil diterima.');
- return final;
+ if(!last)throw Error('Sambungan simulasi terputus sebelum hasil diterima.');
+ return {result:{...last,rows,waypoints,hourly},metadata:{range,fetchedAt,locations:rows.length,sources:[...sources]}};
 }
 const dialog=el('dialog');dialog.id='simulation-dialog';dialog.className='voyage-dialog';dialog.setAttribute('aria-label','Simulasi Passage Plan');
 const header=el('header'),title=el('strong','SIMULASI · ETA Pandu Cuaca'),headActions=el('div'),body=el('div');

@@ -45,7 +45,7 @@ export async function POST(request:Request) {
             period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection,
             slotFrom:Math.min(...provenance.map(x=>x?.from??Infinity)),slotTo:Math.max(...provenance.map(x=>x?.to??-Infinity))};
         },request.signal,(done,total)=>{
-          if(done-lastProgress>=4||done===total){send({type:'progress',done,total});lastProgress=done;}
+          if(done>lastProgress){send({type:'progress',done,total});lastProgress=done;}
         });
         send({type:'done',result,metadata:{range:Number.isFinite(from)&&Number.isFinite(to)?{from,to}:null,
           fetchedAt:Date.now(),locations:result.rows.length,sources:[...sources]}});

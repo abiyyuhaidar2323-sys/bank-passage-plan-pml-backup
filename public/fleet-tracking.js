@@ -34,7 +34,7 @@
   const selected = new Set();
   const results = new Map();
   let roster = [], rosterLoaded = false, configured = false, loading = false;
-  let sort = 'name', direction = 1, vessels, track;
+  let sort = 'name', direction = 1, vessels, track, popupExpanded = false;
   const fmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Jakarta' });
   const wib = value => fmt.format(new Date(value)) + ' WIB';
   const age = p => Math.max(0, Math.floor((Date.now() - Date.parse(p.timestamp)) / 60000));
@@ -47,9 +47,6 @@
     b.onclick = action;
     return b;
   };
-  const historyDialog = document.createElement('dialog');
-  historyDialog.className = 'fleet-history-dialog';
-  document.body.append(historyDialog);
 
   async function request(query) {
     const response = await fetch('/api/cls?' + query, { cache: 'no-store' });
@@ -158,7 +155,7 @@
     title.textContent = v.name + ' (' + v.id + ')';
     const heading = document.createElement('div');
     heading.className = 'fleet-detail-heading';
-    const close = button('×', () => { detail.hidden = true; vesselMiniPopup?.remove(); window.PMLVoyage?.clear(); });
+    const close = button('×', () => { detail.hidden = true; popupExpanded = false; vesselMiniPopup?.remove(); window.PMLVoyage?.clear(); });
     close.setAttribute('aria-label', 'Tutup detail kapal');
     heading.append(title, close);
     detail.append(heading);
@@ -167,8 +164,16 @@
       b.setAttribute('aria-pressed', String(label === tab));
       detail.append(b);
     }
-    if (v.track.length) detail.append(button('⤢ Rentangkan riwayat', () => openHistory(v)));
-    appendHistorySummary(detail, v);
+    if (v.track.length) {
+      const resize = button(popupExpanded ? '⤡ Kecilkan popup' : '⤢ Lebarkan popup', () => {
+        popupExpanded = !popupExpanded;
+        resize.textContent = popupExpanded ? '⤡ Kecilkan popup' : '⤢ Lebarkan popup';
+        vesselMiniPopup?.getElement()?.classList.toggle('is-expanded', popupExpanded);
+        if (popupExpanded) map.panInside([p.lat, p.lon], { padding: [54, 54] });
+      });
+      resize.className = 'fleet-popup-resize';
+      detail.append(resize);
+    }
     const speeds = v.track.filter(q => q.speed != null);
     const mean = speeds.length >= 2 ? (speeds.reduce((sum, q) => sum + q.speed, 0) / speeds.length).toFixed(2) +
       ' kn · rata-rata ' + speeds.length + ' laporan · ' + wib(speeds[0].timestamp) + ' – ' + wib(speeds.at(-1).timestamp) : 'N/A';
@@ -199,8 +204,10 @@
       next.disabled = index === v.track.length - 1;
       detail.append(prev, ' ' + (index + 1) + '/' + v.track.length + ' ', next);
     }
+    appendHistorySummary(detail, v);
     vesselMiniPopup?.remove();
     vesselMiniPopup = L.tooltip({permanent:true,interactive:true,direction:'bottom',offset:[55,18],className:'fleet-mini-popup',opacity:1}).setLatLng([p.lat,p.lon]).setContent(detail).addTo(map);
+    vesselMiniPopup.getElement()?.classList.toggle('is-expanded', popupExpanded);
     L.DomEvent.disableClickPropagation(detail);
     L.DomEvent.disableScrollPropagation(detail);
     window.PMLVoyage?.select(v, index, detail);
@@ -283,21 +290,6 @@
     });
     section.append(disclosure);
     container.append(section);
-  }
-
-  function openHistory(vessel) {
-    historyDialog.replaceChildren();
-    const header = document.createElement('header');
-    header.className = 'fleet-history-dialog-head';
-    const title = document.createElement('strong');
-    title.textContent = `Historical Tracking · ${vessel.name} (${vessel.id})`;
-    const close = button('Tutup', () => historyDialog.close());
-    header.append(title, close);
-    const content = document.createElement('div');
-    content.className = 'fleet-history-dialog-content';
-    appendHistorySummary(content, vessel);
-    historyDialog.append(header, content);
-    historyDialog.showModal();
   }
 
   function historyPeriodLabel() {

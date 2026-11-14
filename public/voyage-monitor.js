@@ -1,4 +1,4 @@
-import {mountWeatherETA} from './weather-eta-ui.js?v=6';
+import {mountWeatherETA} from './weather-eta-ui.js?v=19';
 import {evaluate} from './voyage-core.js?v=2';
 const records=new Map(),fleet=new Map();
 let canEdit=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;

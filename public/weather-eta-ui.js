@@ -1,4 +1,4 @@
-import {createForecastSampler} from './weather-eta-data.js?v=6';
+import {createForecastSampler} from './weather-eta-data.js?v=9';
 import {profile,splitRoute,weatherAt,integrate,MODEL,speedBreakdown} from './weather-eta-core.js?v=6';
 import {evaluate} from './voyage-core.js';
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
@@ -23,7 +23,7 @@ export function renderForceBreakdown(p,w,course){
 export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,back}){
  let controller=null,serial=0;container.replaceChildren();
  const heading=el('div');heading.className='voyage-actions';heading.append(button('‹ Kembali',back),el('strong','ETA Pandu Cuaca'));container.append(heading);
- container.append(el('p','Proyeksi posisi per jam dan ETA memakai prakiraan Open-Meteo serta parameter speed loss PANDU CUACA 1.9.'));
+ container.append(el('p','Proyeksi posisi per jam dan ETA memakai prakiraan PML Weather serta parameter speed loss PANDU CUACA 1.9.'));
  const form=el('form'),grid=el('div');grid.className='voyage-grid';form.append(grid);
  const input=(name,type,value)=>{const label=el('label',name),e=el(type==='select'?'select':'input');if(type!=='select')e.type=type;e.value=value;label.append(e);if(type==='select')label.style.gridColumn='1 / -1';grid.append(label);return e;};
  const condition=input('Kondisi pelayaran','select','');for(const [value,label]of [['loaded','Sailing Loaded'],['ballast','Sailing Ballast']]){const o=el('option',label);o.value=value;condition.append(o);}condition.value=voyage.weatherConfig?.condition||'loaded';
@@ -37,9 +37,9 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
  const output=el('section');output.className='weather-eta-output';output.setAttribute('aria-live','polite');container.append(output);
  const assumptions=el('details'),caption=el('summary','Parameter & sumber');assumptions.append(caption,
  el('p','Tabel lookup speed loss: Beaufort untuk angin, Sea State dari Hs untuk gelombang, faktor sudut relatif, serta komponen arus sepanjang course. Metode ADITIF menjumlahkan tiga komponen; BERBOBOT mengalikan komponen dengan bobot kondisi Loaded/Ballast.'),
- el('p','Nilai lookup berasal dari PANDU CUACA 1.9. Data prakiraan diambil Open-Meteo Weather / Marine; angin dan gelombang memakai arah “dari”, arus memakai arah “ke”. Periode gelombang hanya ditampilkan dan tidak masuk rumus sheet.'),
+ el('p','Nilai lookup berasal dari PANDU CUACA 1.9. Data prakiraan diambil PML Weather; angin dan gelombang memakai arah “dari”, arus memakai arah “ke”. Periode gelombang hanya ditampilkan dan tidak masuk rumus sheet.'),
  el('p','Hasil merupakan estimasi berbasis prakiraan, bukan jaminan speed aktual. Waktu tunggu, hambatan lokal/tug/towline terperinci, keputusan nakhoda, dan kekurangan resolusi data API tidak dimodelkan. Titik prakiraan di tengah segmen ≤2 NM; interpolasi antarjam mengikuti data yang tersedia.'));
- const a=el('a','Dokumentasi Open-Meteo Marine');a.href='https://open-meteo.com/en/docs/marine-weather-api';a.target='_blank';a.rel='noopener';assumptions.append(a);container.append(assumptions);
+ const a=el('a','Dokumentasi Copernicus Marine');a.href='https://marine.copernicus.eu/';a.target='_blank';a.rel='noopener';assumptions.append(a);container.append(assumptions);
  function invalidate(){serial++;controller?.abort();run.disabled=false;output.replaceChildren(el('p','Parameter berubah. Hitung ulang untuk melihat hasil terbaru.'));}
  form.onsubmit=async event=>{
  event.preventDefault();controller?.abort();controller=new AbortController();const {signal}=controller,token=++serial;run.disabled=true;output.textContent='Menyiapkan sisa passage plan…';
@@ -59,7 +59,7 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
   if(result.complete){const hours=(result.eta-result.standardEta)/3600000;output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)),el('p',Math.abs(hours)<1/120?'Setara dengan KPI (selisih kurang dari 30 detik)':(Math.abs(hours)<1?Math.round(Math.abs(hours)*60)+' menit ':Math.abs(hours).toFixed(1)+' jam ')+(hours>=0?'lebih lambat':'lebih cepat')+' dari KPI'));}
   else output.append(el('p',result.reason+' · Selesai dihitung '+result.covered.toFixed(1)+' dari '+result.total.toFixed(1)+' NM. ETA akhir tidak diterbitkan.'));
   if(progress.stopped)output.append(el('p','Laporan kapal 0 kn. Skenario ini mengasumsikan kapal melanjutkan pelayaran; waktu berhenti tidak dimodelkan.'));
-  output.append(el('p','Prakiraan diambil '+date(sampler.metadata.fetchedAt)+' · Open-Meteo / Marine · model '+MODEL.version));
+  output.append(el('p','Prakiraan diambil '+date(sampler.metadata.fetchedAt)+' · '+(sampler.metadata.sources.join(', ')||'PML Weather')+' · model '+MODEL.version));
   const table=el('table'),header=el('tr');['Waypoint','KPI (WIB)','Pandu Cuaca (WIB)'].forEach(t=>header.append(el('th',t)));table.append(header);for(const wp of result.waypoints){const tr=el('tr');[wp.name,date(wp.standardEta),date(wp.eta)].forEach(t=>tr.append(el('td',t)));table.append(tr);}output.append(table);
   if(result.hourly.length){const first=result.hourly[0];const intro=renderForceBreakdown(p,first.weather,first.course);intro.querySelector('summary').textContent='Pengaruh cuaca pada posisi awal';output.append(intro);}
   const timeline=el('details');timeline.open=true;timeline.append(el('summary','Proyeksi per jam sampai tujuan ('+result.hourly.length+' titik)'));

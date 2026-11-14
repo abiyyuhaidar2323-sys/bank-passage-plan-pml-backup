@@ -311,15 +311,22 @@
     if (!output) { output = document.createElement('div'); output.className = 'fleet-track-weather'; section.append(output); }
     output.textContent = 'Mencocokkan cuaca model dengan waktu dan posisi laporan AIS…';
     try {
-      const maxPoints = 120, sampled = points.length <= maxPoints ? points : Array.from({length:maxPoints}, (_,i) => points[Math.round(i*(points.length-1)/(maxPoints-1))]);
-      const response = await fetch('/api/weather-track', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points:sampled.map(p=>({timestamp:p.timestamp,lat:p.lat,lon:p.lon,speed:p.speed,heading:p.heading,rpm:p.rpm}))})});
-      const data = await response.json(); if (!response.ok) throw Error(data.message || 'Cuaca historis gagal dimuat.');
-      const byKey = new Map(data.points.map(p => [`${p.timestamp}|${Number(p.lat).toFixed(4)}|${Number(p.lon).toFixed(4)}`,p.weather]));
-      points.forEach(p => { const key=`${new Date(p.timestamp).toISOString()}|${Number(p.lat).toFixed(4)}|${Number(p.lon).toFixed(4)}`;if(byKey.has(key))p.historicalWeather=byKey.get(key); });
+      const data={points:[],warnings:[],source:'PML Weather'};
+      for(let start=0;start<points.length;start+=2){
+        output.textContent=`Mencocokkan cuaca · ${start}/${points.length} laporan AIS`;
+        const batch=points.slice(start,start+2).map((p,i)=>({timestamp:p.timestamp,lat:p.lat,lon:p.lon,
+          speed:p.speed,heading:p.heading,rpm:p.rpm,trackIndex:start+i}));
+        const response=await fetch('/api/weather-track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points:batch})});
+        const part=await response.json();
+        if(!response.ok)throw Error(part.message||'Cuaca historis gagal dimuat.');
+        data.points.push(...part.points);data.warnings.push(...part.warnings);data.source=part.source;
+      }
+      data.warnings=[...new Set(data.warnings)];
+      for(const row of data.points)points[row.trackIndex].historicalWeather=row.weather;
       const table=document.createElement('table');table.className='fleet-history-table';table.innerHTML='<thead><tr><th>Waktu WIB</th><th>Posisi AIS</th><th>SOG</th><th>Angin</th><th>Gelombang</th><th>Arus</th></tr></thead>';
       const body=table.createTBody();
       data.points.forEach((p,i)=>{const row=body.insertRow();[wib(p.timestamp),`${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`,unit(p.speed,' kn'),p.weather.windSpeed==null?'—':`${weatherCell(p.weather.windSpeed)} kn · ${weatherCell(p.weather.windDirection)}°`,p.weather.waveHeight==null?'—':`${weatherCell(p.weather.waveHeight)} m · ${weatherCell(p.weather.wavePeriod)} s · ${weatherCell(p.weather.waveDirection)}°`,p.weather.currentSpeed==null?'—':`${weatherCell(p.weather.currentSpeed)} kn · ${weatherCell(p.weather.currentDirection)}°`].forEach(value=>row.insertCell().textContent=value);row.title='Klik untuk melihat titik AIS di peta';row.tabIndex=0;row.onclick=()=>{const pnt=points.find(x=>new Date(x.timestamp).toISOString()===p.timestamp&&Number(x.lat).toFixed(4)===Number(p.lat).toFixed(4)&&Number(x.lon).toFixed(4)===Number(p.lon).toFixed(4));if(pnt)show(vessel,points.indexOf(pnt),'Data');};});
-      const note=document.createElement('p');note.textContent=`${data.source}. Nilai model/reanalisis per jam terdekat dengan waktu AIS, bukan sensor cuaca di kapal.${points.length>sampled.length?` Menampilkan ${sampled.length} titik sampel dari ${points.length} laporan AIS.`:''}${data.warnings?.length?' '+data.warnings.join(' '):''}`;
+      const note=document.createElement('p');note.textContent=`${data.source}. Data model pada sel grid terdekat, dicocokkan dengan waktu AIS. ${data.points.filter(p=>p.complete).length}/${points.length} titik memiliki data angin, gelombang dan arus lengkap.${data.warnings?.length?' '+data.warnings.join(' '):''}`;
       output.replaceChildren(note,tableScroll(table));
       if(action){action.textContent='Perbarui cuaca historis';action.disabled=false;}
       return data;
@@ -337,15 +344,15 @@
     const category=field('Kategori kapal','select','Tug-Barge');['Tug-Barge','General Cargo/Bulk','Tanker','Container'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;category.append(o);});
     const method=field('Metode','select','BERBOBOT');[['BERBOBOT','Berbobot · Pandu Cuaca'],['ADITIF','Aditif']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;method.append(o);});
     const run=button('Jalankan analisis riwayat',async()=>{
-      if(!baseline.value||!Number.isFinite(+baseline.value)||+baseline.value<=0){status.textContent='Masukkan speed standar yang valid.';return;}
+      if(!baseline.value||!Number.isFinite(+baseline.value)||+baseline.value<=0){result.textContent='Masukkan speed standar yang valid.';return;}
       run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';
       try{
         const data=await loadTrackWeather(vessel,section);if(!data)throw Error('Data cuaca historis belum lengkap atau gagal dimuat.');
         const {profile,speedBreakdown,MODEL}=await import('./weather-eta-core.js?v=7');const p=profile(condition.value,+baseline.value,category.value,method.value),points=vessel.track||[];
-        const sampled=data.points.map(item=>{const index=points.findIndex(x=>new Date(x.timestamp).toISOString()===item.timestamp&&Number(x.lat).toFixed(4)===Number(item.lat).toFixed(4)&&Number(x.lon).toFixed(4)===Number(item.lon).toFixed(4));return index<0?null:{item,index,point:points[index]};}).filter(Boolean);
+        const sampled=data.points.map(item=>({item,index:item.trackIndex,point:points[item.trackIndex]}));
         const rows=[];
         for(const sample of sampled){const {item,index,point}=sample;let course=index>0?bearing(points[index-1],point):index+1<points.length?bearing(point,points[index+1]):Number(point.heading);if(!Number.isFinite(course))course=Number(point.heading);const w=item.weather;let model=null,reason='';
-          if([w.windSpeed,w.windDirection,w.waveHeight,w.waveDirection,w.currentSpeed,w.currentDirection].some(x=>!Number.isFinite(x)))reason='Parameter cuaca tidak lengkap';
+          if([w.windSpeed,w.windDirection,w.waveHeight,w.waveDirection,w.currentSpeed,w.currentDirection].some(x=>!Number.isFinite(x)))reason='Cuaca tidak lengkap: '+item.missing.join(', ');
           else if(!Number.isFinite(course))reason='Course kapal tidak tersedia';
           else try{model=speedBreakdown(p,{wind:w.windSpeed,windFrom:w.windDirection,wave:w.waveHeight,waveFrom:w.waveDirection,period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection},course);}catch(e){reason=e.message;}
           const actual=point.speed!=null&&Number.isFinite(Number(point.speed))?Number(point.speed):null,actualLoss=actual==null?null:(p.baseline-actual)/p.baseline*100,residual=model&&!model.blocked&&actual!=null?model.sog-actual:null;

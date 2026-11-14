@@ -87,11 +87,15 @@
 
 .leaflet-tooltip.fleet-mini-popup{white-space:normal;width:230px;max-width:calc(100vw - 50px);padding:0;border:1px solid #c9d9ec;border-radius:10px;background:#fffffff5;box-shadow:0 5px 18px #12345626;pointer-events:auto}
 .fleet-mini-popup #fleet-detail{display:block;width:auto!important;max-width:none!important;max-height:225px!important;overflow:auto;padding:8px!important;margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;font-size:10px!important;line-height:1.25!important}
-.leaflet-tooltip.fleet-mini-popup.is-expanded{width:min(860px,92vw)!important;max-width:92vw!important;z-index:1800!important}
+.leaflet-tooltip.fleet-mini-popup.is-expanded{width:min(520px,84vw)!important;max-width:84vw!important;z-index:1800!important}
 .fleet-mini-popup.is-expanded #fleet-detail{max-height:82dvh!important;padding:12px!important;font-size:12px!important;line-height:1.4!important}
 .fleet-mini-popup.is-expanded #fleet-detail h3{font-size:15px!important}
 .fleet-mini-popup.is-expanded #fleet-detail button{font-size:12px!important;padding:6px 9px!important}
-.fleet-mini-popup #fleet-detail .fleet-popup-resize{display:block;width:100%;margin:6px 0!important;background:#174c83;color:#fff;border-color:#174c83;font-weight:700}
+.fleet-mini-popup #fleet-detail .fleet-detail-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:0 0 auto}
+.fleet-mini-popup #fleet-detail .fleet-popup-resize{display:grid;place-items:center;width:27px;height:27px;min-height:27px!important;margin:0!important;padding:0!important;border:1px solid #d3e0eb;border-radius:7px;background:#f3f8fc;color:#174c83;font-size:19px!important;font-weight:700;line-height:1}
+.fleet-mini-popup #fleet-detail .fleet-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fleet-mini-popup #fleet-detail .fleet-detail-heading h3{flex:1;min-width:0}
+.fleet-mini-popup #fleet-detail .fleet-detail-actions>button:not(.fleet-popup-resize){width:27px;height:27px;min-height:27px!important;margin:0!important;padding:0!important;font-size:18px!important}
 .fleet-mini-popup #fleet-detail[hidden]{display:none!important}
 .fleet-mini-popup #fleet-detail h3{font-size:11px!important;margin:0!important;line-height:1.3!important}
 .fleet-mini-popup #fleet-detail button{min-height:23px!important;height:auto!important;padding:3px 6px!important;font-size:10px!important;margin:2px!important;border-radius:6px!important}
@@ -101,7 +105,7 @@
 .fleet-mini-popup #fleet-detail .fleet-history-stats{min-width:840px!important}
 .fleet-mini-popup .fleet-history{margin-top:8px}
 .fleet-mini-popup .fleet-history-heading button{font-size:10px!important;min-height:25px!important;padding:4px 7px!important}
-@media(max-width:600px){.leaflet-tooltip.fleet-mini-popup.is-expanded{width:94vw!important;max-width:94vw!important}.fleet-mini-popup.is-expanded #fleet-detail{max-height:82dvh!important}.fleet-mini-popup #fleet-detail .fleet-history-stats{min-width:760px!important}}
+@media(max-width:600px){.leaflet-tooltip.fleet-mini-popup.is-expanded{width:88vw!important;max-width:88vw!important}.fleet-mini-popup.is-expanded #fleet-detail{max-height:82dvh!important}.fleet-mini-popup #fleet-detail .fleet-history-stats{min-width:760px!important}}
 
 /* Compact independent AIS toggle; CLS Fleet Tracking remains a separate control. */
 .fleet-controls{display:flex;align-items:center;gap:6px}

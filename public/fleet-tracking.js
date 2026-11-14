@@ -157,22 +157,29 @@
     heading.className = 'fleet-detail-heading';
     const close = button('×', () => { detail.hidden = true; popupExpanded = false; vesselMiniPopup?.remove(); window.PMLVoyage?.clear(); });
     close.setAttribute('aria-label', 'Tutup detail kapal');
-    heading.append(title, close);
+    const headingActions = document.createElement('div');
+    headingActions.className = 'fleet-detail-actions';
+    if (v.track.length) {
+      const resize = button(popupExpanded ? '⤡' : '⤢', () => {
+        popupExpanded = !popupExpanded;
+        resize.textContent = popupExpanded ? '⤡' : '⤢';
+        resize.setAttribute('aria-label', popupExpanded ? 'Kecilkan popup' : 'Lebarkan popup');
+        resize.title = popupExpanded ? 'Kecilkan popup' : 'Lebarkan popup';
+        vesselMiniPopup?.getElement()?.classList.toggle('is-expanded', popupExpanded);
+        if (popupExpanded) map.panInside([p.lat, p.lon], { padding: [54, 54] });
+      });
+      resize.className = 'fleet-popup-resize';
+      resize.setAttribute('aria-label', popupExpanded ? 'Kecilkan popup' : 'Lebarkan popup');
+      resize.title = popupExpanded ? 'Kecilkan popup' : 'Lebarkan popup';
+      headingActions.append(resize);
+    }
+    headingActions.append(close);
+    heading.append(title, headingActions);
     detail.append(heading);
     for (const label of ['Data', 'Sensor', 'Lokasi', 'Cuaca']) {
       const b = button(label, () => show(v, index, label, false));
       b.setAttribute('aria-pressed', String(label === tab));
       detail.append(b);
-    }
-    if (v.track.length) {
-      const resize = button(popupExpanded ? '⤡ Kecilkan popup' : '⤢ Lebarkan popup', () => {
-        popupExpanded = !popupExpanded;
-        resize.textContent = popupExpanded ? '⤡ Kecilkan popup' : '⤢ Lebarkan popup';
-        vesselMiniPopup?.getElement()?.classList.toggle('is-expanded', popupExpanded);
-        if (popupExpanded) map.panInside([p.lat, p.lon], { padding: [54, 54] });
-      });
-      resize.className = 'fleet-popup-resize';
-      detail.append(resize);
     }
     const speeds = v.track.filter(q => q.speed != null);
     const mean = speeds.length >= 2 ? (speeds.reduce((sum, q) => sum + q.speed, 0) / speeds.length).toFixed(2) +

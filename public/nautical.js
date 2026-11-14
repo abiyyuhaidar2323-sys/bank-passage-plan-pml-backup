@@ -25,7 +25,7 @@ function nauticalSmoothSample(g,lat,lon){
 setupBathymetry=function(){
  // No relief WMS is mounted: zooming must never reveal the old bathymetry.
  const selector=document.getElementById('maplayer'),status=document.getElementById('mapstatus');
- selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Peta Ringan · OpenStreetMap','osm'),new Option('Satelit Indonesia · BIG 2025','satellite'),new Option('Satelit Alur Barito','barito'));
+ selector.replaceChildren(new Option('Chart nautik','nautical',true,true),new Option('Peta Ringan · OpenStreetMap','osm'),new Option('Satelit · Esri World Imagery','satellite'),new Option('Satelit Alur Barito','barito'));
  selector.hidden=false;document.getElementById('depthlegend').hidden=true;
  const osmUrl='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
  const osmBase=L.tileLayer(osmUrl,{
@@ -33,15 +33,15 @@ setupBathymetry=function(){
   attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">Kontributor OpenStreetMap</a>'
  });
  const chartLand=createChartLandBasemap(map,osmUrl,osmBase.options.attribution);
- const satellite=L.tileLayer.wms('https://ows.piksel.big.go.id/wms',{
-  layers:'s2_geomad_annual_spectral',styles:'rgb',time:'2025-01-01',format:'image/png',transparent:true,version:'1.3.0',tileSize:256,maxNativeZoom:14,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
-  attribution:'<a href="https://piksel.big.go.id/">Piksel · BIG</a> · Sentinel-2 GeoMAD 2025 · contains modified Copernicus Sentinel data 2025 · 10 m'
+ const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
+  tileSize:256,maxNativeZoom:19,maxZoom:19,updateWhenIdle:true,keepBuffer:1,
+  attribution:'Tiles &copy; <a href="https://www.esri.com/">Esri</a> · Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
  });
  const barito=PMLBarito.create(map,text=>{if(selector.value==='barito')status.textContent=text;});
  let satelliteFailed=false;
- satellite.on('tileerror',()=>{satelliteFailed=true;if(selector.value==='satellite')status.textContent='Sebagian citra BIG 2025 belum termuat · coba zoom keluar';});
+ satellite.on('tileerror',()=>{satelliteFailed=true;if(selector.value==='satellite')status.textContent='Sebagian tile Esri belum termuat · coba zoom keluar';});
  satellite.on('loading',()=>{satelliteFailed=false;});
- satellite.on('load',()=>{if(selector.value==='satellite'&&!satelliteFailed)status.textContent='Satelit BIG · komposit 2025 · 10 m';});
+ satellite.on('load',()=>{if(selector.value==='satellite'&&!satelliteFailed)status.textContent='Esri World Imagery · citra satelit global';});
  document.getElementById('depthtool').onclick=()=>{depthMode=!depthMode;adding=false;document.getElementById('depthtool').classList.toggle('primary',depthMode);toast(depthMode?'Klik peta untuk estimasi kedalaman GEBCO.':'Mode kedalaman dinonaktifkan');};
  const landFill=()=>selector.value==='barito'?'#f6d17b':'#f2efe9';
  const base=L.layerGroup().addTo(map),coast=createChartCoast(map,()=>flags,landFill);coast.addTo(base);
@@ -177,16 +177,15 @@ setupBathymetry=function(){
  map.on('moveend resize',moved);
  map.on('click',e=>{if(mapTool||depthMode||editing||adding||map.pmlInspectsCurrent?.()||selector.value!=='nautical'||!flags.numbers)return;const d=vectorDepth.inspect(e.latlng);if(d&&d.value>0)L.popup().setLatLng(e.latlng).setContent('<div class="chart-popup"><small>KEDALAMAN MODEL</small><h4>≈ '+d.value.toFixed(1)+' m</h4><p>Seascape · mosaik BATNAS / GEBCO<br>Bukan sounding survei / chart datum.<br>Tanggal survei objek tidak tersedia.</p>'+coordinatePopupDetails(e.latlng)+'<a target="_blank" rel="noopener" href="https://openwaters.io/charts/seascape/">Sumber dan batas data ↗</a></div>').openOn(map);});
  selector.onchange=event=>{
-  if(selector.value==='satellite'&&new Date().getFullYear()-2025>3){selector.value='nautical';toast('Citra 2025 melewati batas usia 3 tahun. Sumber perlu diperbarui.');return;}
   active=true;const isBarito=selector.value==='barito',isSatellite=selector.value==='satellite',isOsm=selector.value==='osm';++serial;controller?.abort();clearTimeout(timer);canvas.hidden=isSatellite||isOsm||isBarito;panel.hidden=false;
   panel.querySelectorAll('input[data-layer="numbers"],input[data-layer="contours"]').forEach(input=>input.disabled=isSatellite||isOsm||isBarito);
-  document.querySelector('.maplegend').textContent=isBarito?PMLBarito.credit:isSatellite?'Sentinel-2 GeoMAD 2025 · komposit tahunan · Indonesia · 10 m':isOsm?'Peta Ringan · OpenStreetMap · bukan navigasi':'≈ Kedalaman model Seascape (m) · objek OSM · bukan navigasi';
-  detail.textContent=isBarito?'Citra JPG offline · zoom 10–18 · area kosong menampilkan peta dasar.':isSatellite?'Tanpa API key · komposit citra 2025, bukan foto langsung. Di luar Indonesia tidak tersedia.':isOsm?'Peta dasar OpenStreetMap · nama lokasi mengikuti tingkat zoom.':'Memuat tile kedalaman…';
+  document.querySelector('.maplegend').textContent=isBarito?PMLBarito.credit:isSatellite?'Esri World Imagery · citra satelit · bukan navigasi':isOsm?'Peta Ringan · OpenStreetMap · bukan navigasi':'≈ Kedalaman model Seascape (m) · objek OSM · bukan navigasi';
+  detail.textContent=isBarito?'Citra JPG offline · zoom 10–18 · area kosong menampilkan peta dasar.':isSatellite?'Citra Esri World Imagery · tahun perekaman berbeda menurut lokasi · bukan foto langsung.':isOsm?'Peta dasar OpenStreetMap · nama lokasi mengikuti tingkat zoom.':'Memuat tile kedalaman…';
   document.querySelector('.mapwrap').classList.toggle('satellite-mode',isSatellite||isBarito);
   barito.deactivate();map.removeLayer(base);map.removeLayer(chartLand);map.removeLayer(osmBase);map.removeLayer(satellite);map.removeLayer(vectorDepth);
   landFallback?.setStyle({fillColor:landFill()});
   if(isBarito){base.addTo(map);marks.addTo(map);barito.activate();renderMarks();loadMarks();loadPlaces();return;}
-  if(isSatellite){satellite.addTo(map);marks.addTo(map);status.textContent='BIG · memuat citra 2025';renderMarks();loadMarks();return;}
+  if(isSatellite){satellite.addTo(map);marks.addTo(map);status.textContent='Esri World Imagery · memuat citra';renderMarks();loadMarks();return;}
   if(isOsm){osmBase.addTo(map);marks.addTo(map);status.textContent='Peta Ringan · OpenStreetMap';renderMarks();loadMarks();loadPlaces();return;}
   if(!active)return;
   base.addTo(map);chartLand.addTo(map);marks.addTo(map);map.attributionControl.addAttribution(credit);

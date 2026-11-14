@@ -1,3 +1,10 @@
+export function toSimulationWeather(data){
+ const w=data.weather,provenance=[w.windSource,w.waveSource,w.currentSource];
+ return {wind:w.windSpeed,windFrom:w.windDirection,wave:w.waveHeight,waveFrom:w.waveDirection,
+  period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection,
+  slotFrom:Math.min(...provenance.map(p=>p?.from??Infinity)),slotTo:Math.max(...provenance.map(p=>p?.to??-Infinity))};
+}
+
 export async function fetchPointWeather(point,time,signal){
  const response=await fetch('/api/weather-point',{method:'POST',signal,
   headers:{'Content-Type':'application/json'},

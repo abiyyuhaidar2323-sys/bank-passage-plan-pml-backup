@@ -1,12 +1,29 @@
 import {routeWeather} from './pml-weather-route.js?v=2';
-import {profile,integrate,segmentSpeed,MODEL} from './weather-eta-core.js?v=6';
-import {createForecastSampler} from './weather-eta-data.js?v=10';
+import {profile,segmentSpeed,MODEL} from './weather-eta-core.js?v=7';
+import {fetchPointWeather,toSimulationWeather} from './weather-eta-api.js?v=11';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=19';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'}),date=t=>t==null?'Tidak tersedia':fmt.format(new Date(t))+' WIB';
 const sn=x=>Number.isFinite(x)?x.toFixed(2)+' kn':'Tidak tersedia';
+async function runServerSimulation(segments,p,start,signal,onProgress){
+ const response=await fetch('/api/weather-simulation',{method:'POST',signal,headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({segments,profile:{condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method},start:new Date(start).toISOString()})});
+ if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.message||'Simulasi PML Weather gagal dimulai.');}
+ if(!response.body)throw Error('Browser tidak menyediakan aliran progres simulasi. Muat ulang halaman.');
+ const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',final=null;
+ function consume(line){if(!line.trim())return;const message=JSON.parse(line);
+  if(message.type==='progress')onProgress(message.done,message.total);
+  else if(message.type==='done')final=message;
+  else if(message.type==='error')throw Error(message.message||'Simulasi PML Weather gagal.');
+ }
+ while(true){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});
+  const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines)consume(line);}
+ buffer+=decoder.decode();if(buffer.trim())consume(buffer);
+ if(!final)throw Error('Sambungan simulasi terputus sebelum hasil diterima.');
+ return final;
+}
 const dialog=el('dialog');dialog.id='simulation-dialog';dialog.className='voyage-dialog';dialog.setAttribute('aria-label','Simulasi Passage Plan');
 const header=el('header'),title=el('strong','SIMULASI · ETA Pandu Cuaca'),headActions=el('div'),body=el('div');
 const minimize=button('−',()=>{const on=dialog.classList.toggle('simulation-minimized');body.hidden=on;minimize.textContent=on?'+':'−';minimize.setAttribute('aria-label',on?'Perluas simulasi':'Minimize simulasi');});minimize.setAttribute('aria-label','Minimize simulasi');
@@ -18,7 +35,7 @@ function openSimulation(){
  dispose?.();dispose=null;body.hidden=false;dialog.classList.remove('simulation-minimized');minimize.textContent='−';minimize.setAttribute('aria-label','Minimize simulasi');body.replaceChildren();
  if(typeof route==='undefined'||!route||typeof map==='undefined'||!map||!Array.isArray(points)||points.length<2){body.append(el('p','Buka passage plan dengan minimal dua waypoint terlebih dahulu.'));if(!dialog.open)dialog.show();return;}
  const source={id:route.id,title:route.title,points:points.map(p=>({...p}))},signature=snapshotKey(route,points),layer=L.layerGroup().addTo(map);
- let controller=null,serial=0,result=null,sampler=null,trip=null,p=null,start=null,marker=null,currentInspection=null,updateSummary=null;
+ let controller=null,serial=0,result=null,forecastMetadata=null,trip=null,p=null,start=null,marker=null,currentInspection=null,updateSummary=null;
  body.append(el('p','SIMULASI · '+source.title),el('p','Snapshot waypoint yang sedang tampil, termasuk draft edit. Pilih waktu WIB; hasil adalah proyeksi, bukan posisi kapal aktual.'));
  const reload=button('Muat ulang rute aktif',openSimulation);body.append(reload);
  const form=el('form'),grid=el('div');grid.className='voyage-grid';form.append(grid);
@@ -42,9 +59,9 @@ function openSimulation(){
  const coverage=el('p','Cakupan PML Weather diperiksa saat Hitung simulasi.'),output=el('section');coverage.className='simulation-coverage';output.className='weather-eta-output';output.setAttribute('aria-live','polite');body.append(el('small','Hitung ETA memakai PML Weather Forecast + Marine. Arsip cuaca lampau tersedia sampai 92 hari; data adalah keluaran model, bukan pengukuran kapal.'),coverage,button('Gunakan waktu sekarang',()=>{departure.value=toWibInput(Date.now());invalidate();}),output);
  function invalidate(message='Parameter berubah. Hasil perlu dihitung ulang.'){
   updateSummary=null;
-  window.dispatchEvent(new CustomEvent('pml:weather-fuel',{detail:null}));serial++;controller?.abort();controller=null;result=null;sampler=null;trip=null;p=null;start=null;marker=null;currentInspection=null;layer.clearLayers();run.disabled=false;output.replaceChildren(el('p',message));
+  window.dispatchEvent(new CustomEvent('pml:weather-fuel',{detail:null}));serial++;controller?.abort();controller=null;result=null;forecastMetadata=null;trip=null;p=null;start=null;marker=null;currentInspection=null;layer.clearLayers();run.disabled=false;output.replaceChildren(el('p',message));
  }
- function metadata(){const m=sampler?.metadata;if(!m?.range)return;coverage.textContent='Slot model PML Weather yang dipakai: '+date(m.range.from)+' — '+date(m.range.to)+' · '+m.locations+' sampel cuaca. Kelengkapan diperiksa pada setiap langkah.';}
+ function metadata(){const m=forecastMetadata;if(!m?.range)return;coverage.textContent='Slot model PML Weather yang dipakai: '+date(m.range.from)+' — '+date(m.range.to)+' · '+m.locations+' sampel cuaca. Kelengkapan diperiksa pada setiap langkah.';}
  function parameters(){return prepareSimulation(source.points,{direction:direction.value,startIndex:Number(waypoint.value)});}
  direction.onchange=()=>{choices();invalidate();};waypoint.onchange=()=>{invalidate();};
  condition.onchange=()=>invalidate();for(const x of [routeSpeed,vessel,method])x.onchange=x.oninput=()=>invalidate();departure.oninput=()=>{invalidate();};
@@ -55,8 +72,9 @@ function openSimulation(){
   try{
    if(snapshotKey(route,points)!==signature)throw Error('Rute aktif berubah. Klik Muat ulang rute aktif.');
    trip=parameters();p=profile(condition.value,Number(routeSpeed.value),vessel.value,method.value);start=parseWibInput(departure.value);
-   sampler=createForecastSampler(trip.segments,{signal,baseline:p.baseline,onProgress:(first,last,total)=>{if(token===serial)output.textContent='Memuat prakiraan PML Weather · segmen '+first+'–'+last+'/'+total;}});
-   result=await integrate(trip.segments,p,start,sampler.sample,signal);if(token!==serial||signal.aborted)return;metadata();showResult(token,signal);
+   output.textContent='Memuat data cuaca PML dan menghitung segmen 0/'+trip.segments.length+'…';
+   const simulation=await runServerSimulation(trip.segments,p,start,signal,(done,total)=>{if(token===serial)output.textContent='Menghitung Pandu Cuaca · segmen '+done+'/'+total+'…';});
+   if(token!==serial||signal.aborted)return;result=simulation.result;forecastMetadata=simulation.metadata;metadata();showResult(token,signal);
   }catch(error){if(token===serial&&!signal.aborted){metadata();output.replaceChildren(el('p',error.message));}}
   finally{if(token===serial)run.disabled=false;}
  };
@@ -103,7 +121,7 @@ function openSimulation(){
   output.append(el('p',source.title+' · mulai '+trip.points[0].name+' · '+date(start)+' · '+p.condition+' · '+p.vessel+' · KPI '+p.baseline+' kn · '+p.method),el('p','ETA KPI: '+date(result.standardEta)));
   if(result.complete)output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)));
   else {const failed=trip.segments[result.failedIndex];output.append(el('p',(failed?'Berhenti menuju '+failed.waypoint+' · '+date(result.failedAt)+' · '+failed.lat.toFixed(4)+', '+failed.lon.toFixed(4)+' · ':'')+result.reason+' · tercakup '+result.covered.toFixed(1)+' / '+result.total.toFixed(1)+' NM. ETA akhir belum tersedia.'));}
-  if(sampler.metadata.recoveredSamples)output.append(el('small','Celah pendek data diinterpolasi dari dua jam valid pada titik yang sama (jarak maksimum 3 jam).'));
+  if(forecastMetadata?.recoveredSamples)output.append(el('small','Celah pendek data diinterpolasi dari dua jam valid pada titik yang sama (jarak maksimum 3 jam).'));
   const summary=el('section');summary.className='simulation-summary';output.append(summary);
   const renderSummary=()=>{const h=(result.standardEta-start)/3600000,c=result.complete?(result.eta-start)/3600000:null,read=id=>{const v=document.getElementById(id)?.value;return v?.trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;},me=read('fuel-me'),ae=read('fuel-ae'),n=v=>v.toLocaleString('id-ID',{maximumFractionDigits:2}),fuel=t=>t==null?'Belum tersedia':me==null||ae==null?'Isi total ME dan AE':n(t*(me+ae))+' L (ME '+n(t*me)+' · AE '+n(t*ae)+')';summary.replaceChildren(el('h3','Ringkasan sailing & fuel'),el('p','KPI: '+n(h)+' jam · Fuel '+fuel(h)),el('p','Pandu Cuaca: '+(c==null?'Parsial; durasi akhir belum tersedia':n(c)+' jam')+' · Fuel '+fuel(c)),el('strong',c==null?'Selisih akhir belum tersedia.':'Selisih: '+n(Math.abs(c-h))+' jam '+(c>=h?'lebih lama':'lebih cepat')+(me!=null&&ae!=null?' · Fuel '+n(Math.abs((c-h)*(me+ae)))+' L '+(c>=h?'lebih banyak':'lebih sedikit'):'')),el('small','Konsumsi ME/AE tetap sesuai input L/jam; hanya durasi sailing yang berubah.'));};updateSummary=renderSummary;renderSummary();
   const table=el('table'),thead=el('thead'),tr=el('tr');for(const label of ['Waypoint','KPI (WIB)','Pandu Cuaca (WIB)'])tr.append(el('th',label));thead.append(tr);table.append(thead);const tbody=el('tbody');
@@ -116,7 +134,7 @@ function openSimulation(){
     if(marker){layer.removeLayer(marker);marker=null;}inspectStatus.replaceChildren();
     if(view.state==='uncovered'){inspectStatus.textContent='Waktu ini di luar bagian perjalanan yang berhasil dihitung. Posisi dan cuaca tidak diterbitkan.';return;}
     let weather=null,speedResult=null;
-    if(view.state==='sailing'){weather=await sampler.sample(view.row,time);if(check!==inspectionSerial||token!==serial||signal.aborted)return;speedResult=segmentSpeed(p,weather,view.course);}
+    if(view.state==='sailing'){const point=await fetchPointWeather({lat:view.row.lat,lon:view.row.lon},time,signal);weather=toSimulationWeather(point);if(check!==inspectionSerial||token!==serial||signal.aborted)return;speedResult=segmentSpeed(p,weather,view.course);}
     else if(view.state==='before')inspectStatus.append(el('p','Kapal belum berangkat pada waktu ini.'));
     else inspectStatus.append(el('p','Simulasi sudah tiba di tujuan.'));
     if(check!==inspectionSerial||token!==serial||signal.aborted)return;

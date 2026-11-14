@@ -71,7 +71,7 @@ export function routePoint(a,b,f){
  const ratio=Math.abs(dy)>1e-12?(y(lat)-y(a.lat))/dy:f;
  return {lat,lon:((a.lon+dl*ratio+540)%360)-180};
 }
-export async function integrate(segments,p,start,sample,signal){
+export async function integrate(segments,p,start,sample,signal,onProgress=()=>{}){
  let time=start,covered=0,nextHour=start+3600000;
  const rows=[],waypoints=[],hourly=[],total=segments.at(-1)?.total||0;
  const standardEta=start+total/p.baseline*3600000;
@@ -103,6 +103,7 @@ export async function integrate(segments,p,start,sample,signal){
    if(atHour||atEnd){hourly.push({time,...position,distance:covered,remaining:Math.max(0,total-covered),weather:endpointWeather,sog:segmentSpeed(p,endpointWeather,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course,arrival:atEnd});if(atHour)nextHour+=3600000;}
   }
   if(s.end)waypoints.push({name:s.waypoint,distance:covered,eta:time,standardEta:start+covered/p.baseline*3600000});
+  onProgress(i+1,segments.length);
  }
  return {complete:true,eta:time,standardEta,covered,total,rows,waypoints,hourly};
 }

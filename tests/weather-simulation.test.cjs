@@ -23,3 +23,10 @@ test('simulation uses exactly the same hourly integrator as voyage for identical
  const sim=await core.integrate(c.prepareSimulation(route).segments,p,start,async()=>w),voyage=await core.integrate(core.splitRoute(structuredClone(route)),p,start,async()=>w);assert.deepEqual(sim,voyage);assert.equal(sim.complete,true);
  const halfway=c.inspectSimulation(sim,(start+sim.eta)/2,start,route[0]);assert.ok(Math.abs(halfway.position.lon)>179.9);
 });
+test('integrator reports completed segments while preserving its exact weather-time samples',async()=>{
+ const c=await import('../public/weather-eta-core.js?v=7'),trip=c.splitRoute([{name:'A',lat:0,lon:110},{name:'B',lat:0,lon:110.08}]);
+ const progress=[],times=[],start=Date.parse('2026-11-09T00:00:00Z');
+ const result=await c.integrate(trip,c.profile('loaded',4.5),start,async(_segment,time)=>{times.push(time);return calm;},undefined,(done,total)=>progress.push([done,total]));
+ assert.equal(result.complete,true);assert.equal(progress.length,trip.length);assert.deepEqual(progress.at(-1),[trip.length,trip.length]);
+ assert.ok(times.length>trip.length);assert.ok(times.at(-1)>times[0]);assert.ok(progress.every(([done,total],i)=>done===i+1&&total===trip.length));
+});

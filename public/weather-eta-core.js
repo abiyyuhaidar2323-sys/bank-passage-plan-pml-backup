@@ -80,14 +80,21 @@ export async function integrate(segments,p,start,sample,signal,onProgress=()=>{}
   const s=segments[i];let within=0;
   while(within<s.dist-1e-8){
    aborted();const remaining=s.dist-within,cap=nextHour-time;
-   let duration=Math.min(remaining/p.baseline*3600000,cap),result,w,converged=false,distance=0,endpointWeather;
+   let duration=Math.min(remaining/p.baseline*3600000,cap),result,w,converged=false,distance=0,endpointWeather,previousDuration=null,previousResidual=null;
    try{
     for(let n=0;n<24;n++){
      aborted();w=await sample(s,time+duration/2);aborted();result=segmentSpeed(p,w,s.course);
      if(result.blocked)throw Object.assign(Error(result.reason),{code:'MODEL_BLOCKED'});
-     const next=Math.min(remaining/result.sog*3600000,cap);
-     if(Math.abs(next-duration)<100){duration=next;converged=true;break;}
-     duration=(duration+next)/2;
+     const target=Math.min(remaining/result.sog*3600000,cap),residual=duration-target;
+     if(Math.abs(residual)<100){converged=true;break;}
+     // Solve duration = distance / speed(weather at midpoint) with a
+     // safeguarded secant step. The weather timestamps and 100 ms tolerance
+     // stay exact; this only reduces repeated reads during convergence.
+     const low=Math.min(duration,target),high=Math.max(duration,target);
+     const denominator=previousResidual===null?0:residual-previousResidual;
+     let candidate=denominator?duration-residual*(duration-previousDuration)/denominator:NaN;
+     if(!Number.isFinite(candidate)||candidate<=low||candidate>=high)candidate=(duration+target)/2;
+     previousDuration=duration;previousResidual=residual;duration=candidate;
     }
     if(!converged)throw Object.assign(Error('Perhitungan belum konvergen pada segmen ini.'),{code:'MODEL_CONVERGENCE'});
     distance=Math.min(remaining,result.sog*duration/3600000);

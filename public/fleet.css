@@ -48,6 +48,7 @@
 .fleet-history-heading h4{margin:4px 0}
 .fleet-history-heading button{flex:0 0 auto;background:#174c83;color:#fff;border-color:#174c83}
 .fleet-track-weather{margin-top:9px;padding:8px;border:1px solid #c8d8e8;border-radius:8px;background:#f7fbff}.fleet-track-weather>p{font-size:11px;line-height:1.45;color:#425466}.fleet-track-weather .fleet-history-table{min-width:720px}
+.fleet-track-analysis{margin-top:9px;padding:9px;border:1px solid #b8d1e5;border-radius:9px;background:#f7fbff}.fleet-track-analysis-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}.fleet-track-analysis-controls label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#34526a}.fleet-track-analysis-controls input,.fleet-track-analysis-controls select{min-width:0;height:32px;border:1px solid #c5d6e5;border-radius:6px;background:white;padding:4px 7px;font:12px system-ui}.fleet-track-analysis>button{margin:8px 0;background:#174c83;color:white;border-color:#174c83}.fleet-track-analysis-result>p{font-size:11px;line-height:1.45;color:#334e65}.fleet-track-analysis .fleet-history-table{min-width:1100px}
 .map-tool-panel{position:absolute;z-index:690;left:14px;bottom:112px;max-width:calc(100% - 28px);background:#fff;padding:8px;border:1px solid #c7d5e7;border-radius:8px}
 #measure-result{display:block;max-height:120px;overflow:auto;margin-bottom:5px}
 

@@ -1,4 +1,5 @@
 type TrackPoint={timestamp:string;lat:number;lon:number;speed?:number|null;heading?:number|null;rpm?:Array<number|null>};
+type TimedPoint=Omit<TrackPoint,'timestamp'>&{timestamp:number};
 const productCache=new Map<string,{body:any;at:number}>();
 async function fetchCached(url:string){
  const hit=productCache.get(url);if(hit&&Date.now()-hit.at<3600000)return hit.body;
@@ -18,7 +19,7 @@ const nearest=(hourly:any,when:number,key:string)=>{
  return best>=0&&gap<=90*60*1000&&Number.isFinite(values[best])?values[best]:null;
 };
 function hasWind(hourly:any,when:number){return nearest(hourly,when,'wind_speed_10m')!==null;}
-async function windHistory(base:Record<string,string>,group:TrackPoint[],first:number){
+async function windHistory(base:Record<string,string>,group:TimedPoint[],first:number){
  const query={...base,hourly:'wind_speed_10m,wind_direction_10m',wind_speed_unit:'kn',cell_selection:'sea'};
  const urls=[
   ['historical-forecast','https://historical-forecast-api.open-meteo.com/v1/forecast?'+new URLSearchParams(query)],
@@ -28,7 +29,7 @@ async function windHistory(base:Record<string,string>,group:TrackPoint[],first:n
  let lastError:unknown=null;const result:any[]=Array(group.length).fill(null);
  for(const [source,url] of urls){
   let values:any[];try{values=asList(await fetchCached(url),group.length);}catch(error){lastError=error;continue;}
-  group.forEach((point,i)=>{if(result[i]||!values[i]?.hourly)return;if(hasWind(values[i].hourly,Date.parse(point.timestamp)))result[i]={...values[i],_source:source};});
+  group.forEach((point,i)=>{if(result[i]||!values[i]?.hourly)return;if(hasWind(values[i].hourly,point.timestamp))result[i]={...values[i],_source:source};});
   if(result.every(Boolean))break;
  }
  if(result.every(Boolean))return result;
@@ -52,6 +53,7 @@ export async function POST(request:Request){
    const winds=weatherResult.status==='fulfilled'?weatherResult.value:[];
    const seas=marineResult.status==='fulfilled'?asList(marineResult.value,group.length):[];
    if(weatherResult.status==='rejected')warnings.push('Data angin historis sementara tidak tersedia.');
+   else if(winds.some(w=>!w))warnings.push('Sebagian titik tidak memiliki data angin pada jam laporan AIS.');
    if(marineResult.status==='rejected')warnings.push('Data gelombang/arus historis sementara tidak tersedia.');
    group.forEach((point,i)=>{
     const wind=winds[i]?.hourly,sea=seas[i]?.hourly;

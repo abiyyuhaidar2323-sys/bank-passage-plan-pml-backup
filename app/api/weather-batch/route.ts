@@ -11,7 +11,7 @@ export async function POST(request:Request) {
   const origin=new URL(request.url).origin,rows:any[]=new Array(points.length);
   let cursor=0;
   async function worker(){
-    while(cursor<points.length){const i=cursor++;rows[i]=await sampleWeather(origin,points[i]);}
+    while(cursor<points.length){const i=cursor++;rows[i]=await sampleWeather(origin,points[i],{includePressure:false});}
   }
   await Promise.all(Array.from({length:Math.min(2,points.length)},worker));
   return Response.json({source:'PML Weather · ERA5/ERA5T, ECMWF IFS, Copernicus Marine',points:rows,

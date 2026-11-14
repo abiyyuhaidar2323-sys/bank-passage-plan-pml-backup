@@ -1,7 +1,5 @@
-import {sampleWeather} from './pml-weather-api.js?v=1';
+import {fetchWeatherBatch} from './weather-eta-api.js?v=12';
 import {splitRoute} from './weather-eta-core.js?v=6';
-
-const kinds=['wind','wave','current'];
 
 export async function routeWeather(points, {start,speed,interval,signal,onProgress}) {
   if (!Number.isFinite(start)||!Number.isFinite(speed)||speed<=0||
@@ -13,13 +11,24 @@ export async function routeWeather(points, {start,speed,interval,signal,onProgre
   }))];
   if(samples.length>120)throw Error('Maksimal 120 titik. Perbesar interval sampling.');
   const output=[];
-  for(const row of samples){
+  for(let offset=0;offset<samples.length;offset+=8){
     signal.throwIfAborted();
-    const eta=start+row.distance/speed*3600000;
-    const data=await Promise.allSettled(kinds.map(kind=>sampleWeather(kind,row,eta,signal)));
+    const batch=samples.slice(offset,offset+8).map(row=>{
+      const eta=start+row.distance/speed*3600000;
+      return {...row,eta,timestamp:new Date(eta).toISOString()};
+    });
+    const results=await fetchWeatherBatch(batch.map(({lat,lon,timestamp})=>({lat,lon,timestamp})),signal);
     signal.throwIfAborted();
-    output.push({...row,eta,data:data.map(result=>result.status==='fulfilled'?result.value:null)});
-    onProgress?.(output.length,samples.length);
+    results.forEach((result,index)=>{
+      const row=batch[index],w=result.weather,source=x=>x?.source||'PML Weather';
+      const state=row.eta<Date.now()-5*86400000?'Arsip':'Prakiraan';
+      const data=[
+        {magnitude:w.windSpeed,direction:w.windDirection,period:null,source:source(w.windSource),state,ageHours:null,at:row.eta},
+        {magnitude:w.waveHeight,direction:w.waveDirection,period:w.wavePeriod,source:source(w.waveSource),state,ageHours:null,at:row.eta},
+        {magnitude:w.currentSpeed,direction:w.currentDirection,period:null,source:source(w.currentSource),state,ageHours:null,at:row.eta},
+      ];
+      output.push({...row,data});onProgress?.(output.length,samples.length);
+    });
   }
   return output;
 }

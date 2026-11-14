@@ -27,7 +27,6 @@ export async function POST(request:Request) {
   catch(error){return Response.json({message:(error as Error).message},{status:400});}
 
   const encoder=new TextEncoder(),origin=new URL(request.url).origin;
-  const indexBySegment=new Map(segments.map((segment,index)=>[segment,index])),prefetchedHours=new Set<string>();
   const stream=new ReadableStream<Uint8Array>({
     async start(controller){
       let closed=false,lastProgress=0,from=Infinity,to=-Infinity;
@@ -35,14 +34,6 @@ export async function POST(request:Request) {
       const send=(value:unknown)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(value)+'\n'));};
       try{
         const result=await integrate(segments,vesselProfile,start,async(segment,time)=>{
-          // Warm the next hourly time slab at the same route point while the
-          // current step converges. Prefetched weather is only cached; integrate
-          // still samples the exact converged timestamp before using a result.
-          const hour=Math.floor(time/3600000),key=indexBySegment.get(segment)+'|'+hour;
-          if(!prefetchedHours.has(key)){
-            prefetchedHours.add(key);
-            void sampleWeather(origin,{lat:segment.lat,lon:segment.lon,timestamp:new Date(time+3600000).toISOString()},{includePressure:false}).catch(()=>{});
-          }
           const point=await sampleWeather(origin,{lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()},{includePressure:false});
           if(!point.complete)throw Object.assign(Error('Cuaca belum lengkap: '+point.missing.join(', ')+'. '+point.warnings.join(' ')),{code:'FORECAST_MISSING'});
           const w=point.weather,provenance=[w.windSource,w.waveSource,w.currentSource];

@@ -3,7 +3,7 @@ import { getChatGPTUser } from '../../chatgpt-auth';
 import { pmlFleet } from '../../../lib/pml-fleet';
 import { evaluate } from '../../../public/voyage-core.js';
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
-async function access(){const user=await getChatGPTUser();return user&&(env.PML_FLEET_USERS||'').split(',').map(s=>s.trim().toLowerCase()).includes(user.email.toLowerCase())?user:null;}
+async function access(){const user=await getChatGPTUser();if(!user)return null;const email=user.email.toLowerCase();const fleetUsers=(env.PML_FLEET_USERS||'').split(',').map(s=>s.trim().toLowerCase());const voyageAdmins=(env.PML_VOYAGE_ADMIN_EMAIL||'').split(',').map(s=>s.trim().toLowerCase());return fleetUsers.includes(email)||voyageAdmins.includes(email)?user:null;}
 export async function GET(req?:Request){
  try{
  const canEdit=!!await access(),q=req?new URL(req.url).searchParams:null,id=q?.get('vesselId');

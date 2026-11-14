@@ -230,6 +230,7 @@
     const title = document.createElement('h4');
     title.textContent = 'Ringkasan riwayat AIS';
     heading.append(title, button('Ekspor Excel', () => exportHistoryExcel(vessel)));
+    heading.append(button('Cuaca aktual sepanjang track', () => loadTrackWeather(vessel, section)));
     section.append(heading);
 
     const distanceNm = points.slice(1).reduce((sum, point, i) =>
@@ -285,11 +286,11 @@
       if (!disclosure.open || disclosure.dataset.loaded) return;
       const rows = document.createElement('table');
       rows.className = 'fleet-history-table';
-      rows.innerHTML = '<thead><tr><th>No.</th><th>Waktu WIB</th><th>Latitude</th><th>Longitude</th><th>SOG</th><th>Heading</th></tr></thead>';
+      rows.innerHTML = '<thead><tr><th>No.</th><th>Waktu WIB</th><th>Latitude</th><th>Longitude</th><th>SOG</th><th>Heading</th><th>Angin kn</th><th>Angin °</th><th>Gelombang m</th><th>Periode s</th><th>Arus kn</th><th>Arus °</th></tr></thead>';
       const body = rows.createTBody();
       points.forEach((point, i) => {
         const row = body.insertRow();
-        [String(i + 1), wib(point.timestamp), Number(point.lat).toFixed(5), Number(point.lon).toFixed(5), unit(point.speed, ' kn'), unit(point.heading, '°')]
+        [String(i + 1), wib(point.timestamp), Number(point.lat).toFixed(5), Number(point.lon).toFixed(5), unit(point.speed, ' kn'), unit(point.heading, '°'), weatherCell(point.historicalWeather?.windSpeed), weatherCell(point.historicalWeather?.windDirection), weatherCell(point.historicalWeather?.waveHeight), weatherCell(point.historicalWeather?.wavePeriod), weatherCell(point.historicalWeather?.currentSpeed), weatherCell(point.historicalWeather?.currentDirection)]
           .forEach(value => { row.insertCell().textContent = value; });
       });
       disclosure.append(tableScroll(rows));
@@ -297,6 +298,30 @@
     });
     section.append(disclosure);
     container.append(section);
+  }
+
+  const weatherCell = value => Number.isFinite(value) ? Number(value).toFixed(1) : '—';
+  async function loadTrackWeather(vessel, section) {
+    const points = vessel.track || [];
+    if (!points.length) return;
+    const action = [...section.querySelectorAll('button')].find(b => b.textContent.includes('Cuaca aktual sepanjang track'));
+    if (action) { action.disabled = true; action.textContent = 'Mengambil cuaca…'; }
+    let output = section.querySelector('.fleet-track-weather');
+    if (!output) { output = document.createElement('div'); output.className = 'fleet-track-weather'; section.append(output); }
+    output.textContent = 'Mencocokkan cuaca model dengan waktu dan posisi laporan AIS…';
+    try {
+      const maxPoints = 120, sampled = points.length <= maxPoints ? points : Array.from({length:maxPoints}, (_,i) => points[Math.round(i*(points.length-1)/(maxPoints-1))]);
+      const response = await fetch('/api/weather-track', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points:sampled.map(p=>({timestamp:p.timestamp,lat:p.lat,lon:p.lon,speed:p.speed,heading:p.heading}))})});
+      const data = await response.json(); if (!response.ok) throw Error(data.message || 'Cuaca historis gagal dimuat.');
+      const byKey = new Map(data.points.map(p => [`${p.timestamp}|${Number(p.lat).toFixed(4)}|${Number(p.lon).toFixed(4)}`,p.weather]));
+      points.forEach(p => { const key=`${new Date(p.timestamp).toISOString()}|${Number(p.lat).toFixed(4)}|${Number(p.lon).toFixed(4)}`;if(byKey.has(key))p.historicalWeather=byKey.get(key); });
+      const table=document.createElement('table');table.className='fleet-history-table';table.innerHTML='<thead><tr><th>Waktu WIB</th><th>Posisi AIS</th><th>SOG</th><th>Angin</th><th>Gelombang</th><th>Arus</th></tr></thead>';
+      const body=table.createTBody();
+      data.points.forEach((p,i)=>{const row=body.insertRow();[wib(p.timestamp),`${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`,unit(p.speed,' kn'),p.weather.windSpeed==null?'—':`${weatherCell(p.weather.windSpeed)} kn · ${weatherCell(p.weather.windDirection)}°`,p.weather.waveHeight==null?'—':`${weatherCell(p.weather.waveHeight)} m · ${weatherCell(p.weather.wavePeriod)} s · ${weatherCell(p.weather.waveDirection)}°`,p.weather.currentSpeed==null?'—':`${weatherCell(p.weather.currentSpeed)} kn · ${weatherCell(p.weather.currentDirection)}°`].forEach(value=>row.insertCell().textContent=value);row.title='Klik untuk melihat titik AIS di peta';row.tabIndex=0;row.onclick=()=>{const pnt=points.find(x=>new Date(x.timestamp).toISOString()===p.timestamp&&Number(x.lat).toFixed(4)===Number(p.lat).toFixed(4)&&Number(x.lon).toFixed(4)===Number(p.lon).toFixed(4));if(pnt)show(vessel,points.indexOf(pnt),'Data');};});
+      const note=document.createElement('p');note.textContent=`${data.source}. Nilai model/reanalisis per jam terdekat dengan waktu AIS, bukan sensor cuaca di kapal.${points.length>sampled.length?` Menampilkan ${sampled.length} titik sampel dari ${points.length} laporan AIS.`:''}${data.warnings?.length?' '+data.warnings.join(' '):''}`;
+      output.replaceChildren(note,tableScroll(table));
+      if(action){action.textContent='Perbarui cuaca historis';action.disabled=false;}
+    } catch(error) { output.textContent=error.message || 'Cuaca historis gagal dimuat.';if(action){action.textContent='Coba cuaca historis lagi';action.disabled=false;} }
   }
 
   function historyPeriodLabel() {
@@ -330,10 +355,10 @@
     for (const [dayKey, day] of days) dailyRows.push([dayKey, day.count, day.distance,
       day.speeds.length ? day.speeds.reduce((sum, value) => sum + value, 0) / day.speeds.length : '',
       day.speeds.length ? day.speeds.reduce((max, value) => Math.max(max, value), -Infinity) : '', wib(day.first), wib(day.last)]);
-    const detailRows = [['No.', 'Waktu laporan WIB', 'Latitude', 'Longitude', 'SOG (kn)', 'Heading (°)', 'Jarak dari titik sebelumnya (NM)']];
+    const detailRows = [['No.', 'Waktu laporan WIB', 'Latitude', 'Longitude', 'SOG (kn)', 'Heading (°)', 'Jarak dari titik sebelumnya (NM)', 'Angin (kn)', 'Arah angin (°)', 'Gelombang (m)', 'Arah gelombang (°)', 'Periode gelombang (s)', 'Arus (kn)', 'Arah arus (°)']];
     points.forEach((point, i) => detailRows.push([i + 1, wib(point.timestamp), Number(point.lat), Number(point.lon),
       point.speed == null ? '' : Number(point.speed), point.heading == null ? '' : Number(point.heading),
-      i ? distance(points[i - 1], point) : 0]));
+      i ? distance(points[i - 1], point) : 0, point.historicalWeather?.windSpeed??'',point.historicalWeather?.windDirection??'',point.historicalWeather?.waveHeight??'',point.historicalWeather?.waveDirection??'',point.historicalWeather?.wavePeriod??'',point.historicalWeather?.currentSpeed??'',point.historicalWeather?.currentDirection??'']));
     const summaryRows = [['Ringkasan tracking kapal', 'Nilai'], ['Kapal', `${vessel.name} (${vessel.id})`], ['Periode', historyPeriodLabel()],
       ['Jumlah laporan AIS', points.length], ['Jarak jejak total (NM)', points.slice(1).reduce((sum, point, i) => sum + distance(points[i], point), 0)],
       ['Rata-rata SOG (kn)', avgSpeed], ['SOG maksimum (kn)', maxSpeed], ['Laporan pertama WIB', wib(points[0].timestamp)], ['Laporan terakhir WIB', wib(points.at(-1).timestamp)]];

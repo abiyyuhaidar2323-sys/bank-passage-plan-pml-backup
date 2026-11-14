@@ -44,9 +44,10 @@
 .fleet-history-points{margin-top:8px;padding:6px;border:1px solid #dce6f2;border-radius:7px}
 .fleet-history-points>summary{cursor:pointer;font-weight:700;color:#174c83}
 .fleet-history-points .fleet-history-scroll{max-height:260px;overflow:auto}
-.fleet-history-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fleet-history-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .fleet-history-heading h4{margin:4px 0}
 .fleet-history-heading button{flex:0 0 auto;background:#174c83;color:#fff;border-color:#174c83}
+.fleet-track-weather{margin-top:9px;padding:8px;border:1px solid #c8d8e8;border-radius:8px;background:#f7fbff}.fleet-track-weather>p{font-size:11px;line-height:1.45;color:#425466}.fleet-track-weather .fleet-history-table{min-width:720px}
 .map-tool-panel{position:absolute;z-index:690;left:14px;bottom:112px;max-width:calc(100% - 28px);background:#fff;padding:8px;border:1px solid #c7d5e7;border-radius:8px}
 #measure-result{display:block;max-height:120px;overflow:auto;margin-bottom:5px}
 

@@ -34,6 +34,16 @@
 #fleet-detail td,#fleet-detail th{padding:5px;text-align:left;border-bottom:1px solid #dce6f2}
 #fleet-detail h3{margin:4px 0 8px}
 #fleet-detail button{font-size:11px;padding:4px;margin:3px 2px 0 0}
+.fleet-history{margin-top:12px;padding-top:8px;border-top:1px solid #dce6f2}
+.fleet-history h4{margin:8px 0 5px;font-size:12px;color:#173b59}
+.fleet-history-scroll{max-width:100%;overflow:auto;overscroll-behavior-x:contain;border:1px solid #e1e9f3;border-radius:7px;margin:5px 0}
+#fleet-detail .fleet-history-table{width:max-content;min-width:680px;font-size:10px}
+#fleet-detail .fleet-history-stats{min-width:840px}
+#fleet-detail .fleet-history-table th{position:sticky;top:0;background:#eef7fc;white-space:nowrap}
+#fleet-detail .fleet-history-table td{white-space:nowrap}
+.fleet-history-points{margin-top:8px;padding:6px;border:1px solid #dce6f2;border-radius:7px}
+.fleet-history-points>summary{cursor:pointer;font-weight:700;color:#174c83}
+.fleet-history-points .fleet-history-scroll{max-height:260px;overflow:auto}
 .map-tool-panel{position:absolute;z-index:690;left:14px;bottom:112px;max-width:calc(100% - 28px);background:#fff;padding:8px;border:1px solid #c7d5e7;border-radius:8px}
 #measure-result{display:block;max-height:120px;overflow:auto;margin-bottom:5px}
 
@@ -79,6 +89,9 @@
 .fleet-mini-popup #fleet-detail button{min-height:23px!important;height:auto!important;padding:3px 6px!important;font-size:10px!important;margin:2px!important;border-radius:6px!important}
 .fleet-mini-popup #fleet-detail td{padding:4px 2px!important;font-size:10px!important;line-height:1.25!important;overflow-wrap:anywhere}
 .fleet-mini-popup .fleet-detail-heading{margin-bottom:3px!important;gap:4px!important}
+.fleet-mini-popup #fleet-detail .fleet-history-table{min-width:680px!important}
+.fleet-mini-popup #fleet-detail .fleet-history-stats{min-width:840px!important}
+.fleet-mini-popup .fleet-history{margin-top:8px}
 
 /* Compact independent AIS toggle; CLS Fleet Tracking remains a separate control. */
 .fleet-controls{display:flex;align-items:center;gap:6px}

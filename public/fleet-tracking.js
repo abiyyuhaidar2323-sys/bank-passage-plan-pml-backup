@@ -132,6 +132,21 @@
           show(v, closest, tab);
         });
       }
+      const pointRenderer = L.canvas({ padding: .5 });
+      v.track.forEach((point, i) => {
+        const selectedPoint = i === index;
+        const marker = L.circleMarker([point.lat, point.lon], {
+          radius: selectedPoint ? 6 : 3.5,
+          color: selectedPoint ? '#8c2d0b' : '#d05219',
+          weight: selectedPoint ? 2 : 1,
+          fillColor: selectedPoint ? '#f27a32' : '#fff7ed',
+          fillOpacity: selectedPoint ? 1 : .95,
+          bubblingMouseEvents: false,
+          renderer: pointRenderer,
+        }).addTo(track);
+        marker.bindTooltip(`Laporan ${i + 1} · ${wib(point.timestamp)}`, { direction: 'top', opacity: .95 });
+        marker.on('click', () => show(v, i, tab));
+      });
       L.circleMarker([p.lat, p.lon], { radius: 9, color: '#d05219', fillOpacity: 0, interactive: false }).addTo(track);
     }
     detail.hidden = false;
@@ -168,6 +183,7 @@
       row.insertCell().textContent = value;
     }
     detail.append(table);
+    appendHistorySummary(detail, v);
     if (tab === 'Data' || tab === 'Lokasi') detail.append(button('Salin koordinat', async () => {
       try { await navigator.clipboard.writeText(p.lat + ', ' + p.lon); toast('Koordinat disalin'); }
       catch { toast('Koordinat desimal ' + p.lat + ', ' + p.lon); }
@@ -184,6 +200,95 @@
     L.DomEvent.disableClickPropagation(detail);
     L.DomEvent.disableScrollPropagation(detail);
     window.PMLVoyage?.select(v, index, detail);
+  }
+
+  function appendHistorySummary(container, vessel) {
+    const points = vessel.track || [];
+    if (!points.length) return;
+    const section = document.createElement('section');
+    section.className = 'fleet-history';
+    const heading = document.createElement('h4');
+    heading.textContent = 'Ringkasan riwayat AIS';
+    section.append(heading);
+
+    const distanceNm = points.slice(1).reduce((sum, point, i) =>
+      sum + map.distance([points[i].lat, points[i].lon], [point.lat, point.lon]) / 1852, 0);
+    const speeds = points.map(point => Number(point.speed)).filter(speed => Number.isFinite(speed) && speed >= 0);
+    const selectedMode = mode.value;
+    const periodInputs = [...el('period').querySelectorAll('input')].map(input => input.value);
+    const periodText = selectedMode === 'last' ? 'Posisi terakhir'
+      : selectedMode === 'hours' ? `${periodInputs[0] || 1} jam terakhir`
+      : selectedMode === 'daily' ? `${periodInputs[0] || '—'} WIB`
+      : selectedMode === 'monthly' ? `${periodInputs[0] || '—'} WIB`
+      : `${periodInputs[0] || '—'} s.d. ${periodInputs[1] || '—'} WIB`;
+    const avgSpeed = speeds.length ? speeds.reduce((sum, speed) => sum + speed, 0) / speeds.length : null;
+    const stats = document.createElement('table');
+    stats.className = 'fleet-history-table fleet-history-stats';
+    stats.innerHTML = '<thead><tr><th>Periode</th><th>Jumlah laporan</th><th>Jarak jejak</th><th>Rata-rata SOG</th><th>SOG maksimum</th><th>Waktu data</th></tr></thead>';
+    const statsBody = stats.createTBody(), statsRow = statsBody.insertRow();
+    [periodText, String(points.length), `${distanceNm.toFixed(2)} NM`, avgSpeed == null ? 'N/A' : `${avgSpeed.toFixed(2)} kn`,
+      speeds.length ? `${speeds.reduce((max, speed) => Math.max(max, speed), -Infinity).toFixed(2)} kn` : 'N/A', `${wib(points[0].timestamp)} – ${wib(points.at(-1).timestamp)}`]
+      .forEach(value => { statsRow.insertCell().textContent = value; });
+    section.append(tableScroll(stats));
+
+    const days = new Map();
+    points.forEach((point, i) => {
+      const local = new Date(Date.parse(point.timestamp) + 7 * 3600000);
+      const key = local.toISOString().slice(0, 10);
+      let day = days.get(key);
+      if (!day) days.set(key, day = { count: 0, distance: 0, speeds: [], first: point.timestamp, last: point.timestamp });
+      day.count++;
+      day.last = point.timestamp;
+      if (i) {
+        const previousDay = new Date(Date.parse(points[i - 1].timestamp) + 7 * 3600000).toISOString().slice(0, 10);
+        if (previousDay === key) day.distance += map.distance([points[i - 1].lat, points[i - 1].lon], [point.lat, point.lon]) / 1852;
+      }
+      const speed = Number(point.speed);
+      if (Number.isFinite(speed) && speed >= 0) day.speeds.push(speed);
+    });
+    const recap = document.createElement('table');
+    recap.className = 'fleet-history-table';
+    recap.innerHTML = '<thead><tr><th>Tanggal WIB</th><th>Laporan</th><th>Jarak</th><th>Rata-rata SOG</th><th>SOG maks.</th><th>Waktu awal – akhir</th></tr></thead>';
+    const recapBody = recap.createTBody();
+    for (const [dayKey, day] of days) {
+      const row = recapBody.insertRow();
+      const avg = day.speeds.length ? day.speeds.reduce((sum, speed) => sum + speed, 0) / day.speeds.length : null;
+      [dayKey, String(day.count), `${day.distance.toFixed(2)} NM`, avg == null ? 'N/A' : `${avg.toFixed(2)} kn`,
+        day.speeds.length ? `${day.speeds.reduce((max, speed) => Math.max(max, speed), -Infinity).toFixed(2)} kn` : 'N/A', `${wib(day.first)} – ${wib(day.last)}`]
+        .forEach(value => { row.insertCell().textContent = value; });
+    }
+    const recapTitle = document.createElement('h4');
+    recapTitle.textContent = 'Rekap per hari (WIB)';
+    section.append(recapTitle, tableScroll(recap));
+
+    const disclosure = document.createElement('details');
+    disclosure.className = 'fleet-history-points';
+    const summary = document.createElement('summary');
+    summary.textContent = `Detail semua titik AIS (${points.length})`;
+    disclosure.append(summary);
+    disclosure.addEventListener('toggle', () => {
+      if (!disclosure.open || disclosure.dataset.loaded) return;
+      const rows = document.createElement('table');
+      rows.className = 'fleet-history-table';
+      rows.innerHTML = '<thead><tr><th>No.</th><th>Waktu WIB</th><th>Latitude</th><th>Longitude</th><th>SOG</th><th>Heading</th></tr></thead>';
+      const body = rows.createTBody();
+      points.forEach((point, i) => {
+        const row = body.insertRow();
+        [String(i + 1), wib(point.timestamp), Number(point.lat).toFixed(5), Number(point.lon).toFixed(5), unit(point.speed, ' kn'), unit(point.heading, '°')]
+          .forEach(value => { row.insertCell().textContent = value; });
+      });
+      disclosure.append(tableScroll(rows));
+      disclosure.dataset.loaded = 'true';
+    });
+    section.append(disclosure);
+    container.append(section);
+  }
+
+  function tableScroll(table) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'fleet-history-scroll';
+    wrapper.append(table);
+    return wrapper;
   }
 
   function period() {

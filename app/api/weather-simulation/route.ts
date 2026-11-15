@@ -35,14 +35,14 @@ export async function POST(request:Request) {
       const sources=new Set<string>();
       const send=(value:unknown)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(value)+'\n'));};
       try{
-        const aisContext={chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true};
+        const aisContext={chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true,coastalWave:true};
         const result=await integrate(segments,vesselProfile,start,async(segment,time)=>{
           const point=await sampleWeather(origin,{lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()},{includePressure:false,aisContext});
           if(!point.complete)throw Object.assign(Error('Cuaca belum lengkap: '+point.missing.join(', ')+(point.warnings.length?' · '+point.warnings.join(' · '):'')),{code:'FORECAST_MISSING',sampleTime:time});
           const w=point.weather,provenance=[w.windSource,w.waveSource,w.currentSource];
           for(const source of provenance){if(source?.source)sources.add(source.source);if(Number.isFinite(source?.from))from=Math.min(from,source.from);if(Number.isFinite(source?.to))to=Math.max(to,source.to);}
           return {wind:w.windSpeed,windFrom:w.windDirection,wave:w.waveHeight,waveFrom:w.waveDirection,
-            period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection,windSource:w.windSource?.source,
+            period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection,windSource:w.windSource?.source,waveSource:w.waveSource,
             slotFrom:Math.min(...provenance.map(x=>x?.from??Infinity)),slotTo:Math.max(...provenance.map(x=>x?.to??-Infinity))};
         },request.signal,(done,total)=>{
           if(done>lastProgress){send({type:'progress',done,total});lastProgress=done;}

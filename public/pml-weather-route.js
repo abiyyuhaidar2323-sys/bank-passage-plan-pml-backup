@@ -1,4 +1,4 @@
-import {fetchWeatherBatch} from './weather-eta-api.js?v=19';
+import {fetchWeatherBatch} from './weather-eta-api.js?v=20';
 import {splitRoute} from './weather-eta-core.js?v=6';
 
 export async function routeWeather(points, {start,speed,interval,signal,onProgress}) {
@@ -17,17 +17,25 @@ export async function routeWeather(points, {start,speed,interval,signal,onProgre
       const eta=start+row.distance/speed*3600000;
       return {...row,eta,timestamp:new Date(eta).toISOString()};
     });
-    const results=await fetchWeatherBatch(batch.map(({lat,lon,timestamp})=>({lat,lon,timestamp})),signal);
+    let results;
+    try{
+      results=await fetchWeatherBatch(batch.map(({lat,lon,timestamp})=>({lat,lon,timestamp})),signal,{allowPartial:true});
+    }catch(error){
+      signal.throwIfAborted();
+      results=batch.map(()=>({weather:{},warnings:[error.message]}));
+    }
     signal.throwIfAborted();
     results.forEach((result,index)=>{
-      const row=batch[index],w=result.weather,source=x=>x?.source||'Open-Meteo';
-      const state=row.eta<Date.now()-5*86400000?'Arsip':'Prakiraan';
+      const row=batch[index],w=result.weather,source=x=>x?.source||'PML Weather';
       const data=[
-        {magnitude:w.windSpeed,direction:w.windDirection,period:null,source:source(w.windSource),state,ageHours:null,at:row.eta},
-        {magnitude:w.waveHeight,direction:w.waveDirection,period:w.wavePeriod,source:source(w.waveSource),state,ageHours:null,at:row.eta},
-        {magnitude:w.currentSpeed,direction:w.currentDirection,period:null,source:source(w.currentSource),state,ageHours:null,at:row.eta},
-      ];
-      output.push({...row,data});onProgress?.(output.length,samples.length);
+        [w.windSpeed,w.windDirection,null,w.windSource],
+        [w.waveHeight,w.waveDirection,w.wavePeriod,w.waveSource],
+        [w.currentSpeed,w.currentDirection,null,w.currentSource],
+      ].map(([magnitude,direction,period,provenance])=>
+        Number.isFinite(magnitude)&&Number.isFinite(direction)?{magnitude,direction,period:period??null,
+          source:source(provenance),state:row.eta>=Date.now()||/prakiraan/i.test(source(provenance))?'Prakiraan':'Riwayat',
+          ageHours:null,at:row.eta}:null);
+      output.push({...row,data,issues:result.warnings??[]});onProgress?.(output.length,samples.length);
     });
   }
   return output;

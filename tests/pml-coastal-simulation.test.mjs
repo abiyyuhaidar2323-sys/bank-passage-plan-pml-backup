@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import {test} from 'node:test';
+
+const stubs={
+ 'cloudflare:workers':'export const env={};',
+ 'ecmwf-wind/route.ts':`export function GET(req){
+   return new URL(req.url).searchParams.has('step')?new Response(new Uint8Array(16)):
+     Response.json({run:Date.parse('2026-11-15T12:00Z'),steps:[0,3,6,9,12,15,18,21,24]});
+ }`,
+ 'blosc.mjs':'export default class {async decode(raw){return new Uint8Array(new Float32Array([raw[12]===255?NaN:raw[12]]).buffer)}}',
+ '/wind.mjs':'export function windGrid(){return {lat0:-7,lon0:113,latStep:1,lonStep:1,width:1,data:[0,3,0,0]}}',
+ 'marine-grid/route.ts':`export function GET(req){
+   const p=new URL(req.url).searchParams, kind=p.get('kind');
+   if(p.has('mode')){
+     const raw=new Uint8Array(16);
+     new DataView(raw.buffer).setUint32(4,4,true);
+     const [,y,x]=p.get('key').split('.').map(Number);
+     raw[12]=kind==='wave'?(x===6&&y===4?1:255):0;
+     return new Response(raw);
+   }
+   const min=Date.parse('2026-11-13T00:00Z'),step=3600000;
+   const names={wind:['eastward_wind','northward_wind'],wave:['VHM0','VMDR','VTM10'],current:['uo','vo']}[kind];
+   return Response.json({base:'fixture/'+kind,coords:{
+     time:{coords:{min,max:min+step*80,step}},latitude:{coords:{min:-7.5,step:1/12}},longitude:{coords:{min:112+1/3,step:1/12}}
+   },variables:Object.fromEntries(names.map(n=>[n,{dimensions:['time','latitude','longitude'],shape:[81,9,9],chunks:[1,1,1],dtype:'<f4'}]))});
+ }`
+};
+registerHooks({resolve(specifier,context,next){
+ const key=Object.keys(stubs).find(k=>specifier.endsWith(k));
+ return key?{url:'data:text/javascript,'+encodeURIComponent(stubs[key]),shortCircuit:true}:next(specifier,context);
+}});
+
+const {POST}=await import('../app/api/weather-simulation/route.ts');
+const {sampleWeather}=await import('../lib/weather/pandu.mjs');
+const {connectedWater,coastalWaveCells}=await import('../lib/weather/coastal-wave.mjs');
+const {routeWeather}=await import('../public/pml-weather-route.js');
+const wilmar={lat:-7.1610,lon:112.6754};
+const timestamp='2026-11-16T00:00:00+07:00';
+const mask=readFileSync(new URL('../public/land.json.gz',import.meta.url));
+
+test('coastal wave fallback uses the same UTC sample, guards land crossings and labels the distance',async(t)=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-11-15T16:55Z'));
+ t.mock.method(globalThis,'fetch',async url=>{
+   assert.equal(new URL(url).pathname,'/land.json.gz');
+   return new Response(mask);
+ });
+ const context=coastalWave=>({chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true,coastalWave});
+ const regular=await sampleWeather('https://pml.test',{...wilmar,timestamp},{aisContext:context(false)});
+ assert.equal(regular.weather.waveHeight,null);
+ const fallback=await sampleWeather('https://pml.test',{...wilmar,timestamp},{aisContext:context(true)});
+ assert.equal(fallback.complete,true);
+ assert.equal(fallback.weather.waveSource.estimate,'Estimasi dari grid laut terdekat');
+ assert.equal(fallback.weather.waveSource.gridOffsetNm.toFixed(2),'9.41');
+ assert.equal(fallback.weather.waveSource.from,Date.parse(timestamp));
+ const barrier={features:[{geometry:{type:'Polygon',coordinates:[[[.03,-1],[.04,-1],[.04,1],[.03,1],[.03,-1]]]}}]};
+ assert.equal(connectedWater(barrier,{lat:0,lon:0},{lat:0,lon:.08}),false);
+ assert.equal(coastalWaveCells({lat:0,lon:0},[[0,0]],[[0,.2]]).length,0);
+ const segment={...wilmar,course:90,dist:1,total:1,waypoint:'LUMPUR',end:true,start:wilmar,endPoint:{...wilmar,lon:wilmar.lon+.016}};
+ async function run(start){
+   const res=await POST(new Request('https://pml.test/api/weather-simulation',{method:'POST',
+     body:JSON.stringify({segments:[segment],start,profile:{condition:'loaded',baseline:3.4,vessel:'Tug-Barge',method:'ADITIF'}})}));
+   assert.equal(res.status,200);
+   return (await res.text()).trim().split('\n').map(JSON.parse).at(-1);
+ }
+ const historical=await run('2026-11-14T00:00Z');
+ assert.equal(historical.result.complete,true);
+ assert.ok(historical.metadata.sources.includes('Copernicus Marine Wind NRT'));
+ const crossing=await run('2026-11-15T16:46Z');
+ assert.equal(crossing.result.complete,true);
+ assert.ok(crossing.metadata.sources.includes('Copernicus Marine Wind NRT'));
+ assert.ok(crossing.metadata.sources.includes('Prakiraan ECMWF IFS'));
+ const beyond=await run('2026-11-20T00:00Z');
+ assert.equal(beyond.result.complete,false);
+ assert.match(beyond.result.reason,/Gelombang/);
+});
+
+test('route check uses PML, fixed-speed timestamps and per-point partial results',async(t)=>{
+ t.mock.method(globalThis,'fetch',async(path,options)=>{
+   assert.equal(path,'/api/weather-batch');
+   const request=JSON.parse(options.body);
+   assert.equal(request.mode,'route-check');
+   return Response.json({points:request.points.map((point,i)=>i?
+     {weather:{},warnings:['Gelombang tidak tersedia']}:
+     {weather:{windSpeed:3,windDirection:220,windSource:{source:'Prakiraan ECMWF IFS'}}})});
+ });
+ const rows=await routeWeather([{lat:-4,lon:113,name:'A'},{lat:-4,lon:113.1,name:'B'}],
+   {start:Date.parse(timestamp),speed:4,interval:20,signal:new AbortController().signal});
+ assert.equal(rows[1].eta,rows[0].eta+rows[1].distance/4*3600000);
+ assert.equal(rows[0].data[0].source,'Prakiraan ECMWF IFS');
+ assert.equal(rows[1].data[1],null);
+ assert.deepEqual(rows[1].issues,['Gelombang tidak tersedia']);
+});

@@ -4,11 +4,12 @@ const numeric=value=>value===null||value===undefined||value===''?null:Number.isF
 const angle=(a,b,w)=>(a+w*((b-a+540)%360-180)+360)%360;
 function unit(value,source,target){if(!Number.isFinite(value))return null;const name=String(source||'').toLowerCase();if(target==='kn'){if(name.includes('km/h'))return value/1.852;if(name.includes('m/s'))return value*1.943844492;if(name.includes('mph'))return value*.868976242;}return value;}
 function rows(data,count){const list=Array.isArray(data)?data:[data];if(list.length!==count)throw Error('Open-Meteo mengembalikan jumlah lokasi yang tidak lengkap.');return list;}
-async function json(url,signal,ttl){
- const key=String(url),hit=cache.get(key);if(hit&&hit.until>Date.now())return hit.data;if(pending.has(key))return pending.get(key);
+async function json(url,signal,ttl,sharePending=true){
+ const key=String(url),hit=cache.get(key);if(hit&&hit.until>Date.now())return hit.data;if(sharePending&&pending.has(key))return pending.get(key);
  const job=(async()=>{const response=await fetch(url,{signal,headers:{Accept:'application/json'}}),data=await response.json().catch(()=>null);
   if(!response.ok){const error=Error('Open-Meteo HTTP '+response.status+(data?.reason?' · '+data.reason:''));error.status=response.status;throw error;}
   cache.set(key,{data,until:Date.now()+(ttl??(key.includes('models=')?24*HOUR:10*60000))});return data;})();
+ if(!sharePending)return job;
  pending.set(key,job);try{return await job;}finally{pending.delete(key);}
 }
 function at(row,time,names){
@@ -52,7 +53,7 @@ export async function createOpenMeteoSampler(points,{from,to,signal}={}){
 async function proxy(path,points,signal){const response=await fetch(path,{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({points})}),data=await response.json();if(!response.ok)throw Error(data.message||'Fallback server Open-Meteo gagal.');return data.points;}
 
 // Dedicated route simulation sampler, shared by the browser and its server fallback.
-export function createSimulationSampler(points,{from,to,signal,now=Date.now()}){
+export function createSimulationSampler(points,{from,to,signal,now=Date.now(),sharePending=true}){
  const utcDay=time=>Math.floor(time/DAY)*DAY;
  const today=utcDay(now),archiveThrough=today-6*DAY,first=utcDay(from-HOUR),last=utcDay(to+HOUR);
  if(!points.length||!Number.isFinite(first)||!Number.isFinite(last)||from>to)
@@ -80,7 +81,7 @@ export function createSimulationSampler(points,{from,to,signal,now=Date.now()}){
    if(!requests.has(key)){
     const timeout=AbortSignal.timeout(15000);
     const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
-    requests.set(key,json(url,requestSignal,10*60000).then(data=>rows(data,points.length)));
+    requests.set(key,json(url,requestSignal,10*60000,sharePending).then(data=>rows(data,points.length)));
    }
    const row=(await requests.get(key))[index.get(point)];
    const slot=at(row,time,fields);
@@ -107,13 +108,12 @@ export function createSimulationSampler(points,{from,to,signal,now=Date.now()}){
    const required=[['wind_speed_10m','wind_direction_10m'],['wave_height','wave_direction'],['ocean_current_velocity','ocean_current_direction']];
    const missing=results.flatMap((result,i)=>result.status==='rejected'?[result.reason.message]:
     required[i].some(key=>!Number.isFinite(result.value.values[key]))?[labels[i]+' tidak tersedia']:[]);
-   if(missing.length)return {complete:false,missing};
-   const [w,g,c]=results.map(result=>result.value);
-   return {complete:true,missing:[],weather:{
-    windSpeed:w.values.wind_speed_10m,windDirection:w.values.wind_direction_10m,
-    waveHeight:g.values.wave_height,waveDirection:g.values.wave_direction,wavePeriod:g.values.wave_period,
-    currentSpeed:c.values.ocean_current_velocity,currentDirection:c.values.ocean_current_direction,
-    windSource:w.provenance,waveSource:g.provenance,currentSource:c.provenance
+   const [w,g,c]=results.map(result=>result.status==='fulfilled'?result.value:null);
+   return {complete:!missing.length,missing,weather:{
+    windSpeed:w?.values.wind_speed_10m??null,windDirection:w?.values.wind_direction_10m??null,
+    waveHeight:g?.values.wave_height??null,waveDirection:g?.values.wave_direction??null,wavePeriod:g?.values.wave_period??null,
+    currentSpeed:c?.values.ocean_current_velocity??null,currentDirection:c?.values.ocean_current_direction??null,
+    windSource:w?.provenance,currentSource:c?.provenance,waveSource:g?.provenance
    }};
   }
  };
@@ -128,3 +128,31 @@ export async function openMeteoBatch(points,signal){
   }catch(serverError){throw Error('Browser Open-Meteo: '+error.message+' · Server Open-Meteo: '+serverError.message);}}
 }
 export async function openMeteoPoint(point,time,signal){return (await openMeteoBatch([{...point,timestamp:new Date(time).toISOString()}],signal))[0];}
+
+export async function sampleAisWeather(points,{signal,now=Date.now()}={}){
+ const valid=points.filter(point=>Number.isFinite(Date.parse(point.timestamp))&&
+  Number.isFinite(point.lat)&&Math.abs(point.lat)<=85&&Number.isFinite(point.lon)&&Math.abs(point.lon)<=180);
+ if(!valid.length)return points.map(invalidAisWeather);
+ const times=valid.map(point=>Date.parse(point.timestamp));
+ const sampler=createSimulationSampler(valid,{
+  from:Math.min(...times),to:Math.max(...times),now,signal,sharePending:false
+ });
+ const accepted=new Set(valid);
+ return Promise.all(points.map(async point=>accepted.has(point)?
+  {...point,...await sampler.sample(point,Date.parse(point.timestamp))}:invalidAisWeather(point)));
+}
+
+function invalidAisWeather(point){
+ return {...point,complete:false,weather:{},missing:['Waktu atau koordinat AIS tidak valid']};
+}
+
+export async function fetchAisWeather(points){
+ const direct=await sampleAisWeather(points);
+ const retry=direct.filter(row=>!row.complete&&row.missing.some(reason=>/HTTP |fetch|network|load failed|abort|timeout/i.test(reason)));
+ if(!retry.length)return direct;
+ try{
+  const fallback=await proxy('/api/openmeteo-ais',retry.map(({weather,missing,complete,...point})=>point));
+  const recovered=new Map(fallback.filter(row=>row.complete).map(row=>[row.trackIndex,row]));
+  return direct.map(row=>recovered.get(row.trackIndex)??row);
+ }catch{return direct;}
+}

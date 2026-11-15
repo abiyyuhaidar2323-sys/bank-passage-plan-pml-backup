@@ -1,4 +1,4 @@
-import {openMeteoBatch,openMeteoPoint} from './openmeteo-pandu.js?v=1';
+import {openMeteoBatch,openMeteoPoint} from './openmeteo-pandu.js?v=2';
 
 export function toSimulationWeather(data){
  const w=data.weather,provenance=[w.windSource,w.waveSource,w.currentSource];

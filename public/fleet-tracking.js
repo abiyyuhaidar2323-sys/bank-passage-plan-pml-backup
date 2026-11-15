@@ -312,7 +312,7 @@
     output.textContent = 'Mencocokkan cuaca model dengan waktu dan posisi laporan AIS…';
     try {
       const data={points:[],warnings:[],source:'Open-Meteo Weather + Marine'};
-      const {fetchWeatherBatch}=await import('./weather-eta-api.js?v=13');
+      const {fetchWeatherBatch}=await import('./weather-eta-api.js?v=14');
       for(let start=0;start<points.length;start+=4){
         output.textContent=`Mencocokkan cuaca · ${start}/${points.length} laporan AIS`;
         const batch=points.slice(start,start+4).map((p,i)=>({timestamp:p.timestamp,lat:p.lat,lon:p.lon,

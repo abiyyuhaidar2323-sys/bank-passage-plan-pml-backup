@@ -31,7 +31,7 @@ async function serverChunk(payload,signal,onProgress){
   return {part,metadata};
 }
 async function runServerSimulation(segments,p,start,signal,onProgress){
- const chunkSize=8,rows=[],waypoints=[],hourly=[],sources=new Set(),totalDistance=segments.at(-1)?.total;let state=null,range=null,fetchedAt=null,last=null;
+ const chunkSize=16,rows=[],waypoints=[],hourly=[],sources=new Set(),totalDistance=segments.at(-1)?.total;let state=null,range=null,fetchedAt=null,last=null;
  for(let offset=0;offset<segments.length;offset+=chunkSize){
   const chunk=segments.slice(offset,offset+chunkSize),payload={segments:chunk,profile:{condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method},
    start:new Date(start).toISOString(),offset,totalSegments:segments.length,totalDistance,state};

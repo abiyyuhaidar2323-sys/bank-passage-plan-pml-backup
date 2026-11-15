@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-test('Pandu Cuaca batches locations into two Open-Meteo requests and interpolates exact time',async()=>{
+test('Pandu Cuaca batches Open-Meteo locations and interpolates exact time',async()=>{
   const saved=globalThis.fetch,calls=[];
   const times=[Date.UTC(2020,0,1)/1000,Date.UTC(2020,0,1,1)/1000];
   try{
@@ -32,6 +32,26 @@ test('Pandu Cuaca batches locations into two Open-Meteo requests and interpolate
     assert.equal(result.weather.wavePeriod,5);
     assert.equal(result.weather.currentSpeed,1.5);
     assert.equal(result.weather.currentDirection,100);
+  }finally{globalThis.fetch=saved;}
+});
+
+test('future wind automatically falls back to the official Open-Meteo GFS Ensemble API after HTTP 429',async()=>{
+  const saved=globalThis.fetch,calls=[],time=Date.now()+2*86400000;
+  try{
+    globalThis.fetch=async url=>{
+      const parsed=new URL(url);calls.push(parsed.hostname);
+      if(parsed.hostname==='api.open-meteo.com')return Response.json({reason:'Daily API request limit exceeded.'},{status:429});
+      const times=[Math.floor((time-3600000)/1000),Math.floor((time+3600000)/1000)];
+      if(parsed.hostname==='ensemble-api.open-meteo.com')return Response.json({latitude:-5,longitude:112,hourly_units:{wind_speed_10m:'kn'},hourly:{time:times,wind_speed_10m:[12,14],wind_direction_10m:[90,100]}});
+      return Response.json({latitude:-5,longitude:112,hourly_units:{ocean_current_velocity:'kn'},hourly:{time:times,wave_height:[1,1.2],wave_direction:[180,190],wave_period:[5,6],ocean_current_velocity:[1,1.2],ocean_current_direction:[45,55]}});
+    };
+    const {createOpenMeteoSampler}=await import('../lib/weather/openmeteo.mjs?unit-forecast-fallback');
+    const point={lat:-5,lon:112},sampler=await createOpenMeteoSampler([point],{from:time-3600000,to:time+3600000});
+    const result=await sampler.sample(point,time);
+    assert.equal(result.complete,true);
+    assert.equal(result.weather.windSource.source,'Open-Meteo · GFS Ensemble');
+    assert.ok(calls.includes('ensemble-api.open-meteo.com'));
+    assert.ok(calls.includes('marine-api.open-meteo.com'));
   }finally{globalThis.fetch=saved;}
 });
 

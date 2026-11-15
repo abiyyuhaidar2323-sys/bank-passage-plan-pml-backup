@@ -33,7 +33,8 @@ export async function createOpenMeteoSampler(points,{from,to,signal}={}){
  const marine=new URL('https://marine-api.open-meteo.com/v1/marine');
  Object.entries({...common,hourly:'wave_height,wave_direction,wave_period',wind_speed_unit:'kn',cell_selection:'sea',models:historical?'era5_ocean':'ncep_gfswave025'}).forEach(([k,v])=>marine.searchParams.set(k,v));
  const current=new URL('https://marine-api.open-meteo.com/v1/marine');
- Object.entries({...common,hourly:'ocean_current_velocity,ocean_current_direction',wind_speed_unit:'kn',cell_selection:'sea',models:'meteofrance_currents'}).forEach(([k,v])=>current.searchParams.set(k,v));
+ const currentRange=historical?common:{...common,start_date:day(Date.now()-HOUR)};
+ Object.entries({...currentRange,hourly:'ocean_current_velocity,ocean_current_direction',wind_speed_unit:'kn',cell_selection:'sea',models:'meteofrance_currents'}).forEach(([k,v])=>current.searchParams.set(k,v));
  let windFallback=false;const windJob=json(wind,signal).catch(error=>{if(!ensemble)throw error;windFallback=true;return json(ensemble,signal);});
  const [windData,marineData,currentData]=await Promise.all([windJob,json(marine,signal),json(current,signal)]);
  const winds=rows(windData,points.length),marines=rows(marineData,points.length),currents=rows(currentData,points.length),index=new Map(points.map((p,i)=>[p,i]));

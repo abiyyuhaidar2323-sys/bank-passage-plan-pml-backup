@@ -1,4 +1,4 @@
-import {fetchWeatherBatch} from './weather-eta-api.js?v=17';
+import {fetchWeatherBatch} from './weather-eta-api.js?v=18';
 import {splitRoute} from './weather-eta-core.js?v=6';
 
 export async function routeWeather(points, {start,speed,interval,signal,onProgress}) {

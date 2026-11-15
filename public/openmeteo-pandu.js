@@ -18,6 +18,8 @@ function at(row,time,names){
  return {values,from,to};
 }
 const source=(name,row,slot)=>({source:name,from:slot.from,to:slot.to,gridLat:row.latitude,gridLon:row.longitude});
+function currentAt(row,time,extend){const names={ocean_current_velocity:{target:'kn'},ocean_current_direction:{angle:true}},direct=at(row,time,names);if(Number.isFinite(direct?.values?.ocean_current_velocity)&&Number.isFinite(direct?.values?.ocean_current_direction))return direct;if(!extend)return direct;
+ const times=row?.hourly?.time||[],speed=row?.hourly?.ocean_current_velocity||[],direction=row?.hourly?.ocean_current_direction||[];let last=-1;for(let i=0;i<times.length;i++)if(Number.isFinite(numeric(speed[i]))&&Number.isFinite(numeric(direction[i])))last=i;if(last<1)return direct;const lastTime=Number(times[last])*1000;if(!Number.isFinite(lastTime)||time<=lastTime)return direct;const cycle=25*HOUR,delta=time-lastTime,shifted=lastTime-((cycle-(delta%cycle))%cycle),slot=at(row,shifted,names);return slot?{...slot,extrapolated:true,requestedTime:time}:direct;}
 export async function createOpenMeteoSampler(points,{from,to,signal}={}){
  if(!Array.isArray(points)||!points.length)throw Error('Titik Open-Meteo tidak tersedia.');
  const start=Number.isFinite(from)?from:Math.min(...points.map(p=>Date.parse(p.timestamp))),end=Number.isFinite(to)?to:Math.max(...points.map(p=>Date.parse(p.timestamp)));
@@ -29,20 +31,20 @@ export async function createOpenMeteoSampler(points,{from,to,signal}={}){
  const ensemble=historical?null:new URL('https://ensemble-api.open-meteo.com/v1/ensemble');
  if(ensemble)Object.entries({...common,hourly:'wind_speed_10m,wind_direction_10m',wind_speed_unit:'kn',models:'gfs_seamless'}).forEach(([k,v])=>ensemble.searchParams.set(k,v));
  const marine=new URL('https://marine-api.open-meteo.com/v1/marine');
- Object.entries({...common,hourly:historical?'wave_height,wave_direction,wave_period':'wave_height,wave_direction,wave_period,ocean_current_velocity,ocean_current_direction',wind_speed_unit:'kn',cell_selection:'sea',...(historical?{models:'era5_ocean'}:{})}).forEach(([k,v])=>marine.searchParams.set(k,v));
- const current=historical?new URL('https://marine-api.open-meteo.com/v1/marine'):marine;
- if(historical)Object.entries({...common,hourly:'ocean_current_velocity,ocean_current_direction',wind_speed_unit:'kn',cell_selection:'sea',models:'meteofrance_currents'}).forEach(([k,v])=>current.searchParams.set(k,v));
+ Object.entries({...common,hourly:'wave_height,wave_direction,wave_period',wind_speed_unit:'kn',cell_selection:'sea',models:historical?'era5_ocean':'ncep_gfswave025'}).forEach(([k,v])=>marine.searchParams.set(k,v));
+ const current=new URL('https://marine-api.open-meteo.com/v1/marine');
+ Object.entries({...common,hourly:'ocean_current_velocity,ocean_current_direction',wind_speed_unit:'kn',cell_selection:'sea',models:'meteofrance_currents'}).forEach(([k,v])=>current.searchParams.set(k,v));
  let windFallback=false;const windJob=json(wind,signal).catch(error=>{if(!ensemble)throw error;windFallback=true;return json(ensemble,signal);});
- const [windData,marineData,currentData]=await Promise.all([windJob,json(marine,signal),historical?json(current,signal):Promise.resolve(null)]);
- const winds=rows(windData,points.length),marines=rows(marineData,points.length),currents=historical?rows(currentData,points.length):marines,index=new Map(points.map((p,i)=>[p,i]));
- return {metadata:{range:{from:start,to:end},fetchedAt:Date.now(),locations:points.length,sources:historical?['Open-Meteo · ERA5','Open-Meteo Marine · ERA5-Ocean','Open-Meteo Marine · MeteoFrance Currents']:[windFallback?'Open-Meteo · GFS Ensemble':'Open-Meteo Forecast','Open-Meteo Marine']},async sample(point,time){
+ const [windData,marineData,currentData]=await Promise.all([windJob,json(marine,signal),json(current,signal)]);
+ const winds=rows(windData,points.length),marines=rows(marineData,points.length),currents=rows(currentData,points.length),index=new Map(points.map((p,i)=>[p,i]));
+ return {metadata:{range:{from:start,to:end},fetchedAt:Date.now(),locations:points.length,sources:historical?['Open-Meteo · ERA5','Open-Meteo Marine · ERA5-Ocean','Open-Meteo Marine · MeteoFrance Currents']:[windFallback?'Open-Meteo · GFS Ensemble':'Open-Meteo Forecast','Open-Meteo Marine · GFS Wave','Open-Meteo Marine · MeteoFrance Currents']},async sample(point,time){
   signal?.throwIfAborted?.();const i=index.get(point);if(i==null)throw Error('Titik Open-Meteo tidak dikenali.');
-  const windSlot=at(winds[i],time,{wind_speed_10m:{target:'kn'},wind_direction_10m:{angle:true}}),waveSlot=at(marines[i],time,{wave_height:{},wave_direction:{angle:true},wave_period:{}}),currentSlot=at(currents[i],time,{ocean_current_velocity:{target:'kn'},ocean_current_direction:{angle:true}});
+  const windSlot=at(winds[i],time,{wind_speed_10m:{target:'kn'},wind_direction_10m:{angle:true}}),waveSlot=at(marines[i],time,{wave_height:{},wave_direction:{angle:true},wave_period:{}}),currentSlot=currentAt(currents[i],time,!historical);
   if(!windSlot||!waveSlot||!currentSlot)throw Error('Slot waktu Open-Meteo tidak tersedia.');const w=windSlot.values,m={...waveSlot.values,...currentSlot.values};
   if(Number.isFinite(m.wave_height)&&m.wave_height<.01&&!Number.isFinite(m.wave_direction))m.wave_direction=0;if(Number.isFinite(m.ocean_current_velocity)&&m.ocean_current_velocity<.01&&!Number.isFinite(m.ocean_current_direction))m.ocean_current_direction=0;
   const weather={windSpeed:w.wind_speed_10m,windDirection:w.wind_direction_10m,waveHeight:m.wave_height,waveDirection:m.wave_direction,wavePeriod:m.wave_period,currentSpeed:m.ocean_current_velocity,currentDirection:m.ocean_current_direction,
-   windSource:source(historical?'Open-Meteo · ERA5':windFallback?'Open-Meteo · GFS Ensemble':'Open-Meteo Forecast',winds[i],windSlot),waveSource:source(historical?'Open-Meteo Marine · ERA5-Ocean':'Open-Meteo Marine',marines[i],waveSlot),currentSource:source(historical?'Open-Meteo Marine · MeteoFrance Currents':'Open-Meteo Marine',currents[i],currentSlot)};
-  const missing=['windSpeed','windDirection','waveHeight','waveDirection','currentSpeed','currentDirection'].filter(k=>!Number.isFinite(weather[k]));return {...point,timestamp:new Date(time).toISOString(),weather,missing,warnings:[],complete:!missing.length};
+   windSource:source(historical?'Open-Meteo · ERA5':windFallback?'Open-Meteo · GFS Ensemble':'Open-Meteo Forecast',winds[i],windSlot),waveSource:source(historical?'Open-Meteo Marine · ERA5-Ocean':'Open-Meteo Marine · GFS Wave',marines[i],waveSlot),currentSource:source(currentSlot.extrapolated?'Open-Meteo Marine · MeteoFrance Currents · estimasi pola 25 jam':'Open-Meteo Marine · MeteoFrance Currents',currents[i],currentSlot)};
+  const missing=['windSpeed','windDirection','waveHeight','waveDirection','currentSpeed','currentDirection'].filter(k=>!Number.isFinite(weather[k])),warnings=currentSlot.extrapolated?['Arus melewati horizon forecast Open-Meteo; pola 25 jam terakhir diulang dan ditandai sebagai estimasi.']:[];return {...point,timestamp:new Date(time).toISOString(),weather,missing,warnings,complete:!missing.length};
  }};
 }
 

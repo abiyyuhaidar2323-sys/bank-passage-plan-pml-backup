@@ -24,7 +24,7 @@ test('Pandu Cuaca batches Open-Meteo locations and interpolates exact time',asyn
     const result=await sampler.sample(points[0],time);
     assert.equal(calls.length,3);
     assert.ok(calls.every(url=>['era5','era5_ocean','meteofrance_currents'].includes(new URL(url).searchParams.get('models'))));
-    assert.equal(result.complete,true);
+    assert.equal(result.complete,true,JSON.stringify(result));
     assert.equal(result.weather.windSpeed,12);
     assert.equal(result.weather.windDirection,0);
     assert.equal(result.weather.waveHeight,1.5);
@@ -84,5 +84,24 @@ test('browser Open-Meteo helper caches URL objects without discarding a successf
     const result=await sampler.sample(point,time);
     assert.equal(result.complete,true);
     assert.equal(result.weather.windSource.source,'Open-Meteo · GFS Ensemble');
+  }finally{globalThis.fetch=saved;}
+});
+
+test('browser helper extends only out-of-horizon current with a marked 25-hour Open-Meteo pattern',async()=>{
+  const saved=globalThis.fetch,time=Math.floor((Date.now()+3*86400000)/1000)*1000,times=[time-26*3600000,time-25*3600000,time-3600000,time].map(x=>Math.floor(x/1000));
+  try{
+    globalThis.fetch=async url=>{
+      const parsed=new URL(url),model=parsed.searchParams.get('models');
+      if(parsed.hostname==='api.open-meteo.com')return Response.json({reason:'Daily API request limit exceeded.'},{status:429});
+      if(parsed.hostname==='ensemble-api.open-meteo.com')return Response.json({latitude:-5,longitude:112,hourly_units:{wind_speed_10m:'kn'},hourly:{time:times,wind_speed_10m:[10,11,12,13],wind_direction_10m:[90,95,100,105]}});
+      if(model==='meteofrance_currents')return Response.json({latitude:-5,longitude:112,hourly_units:{ocean_current_velocity:'kn'},hourly:{time:times,ocean_current_velocity:[1,1.2,null,null],ocean_current_direction:[45,55,null,null]}});
+      return Response.json({latitude:-5,longitude:112,hourly:{time:times,wave_height:[1,1.1,1.2,1.3],wave_direction:[180,185,190,195],wave_period:[5,5,6,6]}});
+    };
+    const {createOpenMeteoSampler}=await import('../public/openmeteo-pandu.js?unit-current-extension');
+    const point={lat:-5,lon:112},sampler=await createOpenMeteoSampler([point],{from:time-26*3600000,to:time});
+    const result=await sampler.sample(point,time);
+    assert.equal(result.complete,true,JSON.stringify(result));
+    assert.match(result.weather.currentSource.source,/estimasi pola 25 jam/);
+    assert.equal(result.warnings.length,1);
   }finally{globalThis.fetch=saved;}
 });

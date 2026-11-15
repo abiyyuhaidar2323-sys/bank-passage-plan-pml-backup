@@ -104,7 +104,7 @@ export async function integrate(segments,p,start,sample,signal,onProgress=()=>{}
     // Verify coverage to the interval endpoint, not only its midpoint.
     endpointWeather=await sample(s,time+duration);aborted();
     if(!initialEmitted){const initial=await sample(s,start);hourly.push({time:start,...s.start,distance:0,remaining:total,weather:initial,sog:segmentSpeed(p,initial,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course});initialEmitted=true;}
-   }catch(e){aborted();return {complete:false,code:e.code||'FORECAST_UNAVAILABLE',reason:e.message,failedIndex:progressOffset+i,failedAt:time,covered,total,rows,waypoints,hourly,eta:null,standardEta,state:{time,nextHour,covered,initialEmitted}};}
+   }catch(e){aborted();return {complete:false,code:e.code||'FORECAST_UNAVAILABLE',reason:e.message,failedIndex:progressOffset+i,failedAt:Number.isFinite(e.sampleTime)?e.sampleTime:time,covered,total,rows,waypoints,hourly,eta:null,standardEta,state:{time,nextHour,covered,initialEmitted}};}
    const depart=time;time+=duration;within+=distance;covered+=distance;
    if(s.dist-within<1e-7)within=s.dist;
    const position=routePoint(s.start,s.endPoint,within/s.dist);

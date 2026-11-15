@@ -1,6 +1,5 @@
 import {profile,integrate} from '../../../public/weather-eta-core.js';
-import {validPoint} from '../../../lib/weather/openmeteo.mjs';
-import {createSimulationSampler} from '../../../public/openmeteo-pandu.js';
+import {sampleWeather,validPoint} from '../../../lib/weather/pandu.mjs';
 
 type Segment={lat:number;lon:number;course:number;dist:number;total:number;waypoint:string;end:boolean;start:{lat:number;lon:number};endPoint:{lat:number;lon:number}};
 const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
@@ -28,23 +27,22 @@ export async function POST(request:Request) {
   catch(error){return Response.json({message:(error as Error).message},{status:400});}
 
   const encoder=new TextEncoder();
+  const origin=new URL(request.url).origin;
+  let closed=false;
   const stream=new ReadableStream<Uint8Array>({
     async start(controller){
-      let closed=false,lastProgress=0,from=Infinity,to=-Infinity;
+      let lastProgress=0,from=Infinity,to=-Infinity;
       const sources=new Set<string>();
       const send=(value:unknown)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(value)+'\n'));};
       try{
-        const current=finite(state?.time)?state.time:start;
-        const conservativeHours=segments.reduce((sum,s)=>sum+s.dist,0)/Math.max(.5,vesselProfile.baseline*.5)+12;
-        const sampler=createSimulationSampler(segments,{from:current-3600000,to:current+conservativeHours*3600000,signal:request.signal});
-        for(const source of sampler.metadata.sources)sources.add(source);
+        const aisContext={chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true};
         const result=await integrate(segments,vesselProfile,start,async(segment,time)=>{
-          const point=await sampler.sample(segment,time);
-          if(!point.complete)throw Object.assign(Error('Cuaca belum lengkap: '+point.missing.join(', ')),{code:'FORECAST_MISSING'});
+          const point=await sampleWeather(origin,{lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()},{includePressure:false,aisContext});
+          if(!point.complete)throw Object.assign(Error('Cuaca belum lengkap: '+point.missing.join(', ')+(point.warnings.length?' · '+point.warnings.join(' · '):'')),{code:'FORECAST_MISSING',sampleTime:time});
           const w=point.weather,provenance=[w.windSource,w.waveSource,w.currentSource];
           for(const source of provenance){if(source?.source)sources.add(source.source);if(Number.isFinite(source?.from))from=Math.min(from,source.from);if(Number.isFinite(source?.to))to=Math.max(to,source.to);}
           return {wind:w.windSpeed,windFrom:w.windDirection,wave:w.waveHeight,waveFrom:w.waveDirection,
-            period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection,
+            period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection,windSource:w.windSource?.source,
             slotFrom:Math.min(...provenance.map(x=>x?.from??Infinity)),slotTo:Math.max(...provenance.map(x=>x?.to??-Infinity))};
         },request.signal,(done,total)=>{
           if(done>lastProgress){send({type:'progress',done,total});lastProgress=done;}

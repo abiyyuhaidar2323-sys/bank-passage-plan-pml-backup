@@ -69,3 +69,20 @@ test('missing Open-Meteo cells remain missing instead of becoming zero',async()=
     assert.equal(result.missing.length,6);
   }finally{globalThis.fetch=saved;}
 });
+
+test('browser Open-Meteo helper caches URL objects without discarding a successful response',async()=>{
+  const saved=globalThis.fetch,time=Date.now()+86400000;
+  try{
+    globalThis.fetch=async url=>{
+      const parsed=new URL(url),times=[Math.floor((time-3600000)/1000),Math.floor((time+3600000)/1000)];
+      if(parsed.hostname==='api.open-meteo.com')return Response.json({reason:'Daily API request limit exceeded.'},{status:429});
+      if(parsed.hostname==='ensemble-api.open-meteo.com')return Response.json({latitude:-5,longitude:112,hourly_units:{wind_speed_10m:'kn'},hourly:{time:times,wind_speed_10m:[10,12],wind_direction_10m:[90,100]}});
+      return Response.json({latitude:-5,longitude:112,hourly_units:{ocean_current_velocity:'kn'},hourly:{time:times,wave_height:[1,1.2],wave_direction:[180,190],wave_period:[5,6],ocean_current_velocity:[1,1.2],ocean_current_direction:[45,55]}});
+    };
+    const {createOpenMeteoSampler}=await import('../public/openmeteo-pandu.js?unit-browser-cache');
+    const point={lat:-5,lon:112},sampler=await createOpenMeteoSampler([point],{from:time-3600000,to:time+3600000});
+    const result=await sampler.sample(point,time);
+    assert.equal(result.complete,true);
+    assert.equal(result.weather.windSource.source,'Open-Meteo · GFS Ensemble');
+  }finally{globalThis.fetch=saved;}
+});

@@ -8,7 +8,7 @@ async function json(url,signal){
  const hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;if(pending.has(url))return pending.get(url);
  const job=(async()=>{const response=await fetch(url,{signal,headers:{Accept:'application/json'}}),data=await response.json().catch(()=>null);
   if(!response.ok){const error=Error('Open-Meteo HTTP '+response.status+(data?.reason?' · '+data.reason:''));error.status=response.status;throw error;}
-  cache.set(url,{data,until:Date.now()+(url.includes('models=')?24*HOUR:10*60000)});return data;})();
+  cache.set(url,{data,until:Date.now()+(String(url).includes('models=')?24*HOUR:10*60000)});return data;})();
  pending.set(url,job);try{return await job;}finally{pending.delete(url);}
 }
 function at(row,time,names){

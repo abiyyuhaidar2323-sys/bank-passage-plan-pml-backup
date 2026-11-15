@@ -1,7 +1,7 @@
 import {routeWeather} from './pml-weather-route.js?v=4';
 import {profile,segmentSpeed,integrate,MODEL} from './weather-eta-core.js?v=8';
-import {fetchPointWeather,toSimulationWeather} from './weather-eta-api.js?v=19';
-import {createOpenMeteoSampler} from './openmeteo-pandu.js?v=7';
+import {toSimulationWeather} from './weather-eta-api.js?v=19';
+import {createSimulationSampler} from './openmeteo-pandu.js?v=8';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=19';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -40,11 +40,16 @@ async function runServerSimulation(segments,p,start,signal,onProgress){
   let part,metadata;
   try{
    const current=Number.isFinite(state?.time)?state.time:start,conservativeHours=chunk.reduce((sum,s)=>sum+s.dist,0)/Math.max(.5,p.baseline*.5)+12;
-   const sampler=await createOpenMeteoSampler(chunk,{from:current-3600000,to:current+conservativeHours*3600000,signal});
+   const sampler=createSimulationSampler(chunk,{from:current-3600000,to:current+conservativeHours*3600000,signal});
    part=await integrate(chunk,p,start,async(segment,time)=>{
     const point=await sampler.sample(segment,time);if(!point.complete)throw Error('Cuaca belum lengkap: '+point.missing.join(', '));return toSimulationWeather(point);
    },signal,(done,total)=>onProgress(done,total,'progress'),{...state,total:totalDistance,progressOffset:offset,progressTotal:segments.length});
    metadata=sampler.metadata;
+   if(!part.complete&&/Failed to fetch|Load failed|NetworkError|HTTP (429|5\d\d)/i.test(part.reason)){
+    onProgress(offset,segments.length,'retry');
+    try{({part,metadata}=await serverChunk(payload,signal,onProgress));}
+    catch(error){if(signal.aborted)throw error;}
+   }
   }catch(error){
    if(signal.aborted)throw error;onProgress(offset,segments.length,'retry');
    try{({part,metadata}=await serverChunk(payload,signal,onProgress));}
@@ -169,7 +174,7 @@ function openSimulation(){
     if(marker){layer.removeLayer(marker);marker=null;}inspectStatus.replaceChildren();
     if(view.state==='uncovered'){inspectStatus.textContent='Waktu ini di luar bagian perjalanan yang berhasil dihitung. Posisi dan cuaca tidak diterbitkan.';return;}
     let weather=null,speedResult=null;
-    if(view.state==='sailing'){const point=await fetchPointWeather({lat:view.row.lat,lon:view.row.lon},time,signal);weather=toSimulationWeather(point);if(check!==inspectionSerial||token!==serial||signal.aborted)return;speedResult=segmentSpeed(p,weather,view.course);}
+    if(view.state==='sailing'){const location={lat:view.row.lat,lon:view.row.lon};const point=await createSimulationSampler([location],{from:time,to:time,signal}).sample(location,time);if(!point.complete)throw Error(view.waypoint+' · '+date(time)+' · '+point.missing.join(', '));weather=toSimulationWeather(point);if(check!==inspectionSerial||token!==serial||signal.aborted)return;speedResult=segmentSpeed(p,weather,view.course);}
     else if(view.state==='before')inspectStatus.append(el('p','Kapal belum berangkat pada waktu ini.'));
     else inspectStatus.append(el('p','Simulasi sudah tiba di tujuan.'));
     if(check!==inspectionSerial||token!==serial||signal.aborted)return;

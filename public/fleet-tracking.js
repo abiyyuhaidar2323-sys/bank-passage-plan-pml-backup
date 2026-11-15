@@ -311,8 +311,8 @@
     if (!output) { output = document.createElement('div'); output.className = 'fleet-track-weather'; section.append(output); }
     output.textContent = 'Mencocokkan cuaca model dengan waktu dan posisi laporan AIS…';
     try {
-      const data={points:[],warnings:[],source:'Open-Meteo Weather + Marine'};
-      const fetchBatch=forAnalysis?(await import('./openmeteo-pandu.js?v=9')).fetchAisWeather:
+      const data={points:[],warnings:[],source:forAnalysis?'PML Weather · ERA5/ERA5T, Copernicus Marine':'Open-Meteo Weather + Marine'};
+      const fetchBatch=forAnalysis?(await import('./pml-ais-weather.js?v=1')).fetchAisWeather:
         (await import('./weather-eta-api.js?v=19')).fetchWeatherBatch;
       const batchSize=forAnalysis?8:4;
       for(let start=0;start<points.length;start+=batchSize){

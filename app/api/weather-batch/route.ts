@@ -15,6 +15,6 @@ export async function POST(request:Request) {
     while(cursor<points.length){const i=cursor++;rows[i]=await sampleWeather(origin,points[i],{includePressure:false,aisContext});}
   }
   await Promise.all(Array.from({length:Math.min(2,points.length)},worker));
-  return Response.json({source:aisContext?'PML Weather · ERA5/ERA5T, Copernicus Marine':'PML Weather · ERA5/ERA5T, ECMWF IFS, Copernicus Marine',points:rows,
+  return Response.json({source:'PML Weather · ERA5/ERA5T, ECMWF IFS, Copernicus Marine',points:rows,
     warnings:[...new Set(rows.flatMap(p=>p.warnings))]},{headers:{'Cache-Control':'no-store'}});
 }

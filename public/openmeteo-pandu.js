@@ -5,11 +5,11 @@ const angle=(a,b,w)=>(a+w*((b-a+540)%360-180)+360)%360;
 function unit(value,source,target){if(!Number.isFinite(value))return null;const name=String(source||'').toLowerCase();if(target==='kn'){if(name.includes('km/h'))return value/1.852;if(name.includes('m/s'))return value*1.943844492;if(name.includes('mph'))return value*.868976242;}return value;}
 function rows(data,count){const list=Array.isArray(data)?data:[data];if(list.length!==count)throw Error('Open-Meteo mengembalikan jumlah lokasi yang tidak lengkap.');return list;}
 async function json(url,signal){
- const hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;if(pending.has(url))return pending.get(url);
+ const key=String(url),hit=cache.get(key);if(hit&&hit.until>Date.now())return hit.data;if(pending.has(key))return pending.get(key);
  const job=(async()=>{const response=await fetch(url,{signal,headers:{Accept:'application/json'}}),data=await response.json().catch(()=>null);
   if(!response.ok){const error=Error('Open-Meteo HTTP '+response.status+(data?.reason?' · '+data.reason:''));error.status=response.status;throw error;}
-  cache.set(url,{data,until:Date.now()+(String(url).includes('models=')?24*HOUR:10*60000)});return data;})();
- pending.set(url,job);try{return await job;}finally{pending.delete(url);}
+  cache.set(key,{data,until:Date.now()+(key.includes('models=')?24*HOUR:10*60000)});return data;})();
+ pending.set(key,job);try{return await job;}finally{pending.delete(key);}
 }
 function at(row,time,names){
  const times=row?.hourly?.time;if(!Array.isArray(times)||!times.length)return null;const target=time/1000;let high=times.findIndex(v=>Number(v)>=target);if(high<0)high=times.length-1;let low=high;if(Number(times[high])>target&&high>0)low=high-1;

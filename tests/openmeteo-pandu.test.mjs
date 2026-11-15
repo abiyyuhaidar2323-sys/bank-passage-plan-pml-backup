@@ -71,10 +71,10 @@ test('missing Open-Meteo cells remain missing instead of becoming zero',async()=
 });
 
 test('browser Open-Meteo helper caches URL objects without discarding a successful response',async()=>{
-  const saved=globalThis.fetch,time=Date.now()+86400000;
+  const saved=globalThis.fetch,time=Date.now()+86400000,calls=[];
   try{
     globalThis.fetch=async url=>{
-      const parsed=new URL(url),times=[Math.floor((time-3600000)/1000),Math.floor((time+3600000)/1000)];
+      const parsed=new URL(url),times=[Math.floor((time-3600000)/1000),Math.floor((time+3600000)/1000)];calls.push(parsed.hostname+parsed.pathname+parsed.search);
       if(parsed.hostname==='api.open-meteo.com')return Response.json({reason:'Daily API request limit exceeded.'},{status:429});
       if(parsed.hostname==='ensemble-api.open-meteo.com')return Response.json({latitude:-5,longitude:112,hourly_units:{wind_speed_10m:'kn'},hourly:{time:times,wind_speed_10m:[10,12],wind_direction_10m:[90,100]}});
       return Response.json({latitude:-5,longitude:112,hourly_units:{ocean_current_velocity:'kn'},hourly:{time:times,wave_height:[1,1.2],wave_direction:[180,190],wave_period:[5,6],ocean_current_velocity:[1,1.2],ocean_current_direction:[45,55]}});
@@ -82,8 +82,13 @@ test('browser Open-Meteo helper caches URL objects without discarding a successf
     const {createOpenMeteoSampler}=await import('../public/openmeteo-pandu.js?unit-browser-cache');
     const point={lat:-5,lon:112},sampler=await createOpenMeteoSampler([point],{from:time-3600000,to:time+3600000});
     const result=await sampler.sample(point,time);
+    const second=await createOpenMeteoSampler([point],{from:time-3600000,to:time+3600000});
+    const secondResult=await second.sample(point,time);
     assert.equal(result.complete,true);
+    assert.equal(secondResult.complete,true);
     assert.equal(result.weather.windSource.source,'Open-Meteo · GFS Ensemble');
+    assert.equal(calls.filter(url=>url.startsWith('ensemble-api.open-meteo.com')).length,1);
+    assert.equal(calls.filter(url=>url.startsWith('marine-api.open-meteo.com')).length,2);
   }finally{globalThis.fetch=saved;}
 });
 

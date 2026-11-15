@@ -1,7 +1,7 @@
 import {routeWeather} from './pml-weather-route.js?v=4';
 import {profile,segmentSpeed,integrate,MODEL} from './weather-eta-core.js?v=8';
-import {fetchPointWeather,toSimulationWeather} from './weather-eta-api.js?v=18';
-import {createOpenMeteoSampler} from './openmeteo-pandu.js?v=6';
+import {fetchPointWeather,toSimulationWeather} from './weather-eta-api.js?v=19';
+import {createOpenMeteoSampler} from './openmeteo-pandu.js?v=7';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=19';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -31,7 +31,9 @@ async function serverChunk(payload,signal,onProgress){
   return {part,metadata};
 }
 async function runServerSimulation(segments,p,start,signal,onProgress){
- const chunkSize=16,rows=[],waypoints=[],hourly=[],sources=new Set(),totalDistance=segments.at(-1)?.total;let state=null,range=null,fetchedAt=null,last=null;
+ // Open-Meteo menerima banyak koordinat dalam satu panggilan. Seluruh titik
+ // analisis tetap diproses; batch besar hanya memangkas round-trip/rate limit.
+ const chunkSize=64,rows=[],waypoints=[],hourly=[],sources=new Set(),totalDistance=segments.at(-1)?.total;let state=null,range=null,fetchedAt=null,last=null;
  for(let offset=0;offset<segments.length;offset+=chunkSize){
   const chunk=segments.slice(offset,offset+chunkSize),payload={segments:chunk,profile:{condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method},
    start:new Date(start).toISOString(),offset,totalSegments:segments.length,totalDistance,state};

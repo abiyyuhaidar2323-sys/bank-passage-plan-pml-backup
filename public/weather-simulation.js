@@ -1,23 +1,20 @@
 import {routeWeather} from './pml-weather-route.js?v=4';
-import {profile,segmentSpeed,MODEL} from './weather-eta-core.js?v=8';
+import {profile,segmentSpeed,integrate,MODEL} from './weather-eta-core.js?v=8';
 import {fetchPointWeather,toSimulationWeather} from './weather-eta-api.js?v=13';
+import {createOpenMeteoSampler} from './openmeteo-pandu.js?v=1';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=19';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'}),date=t=>t==null?'Tidak tersedia':fmt.format(new Date(t))+' WIB';
 const sn=x=>Number.isFinite(x)?x.toFixed(2)+' kn':'Tidak tersedia';
-async function runServerSimulation(segments,p,start,signal,onProgress){
- const chunkSize=8,rows=[],waypoints=[],hourly=[],sources=new Set();let state=null,range=null,fetchedAt=null,last=null;
- for(let offset=0;offset<segments.length;offset+=chunkSize){
-  const payload={segments:segments.slice(offset,offset+chunkSize),profile:{condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method},
-   start:new Date(start).toISOString(),offset,totalSegments:segments.length,totalDistance:segments.at(-1)?.total,state};
+async function serverChunk(payload,signal,onProgress){
   let response;
   for(let attempt=0;attempt<2;attempt++){
    try{response=await fetch('/api/weather-simulation',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}
-   catch(error){if(attempt||signal.aborted)throw error;onProgress(offset,segments.length,'retry');continue;}
+   catch(error){if(attempt||signal.aborted)throw error;onProgress(payload.offset,payload.totalSegments,'retry');continue;}
    if(response.ok||attempt||![429,502,503,504].includes(response.status))break;
-   await response.body?.cancel();onProgress(offset,segments.length,'retry');
+   await response.body?.cancel();onProgress(payload.offset,payload.totalSegments,'retry');
   }
   if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.message||'Simulasi Open-Meteo gagal dimulai.');}
   if(!response.body)throw Error('Browser tidak menyediakan aliran progres simulasi. Muat ulang halaman.');
@@ -31,6 +28,24 @@ async function runServerSimulation(segments,p,start,signal,onProgress){
    const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines)consume(line);}
   buffer+=decoder.decode();if(buffer.trim())consume(buffer);
   if(!part)throw Error('Sambungan simulasi terputus sebelum hasil diterima.');
+  return {part,metadata};
+}
+async function runServerSimulation(segments,p,start,signal,onProgress){
+ const chunkSize=8,rows=[],waypoints=[],hourly=[],sources=new Set(),totalDistance=segments.at(-1)?.total;let state=null,range=null,fetchedAt=null,last=null;
+ for(let offset=0;offset<segments.length;offset+=chunkSize){
+  const chunk=segments.slice(offset,offset+chunkSize),payload={segments:chunk,profile:{condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method},
+   start:new Date(start).toISOString(),offset,totalSegments:segments.length,totalDistance,state};
+  let part,metadata;
+  try{
+   const current=Number.isFinite(state?.time)?state.time:start,conservativeHours=chunk.reduce((sum,s)=>sum+s.dist,0)/Math.max(.5,p.baseline*.25)+24;
+   const sampler=await createOpenMeteoSampler(chunk,{from:current-3600000,to:current+conservativeHours*3600000,signal});
+   part=await integrate(chunk,p,start,async(segment,time)=>{
+    const point=await sampler.sample(segment,time);if(!point.complete)throw Error('Cuaca belum lengkap: '+point.missing.join(', '));return toSimulationWeather(point);
+   },signal,(done,total)=>onProgress(done,total,'progress'),{...state,total:totalDistance,progressOffset:offset,progressTotal:segments.length});
+   metadata=sampler.metadata;
+  }catch(error){
+   if(signal.aborted)throw error;onProgress(offset,segments.length,'retry');({part,metadata}=await serverChunk(payload,signal,onProgress));
+  }
   rows.push(...part.rows);waypoints.push(...part.waypoints);hourly.push(...part.hourly);state=part.state;last=part;
   for(const source of metadata?.sources||[])sources.add(source);
   if(metadata?.range)range=range?{from:Math.min(range.from,metadata.range.from),to:Math.max(range.to,metadata.range.to)}:metadata.range;

@@ -312,14 +312,13 @@
     output.textContent = 'Mencocokkan cuaca model dengan waktu dan posisi laporan AIS…';
     try {
       const data={points:[],warnings:[],source:'Open-Meteo Weather + Marine'};
+      const {fetchWeatherBatch}=await import('./weather-eta-api.js?v=13');
       for(let start=0;start<points.length;start+=4){
         output.textContent=`Mencocokkan cuaca · ${start}/${points.length} laporan AIS`;
         const batch=points.slice(start,start+4).map((p,i)=>({timestamp:p.timestamp,lat:p.lat,lon:p.lon,
           speed:p.speed,heading:p.heading,rpm:p.rpm,trackIndex:start+i}));
-        const response=await fetch('/api/weather-track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points:batch})});
-        const part=await response.json();
-        if(!response.ok)throw Error(part.message||'Cuaca historis gagal dimuat.');
-        data.points.push(...part.points);data.warnings.push(...part.warnings);data.source=part.source;
+        const part=await fetchWeatherBatch(batch);
+        data.points.push(...part);data.warnings.push(...part.flatMap(row=>row.warnings||[]));
       }
       data.warnings=[...new Set(data.warnings)];
       for(const row of data.points)points[row.trackIndex].historicalWeather=row.weather;

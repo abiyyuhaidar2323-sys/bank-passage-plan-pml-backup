@@ -1,0 +1,51 @@
+const HOUR=3600000,DAY=24*HOUR,cache=new Map(),pending=new Map();
+const day=t=>new Date(t).toISOString().slice(0,10);
+const numeric=value=>value===null||value===undefined||value===''?null:Number.isFinite(Number(value))?Number(value):null;
+const angle=(a,b,w)=>(a+w*((b-a+540)%360-180)+360)%360;
+function unit(value,source,target){if(!Number.isFinite(value))return null;const name=String(source||'').toLowerCase();if(target==='kn'){if(name.includes('km/h'))return value/1.852;if(name.includes('m/s'))return value*1.943844492;if(name.includes('mph'))return value*.868976242;}return value;}
+function rows(data,count){const list=Array.isArray(data)?data:[data];if(list.length!==count)throw Error('Open-Meteo mengembalikan jumlah lokasi yang tidak lengkap.');return list;}
+async function json(url,signal){
+ const hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;if(pending.has(url))return pending.get(url);
+ const job=(async()=>{const response=await fetch(url,{signal,headers:{Accept:'application/json'}}),data=await response.json().catch(()=>null);
+  if(!response.ok){const error=Error('Open-Meteo HTTP '+response.status+(data?.reason?' · '+data.reason:''));error.status=response.status;throw error;}
+  cache.set(url,{data,until:Date.now()+(url.includes('models=')?24*HOUR:10*60000)});return data;})();
+ pending.set(url,job);try{return await job;}finally{pending.delete(url);}
+}
+function at(row,time,names){
+ const times=row?.hourly?.time;if(!Array.isArray(times)||!times.length)return null;const target=time/1000;let high=times.findIndex(v=>Number(v)>=target);if(high<0)high=times.length-1;let low=high;if(Number(times[high])>target&&high>0)low=high-1;
+ const from=Number(times[low])*1000,to=Number(times[high])*1000;if(!Number.isFinite(from)||!Number.isFinite(to)||time<from-HOUR||time>to+HOUR)return null;const w=to===from?0:(time-from)/(to-from),values={};
+ for(const [name,config] of Object.entries(names)){const list=row.hourly?.[name],a=numeric(list?.[low]),b=numeric(list?.[high]);values[name]=!Number.isFinite(a)||!Number.isFinite(b)?null:unit(config.angle?angle(a,b,w):a+(b-a)*w,row.hourly_units?.[name],config.target);}
+ return {values,from,to};
+}
+const source=(name,row,slot)=>({source:name,from:slot.from,to:slot.to,gridLat:row.latitude,gridLon:row.longitude});
+export async function createOpenMeteoSampler(points,{from,to,signal}={}){
+ if(!Array.isArray(points)||!points.length)throw Error('Titik Open-Meteo tidak tersedia.');
+ const start=Number.isFinite(from)?from:Math.min(...points.map(p=>Date.parse(p.timestamp))),end=Number.isFinite(to)?to:Math.max(...points.map(p=>Date.parse(p.timestamp)));
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)throw Error('Rentang waktu Open-Meteo tidak valid.');
+ const historical=end<Date.now()-4*DAY,lat=points.map(p=>Number(p.lat).toFixed(5)).join(','),lon=points.map(p=>Number(p.lon).toFixed(5)).join(',');
+ const common={latitude:lat,longitude:lon,start_date:day(start-HOUR),end_date:day(end+HOUR),timeformat:'unixtime',timezone:'GMT'};
+ const wind=new URL(historical?'https://archive-api.open-meteo.com/v1/archive':'https://api.open-meteo.com/v1/forecast');
+ Object.entries({...common,hourly:'wind_speed_10m,wind_direction_10m',wind_speed_unit:'kn',...(historical?{models:'era5'}:{})}).forEach(([k,v])=>wind.searchParams.set(k,v));
+ const marine=new URL('https://marine-api.open-meteo.com/v1/marine');
+ Object.entries({...common,hourly:historical?'wave_height,wave_direction,wave_period':'wave_height,wave_direction,wave_period,ocean_current_velocity,ocean_current_direction',wind_speed_unit:'kn',cell_selection:'sea',...(historical?{models:'era5_ocean'}:{})}).forEach(([k,v])=>marine.searchParams.set(k,v));
+ const current=historical?new URL('https://marine-api.open-meteo.com/v1/marine'):marine;
+ if(historical)Object.entries({...common,hourly:'ocean_current_velocity,ocean_current_direction',wind_speed_unit:'kn',cell_selection:'sea',models:'meteofrance_currents'}).forEach(([k,v])=>current.searchParams.set(k,v));
+ const [windData,marineData,currentData]=await Promise.all([json(wind,signal),json(marine,signal),historical?json(current,signal):Promise.resolve(null)]);
+ const winds=rows(windData,points.length),marines=rows(marineData,points.length),currents=historical?rows(currentData,points.length):marines,index=new Map(points.map((p,i)=>[p,i]));
+ return {metadata:{range:{from:start,to:end},fetchedAt:Date.now(),locations:points.length,sources:historical?['Open-Meteo · ERA5','Open-Meteo Marine · ERA5-Ocean','Open-Meteo Marine · MeteoFrance Currents']:['Open-Meteo Forecast','Open-Meteo Marine']},async sample(point,time){
+  signal?.throwIfAborted?.();const i=index.get(point);if(i==null)throw Error('Titik Open-Meteo tidak dikenali.');
+  const windSlot=at(winds[i],time,{wind_speed_10m:{target:'kn'},wind_direction_10m:{angle:true}}),waveSlot=at(marines[i],time,{wave_height:{},wave_direction:{angle:true},wave_period:{}}),currentSlot=at(currents[i],time,{ocean_current_velocity:{target:'kn'},ocean_current_direction:{angle:true}});
+  if(!windSlot||!waveSlot||!currentSlot)throw Error('Slot waktu Open-Meteo tidak tersedia.');const w=windSlot.values,m={...waveSlot.values,...currentSlot.values};
+  if(Number.isFinite(m.wave_height)&&m.wave_height<.01&&!Number.isFinite(m.wave_direction))m.wave_direction=0;if(Number.isFinite(m.ocean_current_velocity)&&m.ocean_current_velocity<.01&&!Number.isFinite(m.ocean_current_direction))m.ocean_current_direction=0;
+  const weather={windSpeed:w.wind_speed_10m,windDirection:w.wind_direction_10m,waveHeight:m.wave_height,waveDirection:m.wave_direction,wavePeriod:m.wave_period,currentSpeed:m.ocean_current_velocity,currentDirection:m.ocean_current_direction,
+   windSource:source(historical?'Open-Meteo · ERA5':'Open-Meteo Forecast',winds[i],windSlot),waveSource:source(historical?'Open-Meteo Marine · ERA5-Ocean':'Open-Meteo Marine',marines[i],waveSlot),currentSource:source(historical?'Open-Meteo Marine · MeteoFrance Currents':'Open-Meteo Marine',currents[i],currentSlot)};
+  const missing=['windSpeed','windDirection','waveHeight','waveDirection','currentSpeed','currentDirection'].filter(k=>!Number.isFinite(weather[k]));return {...point,timestamp:new Date(time).toISOString(),weather,missing,warnings:[],complete:!missing.length};
+ }};
+}
+
+async function proxy(path,points,signal){const response=await fetch(path,{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({points})}),data=await response.json();if(!response.ok)throw Error(data.message||'Fallback server Open-Meteo gagal.');return data.points;}
+export async function openMeteoBatch(points,signal){
+ try{const times=points.map(p=>Date.parse(p.timestamp)),sampler=await createOpenMeteoSampler(points,{from:Math.min(...times)-HOUR,to:Math.max(...times)+HOUR,signal});return Promise.all(points.map((p,i)=>sampler.sample(p,times[i])));}
+ catch(error){if(signal?.aborted)throw error;return proxy('/api/openmeteo-batch',points,signal);}
+}
+export async function openMeteoPoint(point,time,signal){return (await openMeteoBatch([{...point,timestamp:new Date(time).toISOString()}],signal))[0];}

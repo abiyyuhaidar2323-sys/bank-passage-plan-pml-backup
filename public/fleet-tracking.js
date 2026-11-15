@@ -311,10 +311,10 @@
     if (!output) { output = document.createElement('div'); output.className = 'fleet-track-weather'; section.append(output); }
     output.textContent = 'Mencocokkan cuaca model dengan waktu dan posisi laporan AIS…';
     try {
-      const data={points:[],warnings:[],source:'PML Weather'};
-      for(let start=0;start<points.length;start+=2){
+      const data={points:[],warnings:[],source:'Open-Meteo Weather + Marine'};
+      for(let start=0;start<points.length;start+=4){
         output.textContent=`Mencocokkan cuaca · ${start}/${points.length} laporan AIS`;
-        const batch=points.slice(start,start+2).map((p,i)=>({timestamp:p.timestamp,lat:p.lat,lon:p.lon,
+        const batch=points.slice(start,start+4).map((p,i)=>({timestamp:p.timestamp,lat:p.lat,lon:p.lon,
           speed:p.speed,heading:p.heading,rpm:p.rpm,trackIndex:start+i}));
         const response=await fetch('/api/weather-track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points:batch})});
         const part=await response.json();

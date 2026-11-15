@@ -1,4 +1,4 @@
-import {fetchWeatherBatch} from './weather-eta-api.js?v=12';
+import {fetchWeatherBatch} from './weather-eta-api.js?v=13';
 import {splitRoute} from './weather-eta-core.js?v=6';
 
 export async function routeWeather(points, {start,speed,interval,signal,onProgress}) {
@@ -20,7 +20,7 @@ export async function routeWeather(points, {start,speed,interval,signal,onProgre
     const results=await fetchWeatherBatch(batch.map(({lat,lon,timestamp})=>({lat,lon,timestamp})),signal);
     signal.throwIfAborted();
     results.forEach((result,index)=>{
-      const row=batch[index],w=result.weather,source=x=>x?.source||'PML Weather';
+      const row=batch[index],w=result.weather,source=x=>x?.source||'Open-Meteo';
       const state=row.eta<Date.now()-5*86400000?'Arsip':'Prakiraan';
       const data=[
         {magnitude:w.windSpeed,direction:w.windDirection,period:null,source:source(w.windSource),state,ageHours:null,at:row.eta},

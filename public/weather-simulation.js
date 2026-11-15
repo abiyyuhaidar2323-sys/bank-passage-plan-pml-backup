@@ -37,7 +37,7 @@ async function runServerSimulation(segments,p,start,signal,onProgress){
    start:new Date(start).toISOString(),offset,totalSegments:segments.length,totalDistance,state};
   let part,metadata;
   try{
-   const current=Number.isFinite(state?.time)?state.time:start,conservativeHours=chunk.reduce((sum,s)=>sum+s.dist,0)/Math.max(.5,p.baseline*.25)+24;
+   const current=Number.isFinite(state?.time)?state.time:start,conservativeHours=chunk.reduce((sum,s)=>sum+s.dist,0)/Math.max(.5,p.baseline*.5)+12;
    const sampler=await createOpenMeteoSampler(chunk,{from:current-3600000,to:current+conservativeHours*3600000,signal});
    part=await integrate(chunk,p,start,async(segment,time)=>{
     const point=await sampler.sample(segment,time);if(!point.complete)throw Error('Cuaca belum lengkap: '+point.missing.join(', '));return toSimulationWeather(point);

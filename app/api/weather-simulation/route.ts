@@ -34,7 +34,7 @@ export async function POST(request:Request) {
       const send=(value:unknown)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(value)+'\n'));};
       try{
         const current=finite(state?.time)?state.time:start;
-        const conservativeHours=segments.reduce((sum,s)=>sum+s.dist,0)/Math.max(.5,vesselProfile.baseline*.25)+24;
+        const conservativeHours=segments.reduce((sum,s)=>sum+s.dist,0)/Math.max(.5,vesselProfile.baseline*.5)+12;
         const sampler=await createOpenMeteoSampler(segments,{from:current-3600000,to:current+conservativeHours*3600000,signal:request.signal});
         for(const source of sampler.metadata.sources)sources.add(source);
         const result=await integrate(segments,vesselProfile,start,async(segment,time)=>{

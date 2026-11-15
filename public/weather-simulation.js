@@ -1,7 +1,7 @@
 import {routeWeather} from './pml-weather-route.js?v=4';
 import {profile,segmentSpeed,integrate,MODEL} from './weather-eta-core.js?v=8';
-import {fetchPointWeather,toSimulationWeather} from './weather-eta-api.js?v=14';
-import {createOpenMeteoSampler} from './openmeteo-pandu.js?v=2';
+import {fetchPointWeather,toSimulationWeather} from './weather-eta-api.js?v=15';
+import {createOpenMeteoSampler} from './openmeteo-pandu.js?v=3';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=19';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -44,7 +44,9 @@ async function runServerSimulation(segments,p,start,signal,onProgress){
    },signal,(done,total)=>onProgress(done,total,'progress'),{...state,total:totalDistance,progressOffset:offset,progressTotal:segments.length});
    metadata=sampler.metadata;
   }catch(error){
-   if(signal.aborted)throw error;onProgress(offset,segments.length,'retry');({part,metadata}=await serverChunk(payload,signal,onProgress));
+   if(signal.aborted)throw error;onProgress(offset,segments.length,'retry');
+   try{({part,metadata}=await serverChunk(payload,signal,onProgress));}
+   catch(serverError){throw Error('Browser Open-Meteo: '+error.message+' · Server Open-Meteo: '+serverError.message);}
   }
   rows.push(...part.rows);waypoints.push(...part.waypoints);hourly.push(...part.hourly);state=part.state;last=part;
   for(const source of metadata?.sources||[])sources.add(source);

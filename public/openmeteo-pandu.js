@@ -49,6 +49,6 @@ export async function createOpenMeteoSampler(points,{from,to,signal}={}){
 async function proxy(path,points,signal){const response=await fetch(path,{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({points})}),data=await response.json();if(!response.ok)throw Error(data.message||'Fallback server Open-Meteo gagal.');return data.points;}
 export async function openMeteoBatch(points,signal){
  try{const times=points.map(p=>Date.parse(p.timestamp)),sampler=await createOpenMeteoSampler(points,{from:Math.min(...times)-HOUR,to:Math.max(...times)+HOUR,signal});return Promise.all(points.map((p,i)=>sampler.sample(p,times[i])));}
- catch(error){if(signal?.aborted)throw error;return proxy('/api/openmeteo-batch',points,signal);}
+ catch(error){if(signal?.aborted)throw error;try{return await proxy('/api/openmeteo-batch',points,signal);}catch(serverError){throw Error('Browser Open-Meteo: '+error.message+' · Server Open-Meteo: '+serverError.message);}}
 }
 export async function openMeteoPoint(point,time,signal){return (await openMeteoBatch([{...point,timestamp:new Date(time).toISOString()}],signal))[0];}

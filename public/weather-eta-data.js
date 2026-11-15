@@ -1,4 +1,4 @@
-import {fetchWeatherBatch} from './weather-eta-api.js?v=14';
+import {fetchWeatherBatch} from './weather-eta-api.js?v=15';
 
 const BATCH_SIZE=4;
 export function createForecastSampler(segments,{signal,onProgress=()=>{},baseline=4,fetcher=fetchWeatherBatch}={}){

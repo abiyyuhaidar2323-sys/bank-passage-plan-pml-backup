@@ -46,7 +46,7 @@ function openSimulation(){
  const none=el('option','Pilih kapal (opsional)');none.value='';aisVessel.append(none);
  for(const ship of aisVessels){const option=el('option',ship.name);option.value=ship.id;aisVessel.append(option);}
  const actions=el('div');actions.className='voyage-actions';const run=el('button','Hitung ETA dinamis');run.type='submit';const loss=button('Hitung speed loss rencana',checkSpeedLoss);actions.append(loss,run,button('Cek cuaca sepanjang rute',checkRouteWeather),button('Batalkan',()=>invalidate('Perhitungan dibatalkan.')));form.append(actions);body.append(form);
- const coverage=el('p','Cakupan PML Weather diperiksa saat Hitung simulasi.'),output=el('section');coverage.className='simulation-coverage';output.className='weather-eta-output';output.setAttribute('aria-live','polite');body.append(el('small','Hitung ETA memakai API PML. Tanggal lampau memakai ERA5/ERA5T dan arus historis Copernicus Marine. Mulai 00.00 WIB hari ini memakai prakiraan PML.'),coverage,button('Gunakan waktu sekarang',()=>{departure.value=toWibInput(Date.now());invalidate();}),output);
+ const coverage=el('p','Cakupan PML Weather diperiksa saat Hitung simulasi.'),output=el('section');coverage.className='simulation-coverage';output.className='weather-eta-output';output.setAttribute('aria-live','polite');body.append(el('small','Hitung ETA memakai API PML. Tanggal lampau mengutamakan ERA5/ERA5T dan memakai Copernicus Marine untuk arus. Bila angin atau gelombang ERA5 kosong, API PML mencoba model yang mencakup jam sampel. Mulai 00.00 WIB hari ini memakai prakiraan PML.'),coverage,button('Gunakan waktu sekarang',()=>{departure.value=toWibInput(Date.now());invalidate();}),output);
  function invalidate(message='Parameter berubah. Hasil perlu dihitung ulang.'){
   updateSummary=null;
   window.dispatchEvent(new CustomEvent('pml:weather-fuel',{detail:null}));serial++;controller?.abort();controller=null;result=null;forecastMetadata=null;trip=null;p=null;start=null;marker=null;currentInspection=null;layer.clearLayers();run.disabled=false;loss.disabled=false;output.replaceChildren(el('p',message));
@@ -95,7 +95,7 @@ function openSimulation(){
      ...(aisVessel.value?[sn(actualSog(row,reports))]:[]),provenance.join(' / ')||'—',status||'OK'];
     const tr=tbody.insertRow();for(const field of fields)tr.insertCell().textContent=field;
    }
-   const scroll=el('div');scroll.style.overflowX='auto';scroll.append(table);
+   const scroll=el('div');scroll.style.overflowX='auto';table.style.minWidth='48rem';scroll.append(table);
    output.replaceChildren(el('h3','Pandu Cuaca · Speed loss rencana'),
     el('p',MODEL.version+' · '+vesselProfile.method+' · '+rows.filter(row=>row.model&&!row.model.blocked).length+'/'+rows.length+' titik dihitung pada ETA rencana.'),
     ...(aisVessel.value?[el('p','SOG Aktual AIS tampil jika laporan kapal cocok dengan koordinat dan waktu titik rencana.')]:[]),scroll);
@@ -141,7 +141,7 @@ function openSimulation(){
     });
     tr.append(el('td',flags.join(' · ')||'—'));body.append(tr);
    }
-   const scroll=el('div');scroll.style.overflowX='auto';scroll.append(table);output.append(scroll);
+   const scroll=el('div');scroll.style.overflowX='auto';table.style.minWidth='48rem';scroll.append(table);output.append(scroll);
   }catch(error){if(token===serial&&!signal.aborted)output.replaceChildren(el('p',error.message));}
  }
  for(const input of [routeSpeed,routeInterval,...limits])input.oninput=()=>invalidate();

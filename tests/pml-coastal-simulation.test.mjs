@@ -108,9 +108,9 @@ test('Passage Plan selects archive before midnight WIB and PML forecast for earl
  })}));
  const {points}=await response.json();
  assert.equal(requested.filter(url=>url.endsWith('/.zmetadata')).length,1);
- assert.ok(points[0].missing.includes('windSpeed'));
- assert.ok(points[0].missing.includes('waveHeight'));
- assert.match(points[0].warnings.join(' '),/ERA5/);
+ assert.equal(points[0].complete,true);
+ assert.equal(points[0].weather.windSource.source,'Copernicus Marine Wind NRT');
+ assert.equal(points[0].weather.waveSource.source,'Copernicus Marine');
  assert.equal(points[0].weather.currentSource.source,'Copernicus Marine');
  for(const point of points.slice(1)){
    assert.equal(point.weather.windSource.source,'Prakiraan ECMWF IFS');
@@ -137,8 +137,9 @@ test('route check and planned speed loss read the same weather at identical UTC 
  const withoutModel=({model,sourceIndex,...row})=>row;
  assert.equal(checked.length,2);
  assert.deepEqual(checked,loss.map(withoutModel));
- assert.ok(checked[0].missing.includes('windSpeed'));
- assert.match(checked[0].warnings.join(' '),/ERA5/);
+ assert.deepEqual(checked[0].missing,[]);
+ assert.equal(checked[0].weather.windSource.source,'Copernicus Marine Wind NRT');
+ assert.ok(loss[0].model.sog>0);
  assert.equal(checked[1].weather.windSource.source,'Prakiraan ECMWF IFS');
  assert.equal(checked[1].weather.waveSource.estimate,'Estimasi dari grid laut terdekat');
 });

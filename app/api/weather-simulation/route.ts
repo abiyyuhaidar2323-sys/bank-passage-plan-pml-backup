@@ -43,7 +43,7 @@ export async function POST(request:Request) {
           const w=point.weather,provenance=[w.windSource,w.waveSource,w.currentSource];
           for(const source of provenance){if(source?.source)sources.add(source.source);if(Number.isFinite(source?.from))from=Math.min(from,source.from);if(Number.isFinite(source?.to))to=Math.max(to,source.to);}
           return {wind:w.windSpeed,windFrom:w.windDirection,wave:w.waveHeight,waveFrom:w.waveDirection,
-            period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection,windSource:w.windSource?.source,waveSource:w.waveSource,
+            period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection,windSource:w.windSource?.source,waveSource:w.waveSource,currentSource:w.currentSource?.source,
             slotFrom:Math.min(...provenance.map(x=>x?.from??Infinity)),slotTo:Math.max(...provenance.map(x=>x?.to??-Infinity))};
         },request.signal,(done,total)=>{
           if(done>lastProgress){send({type:'progress',done,total});lastProgress=done;}

@@ -402,7 +402,7 @@
     return `${inputs[0] || '—'} s.d. ${inputs[1] || '—'} WIB`;
   }
 
-  function exportHistoryExcel(vessel) {
+  async function exportHistoryExcel(vessel) {
     const points = vessel.track || [];
     if (!points.length) return;
     const distance = (a, b) => map.distance([a.lat, a.lon], [b.lat, b.lon]) / 1852;
@@ -431,16 +431,9 @@
     const summaryRows = [['Ringkasan tracking kapal', 'Nilai'], ['Kapal', `${vessel.name} (${vessel.id})`], ['Periode', historyPeriodLabel()],
       ['Jumlah laporan AIS', points.length], ['Jarak jejak total (NM)', points.slice(1).reduce((sum, point, i) => sum + distance(points[i], point), 0)],
       ['Rata-rata SOG (kn)', avgSpeed], ['SOG maksimum (kn)', maxSpeed], ['Laporan pertama WIB', wib(points[0].timestamp)], ['Laporan terakhir WIB', wib(points.at(-1).timestamp)]];
-    const files = [
-      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
-      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-      ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Ringkasan" sheetId="1" r:id="rId1"/><sheet name="Rekap Harian" sheetId="2" r:id="rId2"/><sheet name="Detail AIS" sheetId="3" r:id="rId3"/></sheets></workbook>'],
-      ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>'],
-      ['xl/worksheets/sheet1.xml', spreadsheetXml(summaryRows)],
-      ['xl/worksheets/sheet2.xml', spreadsheetXml(dailyRows)],
-      ['xl/worksheets/sheet3.xml', spreadsheetXml(detailRows)],
-    ];
-    const blob = new Blob([zipStore(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const {workbook}=await import('./pml-xlsx.js?v=1');
+    const archive=workbook([['Ringkasan',summaryRows],['Rekap Harian',dailyRows],['Detail AIS',detailRows]]);
+    const blob=new Blob([archive],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = `Tracking_${vessel.name.replace(/[^a-z0-9-_]+/gi, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
@@ -448,47 +441,6 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
-
-  function spreadsheetXml(rows) {
-    const col = index => { let name = ''; for (index++; index; index = Math.floor((index - 1) / 26)) name = String.fromCharCode(65 + (index - 1) % 26) + name; return name; };
-    const clean = value => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-    const xmlRows = rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => {
-      const ref = `${col(c)}${r + 1}`;
-      return typeof value === 'number' && Number.isFinite(value) ? `<c r="${ref}"><v>${value}</v></c>`
-        : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${clean(value)}</t></is></c>`;
-    }).join('')}</row>`).join('');
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${xmlRows}</sheetData></worksheet>`;
-  }
-
-  function zipStore(files) {
-    const encoder = new TextEncoder(), entries = [], central = [];
-    const crc32 = bytes => {
-      let crc = -1;
-      for (const byte of bytes) { crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0); }
-      return (crc ^ -1) >>> 0;
-    };
-    let offset = 0;
-    for (const [path, contents] of files) {
-      const name = encoder.encode(path), data = encoder.encode(contents), crc = crc32(data);
-      const local = new Uint8Array(30 + name.length + data.length), lv = new DataView(local.buffer);
-      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(8, 0, true);
-      lv.setUint16(10, 0, true); lv.setUint16(12, 33, true);
-      lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true);
-      lv.setUint16(26, name.length, true); local.set(name, 30); local.set(data, 30 + name.length); entries.push(local);
-      const dir = new Uint8Array(46 + name.length), dv = new DataView(dir.buffer);
-      dv.setUint32(0, 0x02014b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 20, true); dv.setUint16(10, 0, true);
-      dv.setUint16(12, 0, true); dv.setUint16(14, 33, true);
-      dv.setUint32(16, crc, true); dv.setUint32(20, data.length, true); dv.setUint32(24, data.length, true);
-      dv.setUint16(28, name.length, true); dv.setUint32(42, offset, true); dir.set(name, 46); central.push(dir); offset += local.length;
-    }
-    const directorySize = central.reduce((sum, item) => sum + item.length, 0), end = new Uint8Array(22), ev = new DataView(end.buffer);
-    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, central.length, true); ev.setUint16(10, central.length, true);
-    ev.setUint32(12, directorySize, true); ev.setUint32(16, offset, true);
-    const parts = [...entries, ...central, end], archive = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-    let cursor = 0;
-    for (const part of parts) { archive.set(part, cursor); cursor += part.length; }
-    return archive;
   }
 
   function tableScroll(table) {

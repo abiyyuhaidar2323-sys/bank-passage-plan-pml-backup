@@ -10,7 +10,7 @@ export async function fetchAisWeather(points){
     try{
       const response=await fetch('/api/weather-batch',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({mode:'ais-history',points:valid.map(({lat,lon,timestamp,trackIndex})=>({
+        body:JSON.stringify({mode:'passage-plan',points:valid.map(({lat,lon,timestamp,trackIndex})=>({
           lat,lon,timestamp:new Date(timestamp).toISOString(),trackIndex
         }))})
       });

@@ -230,11 +230,9 @@
     const title = document.createElement('h4');
     title.textContent = 'Ringkasan riwayat AIS';
     heading.append(title, button('Ekspor Excel', () => exportHistoryExcel(vessel)));
-    const weatherAction = button('Cuaca aktual sepanjang track', () => loadTrackWeather(vessel, section));
-    weatherAction.classList.add('fleet-history-weather-action');
-    heading.append(weatherAction);
-    heading.append(button('Pandu Cuaca · speedloss', () => openTrackAnalysis(vessel, section)));
     section.append(heading);
+
+    openTrackAnalysis(vessel, section);
 
     const distanceNm = points.slice(1).reduce((sum, point, i) =>
       sum + map.distance([points[i].lat, points[i].lon], [point.lat, point.lon]) / 1852, 0);
@@ -304,17 +302,11 @@
   }
 
   const weatherCell = value => Number.isFinite(value) ? Number(value).toFixed(1) : '—';
-  async function loadTrackWeather(vessel, section) {
+  async function loadTrackWeather(vessel, output) {
     const points = vessel.track || [];
     if (!points.length) return;
-    const action = section.querySelector('.fleet-history-weather-action');
-    if (action) { action.disabled = true; action.textContent = 'Mengambil cuaca…'; }
-    let output = section.querySelector('.fleet-track-weather');
-    if (!output) { output = document.createElement('div'); output.className = 'fleet-track-weather'; section.append(output); }
-    output.textContent = 'Mencocokkan cuaca model dengan waktu dan posisi laporan AIS…';
-    try {
       const data={points:[],warnings:[],source:'PML Weather'};
-      const {fetchAisWeather}=await import('./pml-ais-weather.js?v=1');
+      const {fetchAisWeather}=await import('./pml-ais-weather.js?v=2');
       const batchSize=8;
       for(let start=0;start<points.length;start+=batchSize){
         output.textContent=`Mencocokkan cuaca · ${start}/${points.length} laporan AIS`;
@@ -325,50 +317,27 @@
       }
       data.warnings=[...new Set(data.warnings)];
       for(const row of data.points)points[row.trackIndex].historicalWeather=row.weather;
-      const table=document.createElement('table');table.className='fleet-history-table';table.innerHTML='<thead><tr><th>Waktu WIB</th><th>Posisi AIS</th><th>SOG</th><th>Angin</th><th>Gelombang</th><th>Arus</th><th>Status</th></tr></thead>';
-      const body=table.createTBody();
-      for(const p of data.points) {
-        const row=body.insertRow(), w=p.weather;
-        const conditions=[
-          [w.windSpeed==null?'—':`${weatherCell(w.windSpeed)} kn · ${weatherCell(w.windDirection)}°`,w.windSource],
-          [w.waveHeight==null?'—':`${weatherCell(w.waveHeight)} m · ${weatherCell(w.wavePeriod)} s · ${weatherCell(w.waveDirection)}°`,w.waveSource],
-          [w.currentSpeed==null?'—':`${weatherCell(w.currentSpeed)} kn · ${weatherCell(w.currentDirection)}°`,w.currentSource],
-        ];
-        for(const value of [wib(p.timestamp),`${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`,unit(p.speed,' kn')])
-          row.insertCell().textContent=value;
-        for(const [value,source] of conditions)
-          row.insertCell().textContent=source?.source&&value!=='—'?`${value} · ${source.source}`:value;
-        row.insertCell().textContent=p.complete?'Lengkap':p.missing.join(' · ');
-        row.title='Klik untuk melihat titik AIS di peta';
-        row.tabIndex=0;
-        row.onclick=()=>show(vessel,p.trackIndex,'Data');
-      }
-      const note=document.createElement('p');note.textContent=`${data.source}. Data model pada sel grid terdekat, dicocokkan dengan waktu AIS. ${data.points.filter(p=>p.complete).length}/${points.length} titik memiliki data angin, gelombang dan arus lengkap. ${data.points.filter(p=>p.weather.waveSource?.neighborCell||p.weather.currentSource?.neighborCell).length} memakai sel laut sekitar (maks. 10 NM).${data.warnings?.length?' '+data.warnings.join(' '):''}`;
-      output.replaceChildren(note,tableScroll(table));
-      if(action){action.textContent=data.points.some(p=>p.complete)?'Perbarui cuaca historis':'Coba cuaca historis lagi';action.disabled=false;}
       return data;
-    } catch(error) { output.textContent=error.message || 'Cuaca historis gagal dimuat.';if(action){action.textContent='Coba cuaca historis lagi';action.disabled=false;} }
   }
 
   function bearing(a,b){const r=Math.PI/180,y=Math.sin((b.lon-a.lon)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lon-a.lon)*r);return (Math.atan2(y,x)/r+360)%360;}
   function openTrackAnalysis(vessel, section){
-    let panel=section.querySelector('.fleet-track-analysis');if(panel){panel.scrollIntoView({block:'nearest'});return;}
-    panel=document.createElement('div');panel.className='fleet-track-analysis';
+    const panel=document.createElement('div');panel.className='fleet-track-analysis';
     const controls=document.createElement('div');controls.className='fleet-track-analysis-controls';
     const field=(label,type,value)=>{const wrap=document.createElement('label');wrap.textContent=label;const input=document.createElement(type==='select'?'select':'input');if(type!=='select')input.type=type;input.value=value;wrap.append(input);controls.append(wrap);return input;};
     const baseline=field('Standar / KPI (kn)','number','3.5');baseline.min='.1';baseline.max='60';baseline.step='.1';
     const condition=field('Kondisi pelayaran','select','loaded');[['loaded','Loaded'],['ballast','Ballast']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;condition.append(o);});condition.value='loaded';
     const category=field('Kategori kapal','select','Tug-Barge');['Tug-Barge','General Cargo/Bulk','Tanker','Container'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;category.append(o);});
     const method=field('Metode','select','BERBOBOT');[['BERBOBOT','Berbobot · Pandu Cuaca'],['ADITIF','Aditif']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;method.append(o);});
-    const run=button('Jalankan analisis riwayat',async()=>{
+    const run=button('Hitung Pandu Cuaca AIS',async()=>{
       if(!baseline.value||!Number.isFinite(+baseline.value)||+baseline.value<=0){result.textContent='Masukkan speed standar yang valid.';return;}
       run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';
       try{
-        const data=await loadTrackWeather(vessel,section);if(!data)throw Error('Data cuaca historis gagal dimuat.');
+        const data=await loadTrackWeather(vessel,result);if(!data)throw Error('Data cuaca historis gagal dimuat.');
         const {profile,MODEL}=await import('./weather-eta-core.js?v=8');const {modelSpeedLoss}=await import('./pml-speed-loss.js?v=1');const p=profile(condition.value,+baseline.value,category.value,method.value),points=vessel.track||[];
         const sampled=data.points.map(item=>({item,index:item.trackIndex,point:points[item.trackIndex]}));
         const rows=[];
-        for(const sample of sampled){const {item,index,point}=sample;let course=index>0?bearing(points[index-1],point):index+1<points.length?bearing(point,points[index+1]):Number(point.heading);if(!Number.isFinite(course))course=Number(point.heading);const w=item.weather;let model=null,reason='';
+        for(const sample of sampled){const {item,index,point}=sample;let course=index>0?bearing(points[index-1],point):index+1<points.length?bearing(point,points[index+1]):(point.heading==null?NaN:Number(point.heading));if(!Number.isFinite(course))course=(point.heading==null?NaN:Number(point.heading));const w=item.weather;let model=null,reason='';
           if([w.windSpeed,w.windDirection,w.waveHeight,w.waveDirection,w.currentSpeed,w.currentDirection].some(x=>!Number.isFinite(x)))reason='Cuaca tidak lengkap: '+item.missing.join(', ');
           else if(!Number.isFinite(course))reason='Course kapal tidak tersedia';
           else try{model=modelSpeedLoss(p,w,course);}catch(e){reason=e.message;}
@@ -382,15 +351,34 @@
         const valid=rows.filter(r=>r.model&&!r.model.blocked&&r.actual!=null),mean=fn=>valid.length?valid.reduce((s,r)=>s+fn(r),0)/valid.length:null;
         const summary=document.createElement('p');summary.textContent=`Lookup ${MODEL.spreadsheet} · ${p.method} · ${valid.length}/${rows.length} titik dapat dibandingkan. Speed standar ${p.baseline.toFixed(2)} kn; rata-rata actual ${mean(r=>r.actual)?.toFixed(2)??'—'} kn; speed estimasi setelah cuaca ${mean(r=>r.model.sog)?.toFixed(2)??'—'} kn; loss aktual ${mean(r=>r.actualLoss)?.toFixed(1)??'—'}%; selisih model cuaca − actual ${mean(r=>r.residual)?.toFixed(2)??'—'} kn.`;
         const note=document.createElement('p');note.textContent='Selisih positif berarti kapal lebih lambat daripada estimasi cuaca. Ini indikator investigasi, bukan bukti crew menurunkan RPM: cek RPM ME aktual, beban/towing, kondisi mesin, arus lokal, waktu tunggu, dan kualitas laporan AIS. RPM kapal ditampilkan jika CLS mengirimkannya.';
-        const table=document.createElement('table');table.className='fleet-history-table';table.innerHTML='<thead><tr><th>Waktu WIB</th><th>Course</th><th>Speed standar</th><th>SOG aktual</th><th>Speed model Pandu Cuaca</th><th>Loss aktual</th><th>Loss cuaca</th><th>Selisih model − actual</th><th>RPM ME 1/2/3</th><th>Status</th></tr></thead>';
-        const body=table.createTBody();rows.forEach(r=>{const m=r.model&&!r.model.blocked?r.model:null,row=body.insertRow();[wib(r.point.timestamp),Number.isFinite(r.course)?r.course.toFixed(0)+'°':'—',p.baseline.toFixed(2)+' kn',r.actual==null?'—':r.actual.toFixed(2)+' kn',m?m.sog.toFixed(2)+' kn':'—',r.actualLoss==null?'—':r.actualLoss.toFixed(1)+'%',m?m.totalPct.toFixed(1)+'%':'—',r.residual==null?'—':(r.residual>=0?'+':'')+r.residual.toFixed(2)+' kn',(r.point.rpm||[]).map(x=>x==null?'—':x).join(' / '),r.reason||(m?'OK':'Data tidak lengkap')].forEach(value=>row.insertCell().textContent=value);});
+        const columns=['Waktu WIB','Latitude','Longitude','Course (°)','Speed standar (kn)','SOG aktual AIS (kn)','SOG Pandu Cuaca (kn)','Loss aktual (kn)','Loss aktual (%)','Loss estimasi (kn)','Loss estimasi (%)','Selisih estimasi − aktual (kn)','Angin (kn)','Arah angin (°)','Sumber angin','Gelombang (m)','Periode (s)','Arah gelombang (°)','Sumber gelombang','Arus (kn)','Arah arus (°)','Sumber arus','RPM ME 1/2/3','Status'];
+        const labelSource=v=>[v?.source,v?.estimate, v?.estimate&&Number.isFinite(v.gridOffsetNm)?v.gridOffsetNm.toFixed(2)+' NM':null].filter(Boolean).join(' · ');
+        const values=rows.map(r=>{
+          const m=r.model&&!r.model.blocked?r.model:null,w=r.item.weather;
+          return [wib(r.point.timestamp),r.point.lat,r.point.lon,Number.isFinite(r.course)?r.course:null,p.baseline,r.actual,m?.sog,
+            r.actual==null?null:p.baseline-r.actual,r.actualLoss,m?.lossKn,m?.totalPct,r.residual,
+            w.windSpeed,w.windDirection,labelSource(w.windSource),w.waveHeight,w.wavePeriod,w.waveDirection,labelSource(w.waveSource),
+            w.currentSpeed,w.currentDirection,labelSource(w.currentSource),(r.point.rpm||[]).map(x=>x??'—').join(' / '),r.reason?'Parsial · '+r.reason:'Lengkap'];
+        });
+        const table=document.createElement('table');table.className='fleet-history-table';
+        const head=table.createTHead().insertRow();
+        for(const title of columns){const th=document.createElement('th');th.textContent=title;head.append(th);}
+        const body=table.createTBody();
+        for(const fields of values){const row=body.insertRow();for(const value of fields)row.insertCell().textContent=typeof value==='number'?value.toLocaleString('id-ID',{maximumFractionDigits:5}):value||'—';}
+        const exportButton=button('Unduh Excel Pandu Cuaca AIS',()=>downloadHistoryWorkbook(vessel,[
+          ['Ringkasan',[['Indikator','Nilai'],['Kapal',vessel.name],['Model',MODEL.spreadsheet],['Kondisi',p.condition],
+            ['Kategori',p.vessel],['Metode',p.method],['Speed standar (kn)',p.baseline],['Status',valid.length===rows.length?'Lengkap':'Parsial'],['Jumlah laporan',rows.length],
+            ['Jumlah dapat dibandingkan',valid.length],['Rata-rata SOG aktual (kn)',mean(r=>r.actual)],['Rata-rata SOG estimasi (kn)',mean(r=>r.model.sog)],
+            ['Rata-rata loss aktual (%)',mean(r=>r.actualLoss)],['Selisih estimasi − aktual (kn)',mean(r=>r.residual)]]],
+          ['Detail AIS',[columns,...values]],
+        ],'Pandu_Cuaca_AIS'));
         const skipped=document.createElement('p');
         skipped.textContent=`${rows.length-valid.length} titik dilewati dari perbandingan. Alasan per titik ada di kolom Status.`;
-        result.replaceChildren(summary,skipped,note,tableScroll(table));
+        result.replaceChildren(summary,skipped,note,exportButton,tableScroll(table));
         const disclosure=section.querySelector('.fleet-history-points');if(disclosure?.dataset.loaded){disclosure.dataset.loaded='';disclosure.querySelector('.fleet-history-scroll')?.remove();if(disclosure.open)disclosure.dispatchEvent(new Event('toggle'));}
       }catch(error){result.textContent=error.message||'Analisis Pandu Cuaca gagal.';}finally{run.disabled=false;}
     });
-    panel.append(controls,run);const result=document.createElement('div');result.className='fleet-track-analysis-result';panel.append(result);section.append(panel);panel.scrollIntoView({block:'nearest'});
+    panel.append(controls,run);const result=document.createElement('div');result.className='fleet-track-analysis-result';panel.append(result);section.append(panel);
   }
 
   function historyPeriodLabel() {
@@ -426,17 +414,21 @@
       day.speeds.length ? day.speeds.reduce((max, value) => Math.max(max, value), -Infinity) : '', wib(day.first), wib(day.last)]);
     const detailRows = [['No.', 'Waktu laporan WIB', 'Latitude', 'Longitude', 'SOG (kn)', 'Heading (°)', 'RPM ME 1', 'RPM ME 2', 'RPM ME 3', 'Jarak dari titik sebelumnya (NM)', 'Angin (kn)', 'Arah angin (°)', 'Gelombang (m)', 'Arah gelombang (°)', 'Periode gelombang (s)', 'Arus (kn)', 'Arah arus (°)', 'Speed model cuaca (kn)', 'Loss aktual (%)', 'Loss cuaca (%)', 'Selisih model-actual (kn)']];
     points.forEach((point, i) => detailRows.push([i + 1, wib(point.timestamp), Number(point.lat), Number(point.lon),
-      point.speed == null ? '' : Number(point.speed), point.heading == null ? '' : Number(point.heading),
+      point.speed == null ? '' : Number(point.speed), point.heading == null ? '' : (point.heading==null?NaN:Number(point.heading)),
       ...(point.rpm||[null,null,null]).slice(0,3),i ? distance(points[i - 1], point) : 0, point.historicalWeather?.windSpeed??'',point.historicalWeather?.windDirection??'',point.historicalWeather?.waveHeight??'',point.historicalWeather?.waveDirection??'',point.historicalWeather?.wavePeriod??'',point.historicalWeather?.currentSpeed??'',point.historicalWeather?.currentDirection??'',point.panduSpeedLoss?.weatherSog??'',point.panduSpeedLoss?.actualLossPct??'',point.panduSpeedLoss?.weatherLossPct??'',point.panduSpeedLoss?.residualKn??'']));
     const summaryRows = [['Ringkasan tracking kapal', 'Nilai'], ['Kapal', `${vessel.name} (${vessel.id})`], ['Periode', historyPeriodLabel()],
       ['Jumlah laporan AIS', points.length], ['Jarak jejak total (NM)', points.slice(1).reduce((sum, point, i) => sum + distance(points[i], point), 0)],
       ['Rata-rata SOG (kn)', avgSpeed], ['SOG maksimum (kn)', maxSpeed], ['Laporan pertama WIB', wib(points[0].timestamp)], ['Laporan terakhir WIB', wib(points.at(-1).timestamp)]];
+    return downloadHistoryWorkbook(vessel,[['Ringkasan',summaryRows],['Rekap Harian',dailyRows],['Detail AIS',detailRows]],'Tracking');
+  }
+
+  async function downloadHistoryWorkbook(vessel,sheets,prefix){
     const {workbook}=await import('./pml-xlsx.js?v=1');
-    const archive=workbook([['Ringkasan',summaryRows],['Rekap Harian',dailyRows],['Detail AIS',detailRows]]);
+    const archive=workbook(sheets);
     const blob=new Blob([archive],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `Tracking_${vessel.name.replace(/[^a-z0-9-_]+/gi, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    link.download = `${prefix}_${vessel.name.replace(/[^a-z0-9-_]+/gi, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
     document.body.append(link);
     link.click();
     link.remove();

@@ -80,17 +80,18 @@ test('route check uses PML, fixed-speed timestamps and per-point partial results
  t.mock.method(globalThis,'fetch',async(path,options)=>{
    assert.equal(path,'/api/weather-batch');
    const request=JSON.parse(options.body);
-   assert.equal(request.mode,'route-check');
+   assert.equal(request.mode,'passage-plan');
    return Response.json({points:request.points.map((point,i)=>i?
      {weather:{},warnings:['Gelombang tidak tersedia']}:
      {weather:{windSpeed:3,windDirection:220,windSource:{source:'Prakiraan ECMWF IFS'}}})});
  });
  const rows=await routeWeather([{lat:-4,lon:113,name:'A'},{lat:-4,lon:113.1,name:'B'}],
    {start:Date.parse(timestamp),speed:4,interval:20,signal:new AbortController().signal});
- assert.equal(rows[1].eta,rows[0].eta+rows[1].distance/4*3600000);
- assert.equal(rows[0].data[0].source,'Prakiraan ECMWF IFS');
- assert.equal(rows[1].data[1],null);
- assert.deepEqual(rows[1].issues,['Gelombang tidak tersedia']);
+ assert.equal(rows.length,2);
+ assert.equal(rows[1].timestamp,new Date(Date.parse(timestamp)+rows[1].distance/4*3600000).toISOString());
+ assert.equal(rows[0].weather.windSource.source,'Prakiraan ECMWF IFS');
+ assert.ok(rows[1].missing.includes('waveHeight'));
+ assert.deepEqual(rows[1].warnings,['Gelombang tidak tersedia']);
 });
 
 test('Passage Plan selects archive before midnight WIB and PML forecast for earlier hours today', async(t)=>{
@@ -115,4 +116,29 @@ test('Passage Plan selects archive before midnight WIB and PML forecast for earl
    assert.equal(point.weather.windSource.source,'Prakiraan ECMWF IFS');
    assert.equal(point.weather.waveSource.source,'Copernicus Marine');
  }
+});
+
+test('route check and planned speed loss read the same weather at identical UTC points', async(t)=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-11-16T04:00Z'));
+ const {POST:batch}=await import('../app/api/weather-batch/route.ts');
+ const {passageSpeedLoss}=await import('../public/pml-passage-speed-loss.js');
+ const {prepareSimulation}=await import('../public/weather-simulation-core.js');
+ const {profile}=await import('../public/weather-eta-core.js');
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+   if(url==='/api/weather-batch')return batch(new Request('https://pml.test'+url,options));
+   if(String(url).endsWith('/land.json.gz'))return new Response(mask);
+   return new Response(null,{status:404});
+ });
+ const route=[{...wilmar,name:'WILMAR'},{...wilmar,name:'LUMPUR',lon:wilmar.lon+.016}];
+ const signal=new AbortController().signal;
+ const start=Date.parse('2026-11-15T16:59Z');
+ const checked=await routeWeather(route,{start,speed:3.4,interval:2,signal});
+ const loss=await passageSpeedLoss(prepareSimulation(route),start,profile('loaded',3.4),signal,()=>{});
+ const withoutModel=({model,sourceIndex,...row})=>row;
+ assert.equal(checked.length,2);
+ assert.deepEqual(checked,loss.map(withoutModel));
+ assert.ok(checked[0].missing.includes('windSpeed'));
+ assert.match(checked[0].warnings.join(' '),/ERA5/);
+ assert.equal(checked[1].weather.windSource.source,'Prakiraan ECMWF IFS');
+ assert.equal(checked[1].weather.waveSource.estimate,'Estimasi dari grid laut terdekat');
 });

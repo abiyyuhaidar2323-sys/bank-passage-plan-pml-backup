@@ -1,5 +1,5 @@
-import {actualSog,passageSpeedLoss} from './pml-passage-speed-loss.js?v=1';
-import {routeWeather} from './pml-weather-route.js?v=5';
+import {actualSog,passageSpeedLoss} from './pml-passage-speed-loss.js?v=2';
+import {routeWeather} from './pml-weather-route.js?v=6';
 import {profile,segmentSpeed,MODEL} from './weather-eta-core.js?v=8';
 import {toSimulationWeather,describeWaveEstimate} from './weather-eta-api.js?v=20';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=20';
@@ -8,6 +8,7 @@ import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'}),date=t=>t==null?'Tidak tersedia':fmt.format(new Date(t))+' WIB';
+const weatherLabels={windSpeed:'Kecepatan angin',windDirection:'Arah angin',waveHeight:'Tinggi gelombang',waveDirection:'Arah gelombang',currentSpeed:'Kecepatan arus',currentDirection:'Arah arus'};
 const sn=x=>Number.isFinite(x)?x.toFixed(2)+' kn':'Tidak tersedia';
 const dialog=el('dialog');dialog.id='simulation-dialog';dialog.className='voyage-dialog';dialog.setAttribute('aria-label','Simulasi Passage Plan');
 const header=el('header'),title=el('strong','SIMULASI · ETA Pandu Cuaca'),headActions=el('div'),body=el('div');
@@ -81,7 +82,6 @@ function openSimulation(){
    if(token!==serial||signal.aborted)return;
    const table=el('table'),head=table.createTHead().insertRow(),tbody=table.createTBody();
    for(const label of ['Titik / NM','Koordinat','ETA rencana (WIB)','SOG Plan','SOG Estimasi Cuaca','Speed loss (kn)','Speed loss (%)',...(aisVessel.value?['SOG Aktual AIS']:[]),'Sumber cuaca','Status'])head.append(el('th',label));
-   const labels={windSpeed:'Kecepatan angin',windDirection:'Arah angin',waveHeight:'Tinggi gelombang',waveDirection:'Arah gelombang',currentSpeed:'Kecepatan arus',currentDirection:'Arah arus'};
    for(const row of rows){
     const m=row.model, source=(label,data)=>{
      if(!data?.source)return null;
@@ -89,7 +89,7 @@ function openSimulation(){
      return label+' · '+data.source+(estimate?' · '+estimate:'');
     };
     const provenance=[source('Angin',row.weather.windSource),source('Gelombang',row.weather.waveSource),source('Arus',row.weather.currentSource)].filter(Boolean);
-    const status=[row.missing.length?'Belum tersedia: '+row.missing.map(key=>labels[key]).join(', '):null,m?.blocked?m.reason:null,...row.warnings].filter(Boolean).join(' · ');
+    const status=[row.missing.length?'Belum tersedia: '+row.missing.map(key=>weatherLabels[key]).join(', '):null,m?.blocked?m.reason:null,...row.warnings].filter(Boolean).join(' · ');
     const fields=[row.name+' · '+row.distance.toFixed(1),row.lat.toFixed(5)+', '+row.lon.toFixed(5),date(Date.parse(row.timestamp)),sn(vesselProfile.baseline),
      sn(m?.sog),sn(m?.lossKn),m&&!m.blocked?m.totalPct.toFixed(1)+'%':'—',
      ...(aisVessel.value?[sn(actualSog(row,reports))]:[]),provenance.join(' / ')||'—',status||'OK'];
@@ -113,24 +113,30 @@ function openSimulation(){
     onProgress:(done,total)=>{if(token===serial)output.textContent='Memeriksa cuaca '+done+'/'+total+' titik…';}
    });
    if(token!==serial||signal.aborted)return;
-   output.replaceChildren(el('h3','Prakiraan sepanjang rute'),el('p',
+   output.replaceChildren(el('h3','Cuaca sepanjang rute'),el('p',
     'ETA memakai kecepatan rencana '+routeSpeed.value+' kn. Cuaca PML dicocokkan dengan waktu di setiap titik.'));
    const table=el('table'),head=el('thead'),header=el('tr'),body=el('tbody');
    for(const text of ['Titik / NM','ETA (WIB)','Wind (kt)','Wave (m)','Current (kt)','Perhatian'])header.append(el('th',text));
    head.append(header);table.append(head,body);
    for(const row of rows){
-    const tr=el('tr'),flags=[...row.issues];
-    tr.append(el('td',row.name+' · '+row.distance.toFixed(1)),el('td',date(row.eta)));
-    row.data.forEach((entry,i)=>{
-     const names=['Wind','Wave','Current'];
-     if(!entry){flags.push(names[i]+' tidak tersedia');tr.append(el('td','Tidak tersedia'));return;}
-     if(entry.state==='Stale')flags.push(names[i]+' stale');
-     if(Number(limits[i].value)>0&&entry.magnitude>=Number(limits[i].value))flags.push(names[i]+' mencapai batas');
-     const direction=entry.direction==null?'':(i===2?' menuju ':' dari ')+Math.round(entry.direction)+'°';
-     const cell=el('td',entry.magnitude.toFixed(1)+direction+
-      (i===1&&entry.period!==null?' · '+entry.period.toFixed(1)+' s':''));
-     cell.append(el('small',' · '+entry.source+' · '+date(entry.at)+' · '+entry.state+
-      (entry.ageHours==null?'':' · cache '+Math.max(0,Math.round(entry.ageHours*60))+' mnt')));
+    const w=row.weather,tr=el('tr'),flags=[...row.warnings];
+    if(row.missing.length)flags.unshift('Belum tersedia: '+row.missing.map(key=>weatherLabels[key]).join(', '));
+    tr.append(el('td',row.name+' · '+row.distance.toFixed(1)),el('td',date(Date.parse(row.timestamp))));
+    [
+     ['Wind',w.windSpeed,w.windDirection,w.windSource],
+     ['Wave',w.waveHeight,w.waveDirection,w.waveSource],
+     ['Current',w.currentSpeed,w.currentDirection,w.currentSource]
+    ].forEach(([name,magnitude,direction,source],i)=>{
+     if(Number(limits[i].value)>0&&magnitude>=Number(limits[i].value))flags.push(name+' mencapai batas');
+     const parts=[];
+     if(Number.isFinite(magnitude))parts.push(magnitude.toFixed(1));
+     if(Number.isFinite(direction))parts.push((i===2?'menuju ':'dari ')+Math.round(direction)+'°');
+     if(i===1&&Number.isFinite(w.wavePeriod))parts.push(w.wavePeriod.toFixed(1)+' s');
+     const cell=el('td',parts.join(' · ')||'Tidak tersedia');
+     if(source?.source){
+      const estimate=describeWaveEstimate(source);
+      cell.append(el('small',' · '+source.source+(estimate?' · '+estimate:'')));
+     }
      tr.append(cell);
     });
     tr.append(el('td',flags.join(' · ')||'—'));body.append(tr);

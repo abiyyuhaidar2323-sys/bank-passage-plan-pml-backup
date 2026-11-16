@@ -1,42 +1,17 @@
-import {fetchWeatherBatch} from './weather-eta-api.js?v=20';
+import {plannedSamples, samplePassageWeather} from './pml-passage-weather.js?v=1';
 import {splitRoute} from './weather-eta-core.js?v=6';
 
 export async function routeWeather(points, {start,speed,interval,signal,onProgress}) {
   if (!Number.isFinite(start)||!Number.isFinite(speed)||speed<=0||
       !Number.isFinite(interval)||interval<1) throw Error('Isi kecepatan, keberangkatan dan interval yang valid.');
-  const legs=splitRoute(points,interval);
-  const samples=[{...points[0],distance:0},...legs.map(leg=>({
-    ...leg.endPoint,distance:leg.total,
-    name:leg.end?leg.waypoint:'Menuju '+leg.waypoint,
-  }))];
-  if(samples.length>120)throw Error('Maksimal 120 titik. Perbesar interval sampling.');
+  const segments=splitRoute(points,interval);
+  if(!segments.length)throw Error('Rute tidak memiliki jarak perjalanan.');
+  if(segments.length>=120)throw Error('Maksimal 120 titik. Perbesar interval sampling.');
+  const samples=plannedSamples({points,segments},start,speed);
   const output=[];
-  for(let offset=0;offset<samples.length;offset+=8){
-    signal.throwIfAborted();
-    const batch=samples.slice(offset,offset+8).map(row=>{
-      const eta=start+row.distance/speed*3600000;
-      return {...row,eta,timestamp:new Date(eta).toISOString()};
-    });
-    let results;
-    try{
-      results=await fetchWeatherBatch(batch.map(({lat,lon,timestamp})=>({lat,lon,timestamp})),signal,{allowPartial:true});
-    }catch(error){
-      signal.throwIfAborted();
-      results=batch.map(()=>({weather:{},warnings:[error.message]}));
-    }
-    signal.throwIfAborted();
-    results.forEach((result,index)=>{
-      const row=batch[index],w=result.weather,source=x=>x?.source||'PML Weather';
-      const data=[
-        [w.windSpeed,w.windDirection,null,w.windSource],
-        [w.waveHeight,w.waveDirection,w.wavePeriod,w.waveSource],
-        [w.currentSpeed,w.currentDirection,null,w.currentSource],
-      ].map(([magnitude,direction,period,provenance])=>
-        Number.isFinite(magnitude)&&Number.isFinite(direction)?{magnitude,direction,period:period??null,
-          source:source(provenance),state:row.eta>=Date.now()||/prakiraan/i.test(source(provenance))?'Prakiraan':'Riwayat',
-          ageHours:null,at:row.eta}:null);
-      output.push({...row,data,issues:result.warnings??[]});onProgress?.(output.length,samples.length);
-    });
+  for await (const row of samplePassageWeather(samples,signal)){
+    output.push(row);
+    onProgress?.(output.length,samples.length);
   }
   return output;
 }

@@ -20,11 +20,11 @@ async function serverChunk(payload,signal,onProgress){
   if(!part)throw Error('Sambungan simulasi terputus sebelum hasil diterima.');
   return {part,metadata};
 }
-export async function runServerSimulation(segments,p,start,signal,onProgress){
+export async function runServerSimulation(segments,p,start,signal,onProgress,mode){
  const chunkSize=8,rows=[],waypoints=[],hourly=[],sources=new Set(),totalDistance=segments.at(-1)?.total;let state=null,range=null,fetchedAt=null,last=null;
  for(let offset=0;offset<segments.length;offset+=chunkSize){
   const chunk=segments.slice(offset,offset+chunkSize),payload={segments:chunk,profile:{condition:p.condition,baseline:p.baseline,vessel:p.vessel,method:p.method},
-   start:new Date(start).toISOString(),offset,totalSegments:segments.length,totalDistance,state};
+   start:new Date(start).toISOString(),offset,totalSegments:segments.length,totalDistance,state,mode};
   const {part,metadata}=await serverChunk(payload,signal,onProgress);
   rows.push(...part.rows);waypoints.push(...part.waypoints);hourly.push(...part.hourly);state=part.state;last=part;
   for(const source of metadata?.sources||[])sources.add(source);

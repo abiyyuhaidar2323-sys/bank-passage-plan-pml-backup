@@ -26,6 +26,7 @@ export async function POST(request:Request) {
   try{vesselProfile=profile(raw.condition,raw.baseline,raw.vessel,raw.method);}
   catch(error){return Response.json({message:(error as Error).message},{status:400});}
 
+  const passagePlanNow=body?.mode==='passage-plan'?Date.now():undefined;
   const encoder=new TextEncoder();
   const origin=new URL(request.url).origin;
   let closed=false;
@@ -37,7 +38,7 @@ export async function POST(request:Request) {
       try{
         const aisContext={chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true,coastalWave:true};
         const result=await integrate(segments,vesselProfile,start,async(segment,time)=>{
-          const point=await sampleWeather(origin,{lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()},{includePressure:false,aisContext});
+          const point=await sampleWeather(origin,{lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()},{includePressure:false,aisContext,passagePlanNow});
           if(!point.complete)throw Object.assign(Error('Cuaca belum lengkap: '+point.missing.join(', ')+(point.warnings.length?' · '+point.warnings.join(' · '):'')),{code:'FORECAST_MISSING',sampleTime:time});
           const w=point.weather,provenance=[w.windSource,w.waveSource,w.currentSource];
           for(const source of provenance){if(source?.source)sources.add(source.source);if(Number.isFinite(source?.from))from=Math.min(from,source.from);if(Number.isFinite(source?.to))to=Math.max(to,source.to);}

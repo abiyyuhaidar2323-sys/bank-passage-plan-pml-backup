@@ -365,13 +365,13 @@
       run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';
       try{
         const data=await loadTrackWeather(vessel,section);if(!data)throw Error('Data cuaca historis gagal dimuat.');
-        const {profile,speedBreakdown,MODEL}=await import('./weather-eta-core.js?v=7');const p=profile(condition.value,+baseline.value,category.value,method.value),points=vessel.track||[];
+        const {profile,MODEL}=await import('./weather-eta-core.js?v=8');const {modelSpeedLoss}=await import('./pml-speed-loss.js?v=1');const p=profile(condition.value,+baseline.value,category.value,method.value),points=vessel.track||[];
         const sampled=data.points.map(item=>({item,index:item.trackIndex,point:points[item.trackIndex]}));
         const rows=[];
         for(const sample of sampled){const {item,index,point}=sample;let course=index>0?bearing(points[index-1],point):index+1<points.length?bearing(point,points[index+1]):Number(point.heading);if(!Number.isFinite(course))course=Number(point.heading);const w=item.weather;let model=null,reason='';
           if([w.windSpeed,w.windDirection,w.waveHeight,w.waveDirection,w.currentSpeed,w.currentDirection].some(x=>!Number.isFinite(x)))reason='Cuaca tidak lengkap: '+item.missing.join(', ');
           else if(!Number.isFinite(course))reason='Course kapal tidak tersedia';
-          else try{model=speedBreakdown(p,{wind:w.windSpeed,windFrom:w.windDirection,wave:w.waveHeight,waveFrom:w.waveDirection,period:w.wavePeriod,current:w.currentSpeed,currentTo:w.currentDirection},course);}catch(e){reason=e.message;}
+          else try{model=modelSpeedLoss(p,w,course);}catch(e){reason=e.message;}
           const actual=point.speed!=null&&Number.isFinite(Number(point.speed))?Number(point.speed):null,actualLoss=actual==null?null:(p.baseline-actual)/p.baseline*100,residual=model&&!model.blocked&&actual!=null?model.sog-actual:null;
           if(model?.blocked)reason=model.reason||'Model tidak menghasilkan laju positif';
           else if(model&&actual==null)reason='SOG aktual tidak tersedia';

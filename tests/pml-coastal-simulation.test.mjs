@@ -92,3 +92,27 @@ test('route check uses PML, fixed-speed timestamps and per-point partial results
  assert.equal(rows[1].data[1],null);
  assert.deepEqual(rows[1].issues,['Gelombang tidak tersedia']);
 });
+
+test('Passage Plan selects archive before midnight WIB and PML forecast for earlier hours today', async(t)=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-11-16T04:00Z'));
+ const requested=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+   requested.push(String(url));
+   if(String(url).endsWith('/land.json.gz'))return new Response(mask);
+   return new Response(null,{status:404});
+ });
+ const {POST:batch}=await import('../app/api/weather-batch/route.ts');
+ const response=await batch(new Request('https://pml.test/api/weather-batch',{method:'POST',body:JSON.stringify({
+   mode:'passage-plan',points:['2026-11-15T16:59Z','2026-11-15T17:00Z','2026-11-15T23:00Z'].map(timestamp=>({...wilmar,timestamp}))
+ })}));
+ const {points}=await response.json();
+ assert.equal(requested.filter(url=>url.endsWith('/.zmetadata')).length,1);
+ assert.ok(points[0].missing.includes('windSpeed'));
+ assert.ok(points[0].missing.includes('waveHeight'));
+ assert.match(points[0].warnings.join(' '),/ERA5/);
+ assert.equal(points[0].weather.currentSource.source,'Copernicus Marine');
+ for(const point of points.slice(1)){
+   assert.equal(point.weather.windSource.source,'Prakiraan ECMWF IFS');
+   assert.equal(point.weather.waveSource.source,'Copernicus Marine');
+ }
+});

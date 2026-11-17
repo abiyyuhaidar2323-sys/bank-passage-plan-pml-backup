@@ -50,7 +50,7 @@
 
   async function request(query) {
     const response = await fetch('/api/cls?' + query, { cache: 'no-store' });
-    if (response.redirected) throw Error('Masuk dengan akun internal PML.');
+    if (response.redirected) throw Error('Layanan tracking mengalihkan permintaan. Coba lagi.');
     const data = await response.json().catch(() => { throw Error('Server PML tidak mengembalikan data tracking.'); });
     if (!response.ok) throw Error(data.error || 'Koneksi CLS gagal.');
     return data;

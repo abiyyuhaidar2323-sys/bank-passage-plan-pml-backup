@@ -1,7 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { getChatGPTUser } from '../../chatgpt-auth';
 export async function POST(req:Request){
- if(!await getChatGPTUser())return Response.json({message:'Masuk untuk menyimpan foto.'},{status:401});
  if(req.headers.get('origin')!==new URL(req.url).origin)return new Response(null,{status:403});
  const type=req.headers.get('content-type')||'',ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'} as Record<string,string>)[type];
  if(!ext||Number(req.headers.get('content-length'))>12582912)return new Response(null,{status:413});

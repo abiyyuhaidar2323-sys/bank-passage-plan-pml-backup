@@ -32,8 +32,7 @@ async function saveSharedRoute(r,photo){
 function setupSharedBank(){
  const actions=document.querySelector('.sideactions')||document.querySelector('.sidehead');
  const bar=document.createElement('div');bar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;padding:8px;font-size:11px';
- const login=document.createElement('a');login.href='/signin-with-chatgpt?return_to=%2F';login.target='_top';login.textContent='Masuk untuk menyimpan';
- const refresh=document.createElement('button');refresh.textContent='Muat bank bersama';refresh.onclick=()=>refreshSharedBank();bar.append(login,refresh);actions.append(bar);
+ const refresh=document.createElement('button');refresh.textContent='Muat bank bersama';refresh.onclick=()=>refreshSharedBank();bar.append(refresh);actions.append(bar);
  document.querySelector('#save').textContent='Simpan ke bank bersama';
  document.querySelector('#save').onclick=async()=>{
   if(!route||points.length<2||!stats().complete)return;

@@ -1,5 +1,4 @@
 import { env } from 'cloudflare:workers';
-import { getChatGPTUser } from '../../chatgpt-auth';
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(){
  try {const rows=await env.DB!.prepare('SELECT payload, revision, updated_at FROM shared_routes ORDER BY updated_at').all<{payload:string,revision:number,updated_at:string}>();
@@ -7,7 +6,6 @@ export async function GET(){
  }catch{return json({ok:false,message:'Bank bersama belum dapat dimuat. Coba lagi.'},503);}
 }
 export async function POST(req:Request){
- const user=await getChatGPTUser();if(!user)return json({ok:false,message:'Masuk dengan akun ChatGPT untuk menyimpan.'},401);
  if(req.headers.get('origin')!==new URL(req.url).origin)return json({ok:false,message:'Origin tidak diizinkan.'},403);
  try{
  const raw=await req.text();if(raw.length>500000)return json({ok:false,message:'Rute terlalu besar.'},413);
@@ -20,7 +18,7 @@ export async function POST(req:Request){
  const payload=JSON.stringify(data),id=String(r.id),now=new Date().toISOString(),db=env.DB!;
  const current=await db.prepare('SELECT payload FROM shared_routes WHERE id=?').bind(id).first<{payload:string}>();
  if(current&&JSON.parse(current.payload).archived)return json({ok:false,message:'Rute sudah dihapus dari bank rute.'},409);
- const write=rev===0?db.prepare('INSERT OR IGNORE INTO shared_routes(id,payload,revision,updated_at,updated_by) VALUES(?,?,1,?,?)').bind(id,payload,now,user.userId):db.prepare('UPDATE shared_routes SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?').bind(payload,now,user.userId,id,rev);
+ const write=rev===0?db.prepare('INSERT OR IGNORE INTO shared_routes(id,payload,revision,updated_at,updated_by) VALUES(?,?,1,?,?)').bind(id,payload,now,'public'):db.prepare('UPDATE shared_routes SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?').bind(payload,now,'public',id,rev);
  // The history insert follows the conditional write inside the same atomic batch.
  const result=await db.batch([write,db.prepare('INSERT INTO route_versions(id,route_id,payload,revision,saved_at,saved_by) SELECT ?,id,payload,revision,updated_at,updated_by FROM shared_routes WHERE id=? AND changes()=1').bind(crypto.randomUUID(),id)]);
  if(!result[0].meta.changes)return json({ok:false,message:'Rute sudah diubah pengguna lain. Muat ulang bank bersama sebelum menyimpan ulang. Draft Anda tetap ada.'},409);

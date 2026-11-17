@@ -70,8 +70,7 @@ setupBathymetry=function(){
  async function loadBuoySnapshot(){
   if(buoySnapshotLoaded||buoySnapshotLoading||Date.now()<buoySnapshotRetryAfter)return;buoySnapshotLoading=true;
   try{
-   const response=await fetch('/buoy.geojson?v=3',{cache:'no-cache'});if(!response.ok)throw Error('HTTP '+response.status);
-   const data=await response.json();if(data?.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('GeoJSON tidak valid.');
+   const data=await fetchPmlGzipJson('buoy.geojson.gz');if(data?.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('GeoJSON tidak valid.');
    buoySnapshot=data.features.flatMap(feature=>{
     const props=feature?.properties||{},coordinates=feature?.geometry?.type==='Point'?feature.geometry.coordinates:null;
     if(!Array.isArray(coordinates)||coordinates.length<2)return[];

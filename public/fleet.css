@@ -130,3 +130,12 @@
 .ais-vessel-popup small{display:block;margin-top:6px;color:#6a7e88;font-size:9px}
 @media(max-width:600px){.fleet-control>#ais-toggle{min-width:54px;padding:6px 8px}.fleet-control>#ais-toggle [data-ais-state]:not(:empty){display:block;position:absolute;top:calc(100% + 4px);left:0;z-index:5;max-width:min(210px,calc(100vw - 28px));white-space:normal;line-height:1.2;box-shadow:0 2px 8px #163b5025}}
 .fleet-control>#ais-toggle [data-ais-state][data-state="error"]{background:#fff0ec;color:#a33d25}
+
+.fleet-mini-popup #fleet-detail .fleet-detail-actions > .fleet-popup-move {
+ touch-action: none;
+ cursor: grab;
+ user-select: none;
+ color: #174c83;
+}
+.fleet-mini-popup #fleet-detail .fleet-detail-actions > .fleet-popup-move:active { cursor: grabbing; }
+.leaflet-tooltip.fleet-mini-popup.is-moved::before { display: none; }

@@ -115,9 +115,55 @@
   }
 
   let vesselMiniPopup;
+  let popupShift = { x: 0, y: 0 };
+
+  function positionVesselPopup(x, y) {
+    const popup = vesselMiniPopup?.getElement();
+    if (!popup) return;
+    const bounds = map.getContainer().getBoundingClientRect();
+    const rect = popup.getBoundingClientRect();
+    const left = rect.left - popupShift.x, top = rect.top - popupShift.y;
+    const minX = bounds.left + 4 - left, minY = bounds.top + 4 - top;
+    const maxX = Math.max(minX, bounds.right - 4 - rect.width - left);
+    const maxY = Math.max(minY, bounds.bottom - 4 - rect.height - top);
+    popupShift = { x: Math.max(minX, Math.min(x, maxX)), y: Math.max(minY, Math.min(y, maxY)) };
+    popup.style.translate = popupShift.x + 'px ' + popupShift.y + 'px';
+    popup.classList.toggle('is-moved', Boolean(popupShift.x || popupShift.y));
+  }
+
+  function popupMoveHandle() {
+    const handle = button('✥', () => {});
+    handle.className = 'fleet-popup-move';
+    handle.title = 'Tahan dan geser pop-up';
+    handle.setAttribute('aria-label', 'Geser pop-up. Gunakan tombol panah untuk memindahkan.');
+    let drag;
+    handle.addEventListener('touchstart', event => event.stopPropagation(), { passive: true });
+    handle.addEventListener('mousedown', event => event.stopPropagation());
+    handle.addEventListener('pointerdown', event => {
+      if (drag || !event.isPrimary || event.button !== 0) return;
+      event.stopPropagation();
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, shift: popupShift };
+      handle.setPointerCapture(event.pointerId);
+    });
+    handle.addEventListener('pointermove', event => {
+      if (drag?.id !== event.pointerId) return;
+      positionVesselPopup(drag.shift.x + event.clientX - drag.x, drag.shift.y + event.clientY - drag.y);
+    });
+    handle.addEventListener('lostpointercapture', () => { drag = null; });
+    handle.addEventListener('keydown', event => {
+      const step = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      event.stopPropagation();
+      positionVesselPopup(popupShift.x + step[0], popupShift.y + step[1]);
+    });
+    return handle;
+  }
+
   function show(v, index, tab = 'Data', center = true) {
     const p = v.track[index];
     if (center) {
+      popupShift = { x: 0, y: 0 };
       map.setView([p.lat, p.lon], Math.max(10, map.getZoom()));
       track.clearLayers();
       if (v.track.length > 1) {
@@ -166,13 +212,14 @@
         resize.setAttribute('aria-label', popupExpanded ? 'Kecilkan popup' : 'Lebarkan popup');
         resize.title = popupExpanded ? 'Kecilkan popup' : 'Lebarkan popup';
         vesselMiniPopup?.getElement()?.classList.toggle('is-expanded', popupExpanded);
-        if (popupExpanded) map.panInside([p.lat, p.lon], { padding: [54, 54] });
+        if (popupExpanded && !popupShift.x && !popupShift.y) map.panInside([p.lat, p.lon], { padding: [54, 54] });
       });
       resize.className = 'fleet-popup-resize';
       resize.setAttribute('aria-label', popupExpanded ? 'Kecilkan popup' : 'Lebarkan popup');
       resize.title = popupExpanded ? 'Kecilkan popup' : 'Lebarkan popup';
       headingActions.append(resize);
     }
+    headingActions.prepend(popupMoveHandle());
     headingActions.append(close);
     heading.append(title, headingActions);
     detail.append(heading);
@@ -215,6 +262,9 @@
     vesselMiniPopup?.remove();
     vesselMiniPopup = L.tooltip({permanent:true,interactive:true,direction:'bottom',offset:[55,18],className:'fleet-mini-popup',opacity:1}).setLatLng([p.lat,p.lon]).setContent(detail).addTo(map);
     vesselMiniPopup.getElement()?.classList.toggle('is-expanded', popupExpanded);
+    const savedShift = popupShift;
+    popupShift = { x: 0, y: 0 };
+    if (savedShift.x || savedShift.y) positionVesselPopup(savedShift.x, savedShift.y);
     L.DomEvent.disableClickPropagation(detail);
     L.DomEvent.disableScrollPropagation(detail);
     window.PMLVoyage?.select(v, index, detail);

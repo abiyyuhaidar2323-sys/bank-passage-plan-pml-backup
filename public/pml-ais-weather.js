@@ -1,4 +1,4 @@
-export async function fetchAisWeather(points){
+export async function fetchAisWeather(points,provider='pml'){
   const unavailable=(point,reason)=>({...point,weather:{},complete:false,missing:[reason]});
   const valid=points.filter(p=>typeof p.timestamp==='string'&&/T.*(?:Z|[+-]\d\d:\d\d)$/i.test(p.timestamp)&&
     Number.isFinite(Date.parse(p.timestamp))&&Number.isFinite(p.lat)&&Math.abs(p.lat)<=85&&
@@ -10,7 +10,7 @@ export async function fetchAisWeather(points){
     try{
       const response=await fetch('/api/weather-batch',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({mode:'passage-plan',points:valid.map(({lat,lon,timestamp,trackIndex})=>({
+        body:JSON.stringify({mode:'passage-plan',provider,points:valid.map(({lat,lon,timestamp,trackIndex})=>({
           lat,lon,timestamp:new Date(timestamp).toISOString(),trackIndex
         }))})
       });
@@ -18,7 +18,7 @@ export async function fetchAisWeather(points){
       if(!response.ok)throw Error(result.message||'HTTP '+response.status);
       if(!Array.isArray(result.points))throw Error('Respons batch tidak valid');
       for(const row of result.points)if(row?.weather)byIndex.set(row.trackIndex,row);
-    }catch(error){failure='PML Weather: '+error.message;}
+    }catch(error){failure=(provider==='open-meteo'?'Open-Meteo':'PML Weather')+': '+error.message;}
   }
   return points.map(point=>{
     if(!eligible.has(point))return unavailable(point,'Waktu berzona atau koordinat AIS tidak valid');

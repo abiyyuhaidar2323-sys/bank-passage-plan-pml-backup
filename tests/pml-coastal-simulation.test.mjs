@@ -143,3 +143,48 @@ test('route check and planned speed loss read the same weather at identical UTC 
  assert.equal(checked[1].weather.windSource.source,'Prakiraan ECMWF IFS');
  assert.equal(checked[1].weather.waveSource.estimate,'Estimasi dari grid laut terdekat');
 });
+
+test('provider choice reaches Passage Plan, Voyage and AIS without mixing providers', async(t)=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-11-16T04:00Z'));
+ const {POST:batch}=await import('../app/api/weather-batch/route.ts');
+ const {fetchAisWeather}=await import('../public/pml-ais-weather.js');
+ const {runServerSimulation}=await import('../public/pml-simulation-client.js');
+ const {prepareSimulation}=await import('../public/weather-simulation-core.js');
+ const {profile}=await import('../public/weather-eta-core.js');
+ let missingCurrent=false,openCalls=0;
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+   if(url==='/api/weather-batch')return batch(new Request('https://pml.test'+url,options));
+   if(url==='/api/weather-simulation')return POST(new Request('https://pml.test'+url,options));
+   if(String(url).endsWith('/land.json.gz'))return new Response(mask);
+   const u=new URL(url);
+   if(u.hostname.endsWith('.open-meteo.com')){
+     openCalls++;
+     const hourly=u.searchParams.get('hourly').split(',');
+     if(missingCurrent&&hourly.includes('ocean_current_velocity'))return Response.json({reason:'limit ujicoba'},{status:429});
+     const time=Array.from({length:72},(_,i)=>Date.parse('2026-11-15T00:00Z')/1000+i*3600);
+     return Response.json({latitude:wilmar.lat,longitude:wilmar.lon,hourly:{time,...Object.fromEntries(hourly.map(k=>[k,time.map(()=>k.includes('direction')?90:1)]))},hourly_units:{}});
+   }
+   return new Response(null,{status:404});
+ });
+ const track=[{...wilmar,trackIndex:0,timestamp:'2026-11-16T00:00:00Z'}];
+ const start=Date.parse(track[0].timestamp);
+ const trip=prepareSimulation([{...wilmar,name:'A'},{...wilmar,name:'B',lon:wilmar.lon+.016}]);
+ const signal=new AbortController().signal;
+ const run=(mode,provider,time=start)=>runServerSimulation(trip.segments,profile('loaded',3.4),time,signal,()=>{},mode,provider);
+ for(const mode of ['passage-plan',undefined]){
+   const pml=await run(mode,'pml');assert.equal(pml.result.complete,true);
+   assert.ok(pml.metadata.sources.every(source=>!source.includes('Open-Meteo')));
+   const other=await run(mode,'open-meteo');assert.equal(other.result.complete,true);
+   assert.ok(other.metadata.sources.every(source=>source.includes('Open-Meteo')));
+ }
+ const pml=await fetchAisWeather(track,'pml');assert.equal(pml[0].complete,true);
+ assert.ok(!pml[0].weather.windSource.source.includes('Open-Meteo'));
+ const other=await fetchAisWeather(track,'open-meteo');assert.equal(other[0].complete,true);
+ assert.equal(other[0].timestamp,'2026-11-16T00:00:00.000Z');assert.ok(openCalls>0);
+ missingCurrent=true;
+ const nextDay=Date.parse('2026-11-17T00:00Z');
+ const partial=await run('passage-plan','open-meteo',nextDay);
+ assert.equal(partial.result.complete,false);assert.match(partial.result.reason,/429/);
+ const ais=await fetchAisWeather([{...track[0],timestamp:new Date(nextDay).toISOString()}],'open-meteo');
+ assert.equal(ais[0].complete,false);assert.equal(ais[0].weather.windSpeed,1);assert.match(ais[0].missing.join(' '),/429/);
+});

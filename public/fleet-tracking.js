@@ -352,17 +352,17 @@
   }
 
   const weatherCell = value => Number.isFinite(value) ? Number(value).toFixed(1) : '—';
-  async function loadTrackWeather(vessel, output) {
+  async function loadTrackWeather(vessel, output, provider) {
     const points = vessel.track || [];
     if (!points.length) return;
-      const data={points:[],warnings:[],source:'PML Weather'};
-      const {fetchAisWeather}=await import('./pml-ais-weather.js?v=2');
+      const data={points:[],warnings:[],source:provider==='open-meteo'?'Open-Meteo':'PML Weather'};
+      const {fetchAisWeather}=await import('./pml-ais-weather.js?v=3');
       const batchSize=8;
       for(let start=0;start<points.length;start+=batchSize){
         output.textContent=`Mencocokkan cuaca · ${start}/${points.length} laporan AIS`;
         const batch=points.slice(start,start+batchSize).map((p,i)=>({timestamp:p.timestamp,lat:p.lat,lon:p.lon,
           speed:p.speed,heading:p.heading,rpm:p.rpm,trackIndex:start+i}));
-        const part=await fetchAisWeather(batch);
+        const part=await fetchAisWeather(batch,provider);
         data.points.push(...part);data.warnings.push(...part.flatMap(row=>row.warnings||[]));
       }
       data.warnings=[...new Set(data.warnings)];
@@ -379,11 +379,12 @@
     const condition=field('Kondisi pelayaran','select','loaded');[['loaded','Loaded'],['ballast','Ballast']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;condition.append(o);});condition.value='loaded';
     const category=field('Kategori kapal','select','Tug-Barge');['Tug-Barge','General Cargo/Bulk','Tanker','Container'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;category.append(o);});
     const method=field('Metode','select','BERBOBOT');[['BERBOBOT','Berbobot · Pandu Cuaca'],['ADITIF','Aditif']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;method.append(o);});
+ const sourceSelect=field('Sumber Cuaca','select','');for(const [value,label] of [['pml','PML Weather'],['open-meteo','Open-Meteo']]){const option=new Option(label,value);sourceSelect.append(option);}
     const run=button('Hitung Pandu Cuaca AIS',async()=>{
       if(!baseline.value||!Number.isFinite(+baseline.value)||+baseline.value<=0){result.textContent='Masukkan speed standar yang valid.';return;}
-      run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';
+      const provider=sourceSelect.value;sourceSelect.disabled=true;run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';
       try{
-        const data=await loadTrackWeather(vessel,result);if(!data)throw Error('Data cuaca historis gagal dimuat.');
+        const data=await loadTrackWeather(vessel,result,provider);if(!data)throw Error('Data cuaca historis gagal dimuat.');
         const {profile,MODEL}=await import('./weather-eta-core.js?v=8');const {modelSpeedLoss}=await import('./pml-speed-loss.js?v=1');const p=profile(condition.value,+baseline.value,category.value,method.value),points=vessel.track||[];
         const sampled=data.points.map(item=>({item,index:item.trackIndex,point:points[item.trackIndex]}));
         const rows=[];
@@ -399,7 +400,7 @@
           rows.push({point,item,model,actual,actualLoss,residual,course,reason});
         }
         const valid=rows.filter(r=>r.model&&!r.model.blocked&&r.actual!=null),mean=fn=>valid.length?valid.reduce((s,r)=>s+fn(r),0)/valid.length:null;
-        const summary=document.createElement('p');summary.textContent=`Lookup ${MODEL.spreadsheet} · ${p.method} · ${valid.length}/${rows.length} titik dapat dibandingkan. Speed standar ${p.baseline.toFixed(2)} kn; rata-rata actual ${mean(r=>r.actual)?.toFixed(2)??'—'} kn; speed estimasi setelah cuaca ${mean(r=>r.model.sog)?.toFixed(2)??'—'} kn; loss aktual ${mean(r=>r.actualLoss)?.toFixed(1)??'—'}%; selisih model cuaca − actual ${mean(r=>r.residual)?.toFixed(2)??'—'} kn.`;
+        const summary=document.createElement('p');summary.textContent=`Penyedia cuaca ${data.source} · Lookup ${MODEL.spreadsheet} · ${p.method} · ${valid.length}/${rows.length} titik dapat dibandingkan. Speed standar ${p.baseline.toFixed(2)} kn; rata-rata actual ${mean(r=>r.actual)?.toFixed(2)??'—'} kn; speed estimasi setelah cuaca ${mean(r=>r.model.sog)?.toFixed(2)??'—'} kn; loss aktual ${mean(r=>r.actualLoss)?.toFixed(1)??'—'}%; selisih model cuaca − actual ${mean(r=>r.residual)?.toFixed(2)??'—'} kn.`;
         const note=document.createElement('p');note.textContent='Selisih positif berarti kapal lebih lambat daripada estimasi cuaca. Ini indikator investigasi, bukan bukti crew menurunkan RPM: cek RPM ME aktual, beban/towing, kondisi mesin, arus lokal, waktu tunggu, dan kualitas laporan AIS. RPM kapal ditampilkan jika CLS mengirimkannya.';
         const columns=['Waktu WIB','Latitude','Longitude','Course (°)','Speed standar (kn)','SOG aktual AIS (kn)','SOG Pandu Cuaca (kn)','Loss aktual (kn)','Loss aktual (%)','Loss estimasi (kn)','Loss estimasi (%)','Selisih estimasi − aktual (kn)','Angin (kn)','Arah angin (°)','Sumber angin','Gelombang (m)','Periode (s)','Arah gelombang (°)','Sumber gelombang','Arus (kn)','Arah arus (°)','Sumber arus','RPM ME 1/2/3','Status'];
         const labelSource=v=>[v?.source,v?.estimate, v?.estimate&&Number.isFinite(v.gridOffsetNm)?v.gridOffsetNm.toFixed(2)+' NM':null].filter(Boolean).join(' · ');
@@ -416,7 +417,7 @@
         const body=table.createTBody();
         for(const fields of values){const row=body.insertRow();for(const value of fields)row.insertCell().textContent=typeof value==='number'?value.toLocaleString('id-ID',{maximumFractionDigits:5}):value||'—';}
         const exportButton=button('Unduh Excel Pandu Cuaca AIS',()=>downloadHistoryWorkbook(vessel,[
-          ['Ringkasan',[['Indikator','Nilai'],['Kapal',vessel.name],['Model',MODEL.spreadsheet],['Kondisi',p.condition],
+          ['Ringkasan',[['Indikator','Nilai'],['Kapal',vessel.name],['Penyedia cuaca',data.source],['Model',MODEL.spreadsheet],['Kondisi',p.condition],
             ['Kategori',p.vessel],['Metode',p.method],['Speed standar (kn)',p.baseline],['Status',valid.length===rows.length?'Lengkap':'Parsial'],['Jumlah laporan',rows.length],
             ['Jumlah dapat dibandingkan',valid.length],['Rata-rata SOG aktual (kn)',mean(r=>r.actual)],['Rata-rata SOG estimasi (kn)',mean(r=>r.model.sog)],
             ['Rata-rata loss aktual (%)',mean(r=>r.actualLoss)],['Selisih estimasi − aktual (kn)',mean(r=>r.residual)]]],
@@ -426,7 +427,7 @@
         skipped.textContent=`${rows.length-valid.length} titik dilewati dari perbandingan. Alasan per titik ada di kolom Status.`;
         result.replaceChildren(summary,skipped,note,exportButton,tableScroll(table));
         const disclosure=section.querySelector('.fleet-history-points');if(disclosure?.dataset.loaded){disclosure.dataset.loaded='';disclosure.querySelector('.fleet-history-scroll')?.remove();if(disclosure.open)disclosure.dispatchEvent(new Event('toggle'));}
-      }catch(error){result.textContent=error.message||'Analisis Pandu Cuaca gagal.';}finally{run.disabled=false;}
+      }catch(error){result.textContent=error.message||'Analisis Pandu Cuaca gagal.';}finally{run.disabled=false;sourceSelect.disabled=false;}
     });
     panel.append(controls,run);const result=document.createElement('div');result.className='fleet-track-analysis-result';panel.append(result);section.append(panel);
   }

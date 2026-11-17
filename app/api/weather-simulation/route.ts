@@ -1,5 +1,6 @@
 import {profile,integrate} from '../../../public/weather-eta-core.js';
-import {sampleWeather,validPoint} from '../../../lib/weather/pandu.mjs';
+import {runWeatherSampler} from '../../../lib/weather/run-provider.mjs';
+import {validPoint} from '../../../lib/weather/pandu.mjs';
 
 type Segment={lat:number;lon:number;course:number;dist:number;total:number;waypoint:string;end:boolean;start:{lat:number;lon:number};endPoint:{lat:number;lon:number}};
 const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
@@ -26,6 +27,8 @@ export async function POST(request:Request) {
   try{vesselProfile=profile(raw.condition,raw.baseline,raw.vessel,raw.method);}
   catch(error){return Response.json({message:(error as Error).message},{status:400});}
 
+  const provider=body?.provider??'pml';
+  if(provider!=='pml'&&provider!=='open-meteo')return Response.json({message:'Sumber cuaca tidak valid.'},{status:400});
   const passagePlanNow=body?.mode==='passage-plan'?Date.now():undefined;
   const encoder=new TextEncoder();
   const origin=new URL(request.url).origin;
@@ -37,8 +40,9 @@ export async function POST(request:Request) {
       const send=(value:unknown)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(value)+'\n'));};
       try{
         const aisContext={chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true,coastalWave:true};
+        const sample=runWeatherSampler(provider,origin,{includePressure:false,aisContext,passagePlanNow},request.signal);
         const result=await integrate(segments,vesselProfile,start,async(segment,time)=>{
-          const point=await sampleWeather(origin,{lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()},{includePressure:false,aisContext,passagePlanNow});
+          const point=await sample({lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()});
           if(!point.complete)throw Object.assign(Error('Cuaca belum lengkap: '+point.missing.join(', ')+(point.warnings.length?' · '+point.warnings.join(' · '):'')),{code:'FORECAST_MISSING',sampleTime:time});
           const w=point.weather,provenance=[w.windSource,w.waveSource,w.currentSource];
           for(const source of provenance){if(source?.source)sources.add(source.source);if(Number.isFinite(source?.from))from=Math.min(from,source.from);if(Number.isFinite(source?.to))to=Math.max(to,source.to);}

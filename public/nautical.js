@@ -75,9 +75,12 @@ setupBathymetry=function(){
     const props=feature?.properties||{},coordinates=feature?.geometry?.type==='Point'?feature.geometry.coordinates:null;
     if(!Array.isArray(coordinates)||coordinates.length<2)return[];
     const lon=Number(coordinates[0]),lat=Number(coordinates[1]);if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat>90||lon < -180||lon>180)return[];
-    return [{lat,lon,name:String(props.nama||'Buoy'),number:String(props.nomor??'').trim(),
+    const remark=String(props.keterangan||props.remark||'');
+    const number=remark.match(/\b(?:no\.?|nomor|number)\s*[:#]?\s*(\d+(?:[./-]\d+)*(?:[a-z]\b)?)/i)?.[1];
+    return [{lat,lon,name:String(props.nama||'Buoy'),number:number?'No. '+number.toUpperCase():'',
+     sbnpNumber:String(props.nomor??'').trim(),
      color:String(props.warna||'').trim().toLowerCase(),type:String(props.tipe||''),
-     source:String(props.sumber||'SBNP BIG / Kementerian Perhubungan'),remark:String(props.keterangan||props.remark||'')}];
+     source:String(props.sumber||'SBNP BIG / Kementerian Perhubungan'),remark}];
    });
    if(!buoySnapshot.length)throw Error('GeoJSON tidak berisi titik buoy yang valid.');
    buoySnapshotLoaded=true;if(active)renderMarks();
@@ -120,7 +123,7 @@ setupBathymetry=function(){
    const showNumber=p.number&&reserveLabel(pos.x+10,pos.y-10,labelWidth,20);
    marker.bindTooltip(esc(showNumber?p.number:(p.number?p.number+' · '+name:name)),showNumber?
     {permanent:true,direction:'right',offset:[8,0]}:{direction:'top',offset:[0,-5]});
-   const popupHtml='<div class="chart-popup"><small>BUOY · SBNP</small><h4>'+esc(name)+'</h4><p>Nomor: '+esc(p.number||'Tidak tercantum')+'<br>Warna: '+esc(p.color||'Tidak tercantum')+(p.type&&p.type!=='-'?'<br>Tipe: '+esc(p.type):'')+'<br>Koordinat: '+ddm(p.lat,true)+' · '+ddm(p.lon,false)+'<br>Sumber: '+esc(p.source)+'</p><p>'+esc(p.remark)+'</p><button type="button" data-buoy-zoom>Perbesar area ↗</button></div>';
+   const popupHtml='<div class="chart-popup"><small>BUOY · SBNP</small><h4>'+esc(name)+'</h4><p>Nomor buoy: '+esc(p.number||'Tidak tercantum')+'<br>Nomor SBNP: '+esc(p.sbnpNumber||'Tidak tercantum')+'<br>Warna: '+esc(p.color||'Tidak tercantum')+(p.type&&p.type!=='-'?'<br>Tipe: '+esc(p.type):'')+'<br>Koordinat: '+ddm(p.lat,true)+' · '+ddm(p.lon,false)+'<br>Sumber: '+esc(p.source)+'</p><p>'+esc(p.remark)+'</p><button type="button" data-buoy-zoom>Perbesar area ↗</button></div>';
    marker.on('click',()=>{const popup=L.popup(chartPopupOptions(map)).setLatLng([p.lat,p.lon]).setContent(popupHtml).openOn(map);const button=popup.getElement()?.querySelector('[data-buoy-zoom]');if(button)button.onclick=event=>{L.DomEvent.stop(event);map.setView([p.lat,p.lon],Math.max(13,map.getZoom()+1));map.closePopup();};});marker.addTo(marks);
   }
   if(flags.names||flags.numbersNames)labels.addTo(map);

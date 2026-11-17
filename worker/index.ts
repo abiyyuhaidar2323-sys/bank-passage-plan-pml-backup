@@ -1,5 +1,5 @@
 import handler from "vinext/server/fetch-handler";
-import { drainPanduJobs,purgePanduJobs } from "../lib/weather/pandu-jobs";
+import { drainPanduJobs,jobKey,purgePanduJobs } from "../lib/weather/pandu-jobs";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
@@ -43,9 +43,12 @@ const worker = {
     }
     const response = await runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
     const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname === "/api/pandu-jobs" && response.ok) {
+    if (url.pathname === "/api/pandu-jobs" && response.ok &&
+        ((request.method === "POST" && !url.searchParams.has("clear-history")) ||
+         (request.method === "GET" && !url.searchParams.has("result")))) {
       const copy = response.clone();
       ctx.waitUntil(copy.json().then(async (job: any) => {
+        if (!jobKey(job.id) || (request.method === "GET" && !job.resumable)) return;
         await drainPanduJobs(env.DB!,url.origin,24_000,job.id);
       }).catch((error: unknown)=>console.error("Pandu Cuaca queue",error)));
     }

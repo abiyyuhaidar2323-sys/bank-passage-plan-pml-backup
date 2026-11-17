@@ -32,6 +32,9 @@ export const panduJobs = sqliteTable('pandu_jobs', {
   reason: text('reason'),
   attempts: integer('attempts').notNull().default(0),
   lease: text('lease'),
+  routeKey: text('route_key'),
+  startedAt: integer('started_at'),
+  weatherMs: integer('weather_ms').notNull().default(0),
   leaseUntil: integer('lease_until').notNull().default(0),
 }, table => [index('pandu_jobs_ready').on(table.status,table.available,table.leaseUntil)]);
 

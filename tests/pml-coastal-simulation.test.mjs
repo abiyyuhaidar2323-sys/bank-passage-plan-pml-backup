@@ -154,7 +154,8 @@ test('provider choice reaches Passage Plan, Voyage and AIS without mixing provid
  t.after(()=>mf.dispose());
  const {env}=await import('cloudflare:workers');
  env.DB=await mf.getD1Database('DB');
- for(const sql of readFileSync('drizzle/0002_pandu_jobs.sql','utf8').split('--> statement-breakpoint'))await env.DB.prepare(sql).run();
+ for(const file of ['0002_pandu_jobs','0003_pandu_job_metrics'])
+   for(const sql of readFileSync('drizzle/'+file+'.sql','utf8').split('--> statement-breakpoint'))await env.DB.prepare(sql).run();
  const {drainPanduJobs}=await import('../lib/weather/pandu-jobs.ts');
  const {POST:startJob,GET:readJob}=await import('../app/api/pandu-jobs/route.ts');
  const {POST:batch}=await import('../app/api/weather-batch/route.ts');
@@ -205,6 +206,23 @@ test('provider choice reaches Passage Plan, Voyage and AIS without mixing provid
  assert.ok(!pml[0].weather.windSource.source.includes('Open-Meteo'));
  const other=(await run('ais','open-meteo')).points;assert.equal(other[0].complete,true);
  assert.equal(other[0].timestamp,'2026-11-16T00:00:00.000Z');assert.ok(openCalls>0);
+ const selected='a'.repeat(64),active='b'.repeat(64),different='c'.repeat(64),sameRoute='d'.repeat(64),legacy='e'.repeat(64);
+ const records=[[selected,'rute-1','complete'],[active,'rute-1','running'],
+   [different,'rute-2','complete'],[sameRoute,'rute-1','partial'],[legacy,null,'complete']];
+ for(const [id,route,status] of records){
+   await env.DB.prepare(`INSERT INTO pandu_jobs(id,kind,title,provider,payload,created,available,total,status,route_key)
+     VALUES (?,'passage','Judul sama','pml','{}',?,?,1,?,?)`).bind(id,clock,clock,status,route).run();
+   await env.DB.prepare("INSERT INTO pandu_job_parts(id,offset,data) VALUES (?,0,'{}')").bind(id).run();
+ }
+ const clear=await startJob(new Request(origin+'/api/pandu-jobs?clear-history=1',{method:'POST',
+   headers:{Origin:origin,Authorization:'Bearer '+selected},body:JSON.stringify({ids:records.map(([id])=>id)})}));
+ assert.equal(clear.status,200);
+ assert.deepEqual((await clear.json()).deleted.sort(),[selected,sameRoute].sort());
+ for(const id of [active,different,legacy]){
+   assert.equal((await readJob(new Request(origin+'/api/pandu-jobs',{headers:{Authorization:'Bearer '+id}}))).status,200);
+ }
+ assert.equal((await env.DB.prepare('SELECT id FROM pandu_job_parts WHERE id=?').bind(sameRoute).first()),null);
+ await env.DB.prepare('DELETE FROM pandu_jobs WHERE id=?').bind(active).run();
  missingCurrent=true;
  const nextDay=Date.parse('2026-11-17T00:00Z');
  const partial=await run('passage','open-meteo',nextDay);

@@ -366,7 +366,7 @@
       const provider=sourceSelect.value;sourceSelect.disabled=true;run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';
       try{
         const {profile,MODEL}=await import('./weather-eta-core.js?v=8');
-        const {runPanduJob}=await import('./pandu-jobs.js?v=1');
+        const {runPanduJob}=await import('./pandu-jobs.js?v=2');
         const p=profile(condition.value,+baseline.value,category.value,method.value),points=vessel.track||[];
         const snapshot=points.map(({timestamp,lat,lon,speed,heading,rpm})=>({timestamp,lat,lon,speed,heading,rpm}));
         const data=await runPanduJob({kind:'ais',title:vessel.name,provider,profile:p,points:snapshot},null,

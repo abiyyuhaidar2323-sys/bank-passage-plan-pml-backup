@@ -7,7 +7,7 @@ const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 
 export function POST(request:Request) {return simulate(request);}
 
-export async function simulate(request:Request,referenceTime=Date.now()) {
+export async function simulate(request:Request,referenceTime=Date.now(), context?: any, recordWeather?: (ms:number)=>void) {
   const body=await request.json().catch(()=>null) as any;
   const segments=body?.segments as Segment[]|undefined,raw=body?.profile,state=body?.state;
   const start=typeof body?.start==='string'?Date.parse(body.start):NaN;
@@ -41,10 +41,12 @@ export async function simulate(request:Request,referenceTime=Date.now()) {
       const sources=new Set<string>();
       const send=(value:unknown)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(value)+'\n'));};
       try{
-        const aisContext={chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true,coastalWave:true};
+        const aisContext=context??{chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true,coastalWave:true};
         const sample=runWeatherSampler(provider,origin,{includePressure:false,aisContext,passagePlanNow},request.signal);
         const result=await integrate(segments,vesselProfile,start,async(segment,time)=>{
-          const point=await sample({lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()});
+          const reading=Date.now();
+          const point=await sample({lat:segment.lat,lon:segment.lon,timestamp:new Date(time).toISOString()})
+            .finally(()=>recordWeather?.(Date.now()-reading));
           if(!point.complete)throw Object.assign(Error('Cuaca belum lengkap: '+point.missing.join(', ')+(point.warnings.length?' · '+point.warnings.join(' · '):'')),{code:'FORECAST_MISSING',sampleTime:time});
           const w=point.weather,provenance=[w.windSource,w.waveSource,w.currentSource];
           for(const source of provenance){if(source?.source)sources.add(source.source);if(Number.isFinite(source?.from))from=Math.min(from,source.from);if(Number.isFinite(source?.to))to=Math.max(to,source.to);}

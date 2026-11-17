@@ -5,6 +5,7 @@ import { analyzeAis } from '../../public/pml-ais-analysis.js';
 import { validPoint } from './pandu.mjs';
 
 const chunkSize = 8;
+const pmlRouteChunkSize = 2;
 const leaseMs = 5 * 60_000;
 const retentionMs = 7 * 86_400_000;
 const live = new Set(['queued', 'running']);
@@ -14,8 +15,14 @@ export const jobKey = (id: unknown): id is string => typeof id === 'string' && /
 type Job = {
   id: string; kind: 'passage' | 'voyage' | 'ais'; title: string; provider: string; payload: string;
   created: number; total: number; done: number; status: string; state: string | null;
-  reason: string | null; attempts: number;
+  reason: string | null; attempts: number; route_key: string|null; started_at: number|null; weather_ms: number; available: number; lease_until: number;
 };
+
+export function jobStatus(job: Job) {
+  const {id,kind,title,provider,created,total,done,status,reason}=job;
+  return {id,kind,title,provider,created,total,done,status,reason,routeKey:job.route_key,
+    queueMs:job.started_at==null?null:Math.max(0,job.started_at-created),weatherMs:job.weather_ms};
+}
 
 export function readJobInput(body: any) {
   if (!body || !jobKey(body.id) || !['passage','voyage','ais'].includes(body.kind) ||
@@ -48,13 +55,14 @@ function request(origin: string, path: string, body: unknown, signal: AbortSigna
   return new Request(origin + path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
 }
 
-async function simulationPart(job: Job, payload: any, origin: string, signal: AbortSignal) {
-  const segments = payload.segments.slice(job.done,job.done+chunkSize);
+async function simulationPart(job: Job, payload: any, origin: string, signal: AbortSignal, context: any, recordWeather: (ms:number)=>void) {
+  const size=job.provider==='pml'?pmlRouteChunkSize:chunkSize;
+  const segments = payload.segments.slice(job.done,job.done+size);
   const response = await simulate(request(origin,'/api/weather-simulation',{
     segments,profile:payload.profile,start:payload.start,offset:job.done,totalSegments:job.total,
     totalDistance:payload.segments.at(-1).total,state:job.state ? JSON.parse(job.state) : null,
     mode:job.kind === 'passage' ? 'passage-plan' : undefined,provider:job.provider,
-  },signal),job.created);
+  },signal),job.created,context,recordWeather);
   if (!response.ok) throw Error((await response.json() as any).message || 'HTTP '+response.status);
   const messages = (await response.text()).trim().split('\n').map(line=>JSON.parse(line));
   signal.throwIfAborted();
@@ -65,18 +73,20 @@ async function simulationPart(job: Job, payload: any, origin: string, signal: Ab
     state:result.state,partial:!result.complete,reason:result.reason||null,retry:!result.complete&&temporary.test(result.reason||'')};
 }
 
-async function aisPart(job: Job, payload: any, origin: string, signal: AbortSignal) {
+async function aisPart(job: Job, payload: any, origin: string, signal: AbortSignal, _context: unknown, recordWeather: (ms:number)=>void) {
   const points = payload.points.slice(job.done,job.done+chunkSize).map((point: any,index: number)=>({...point,trackIndex:job.done+index}));
   const valid = points.filter(validPoint).map((point: any)=>({...point,timestamp:new Date(point.timestamp).toISOString()}));
   const byIndex = new Map();
   let failure = '';
   if (valid.length) {
+    const reading=Date.now();
     try {
       const response = await weatherBatch(request(origin,'/api/weather-batch',{mode:'passage-plan',provider:job.provider,points:valid},signal),job.created);
       const data = await response.json() as any;
       if (!response.ok || !Array.isArray(data.points)) throw Error(data.message || 'HTTP '+response.status);
       for (const point of data.points) byIndex.set(point.trackIndex,point);
     } catch(error) {failure=(error as Error).message;}
+    finally {recordWeather(Date.now()-reading);}
   }
   signal.throwIfAborted();
   const sampled = points.map((point: any)=>{
@@ -96,20 +106,27 @@ async function aisPart(job: Job, payload: any, origin: string, signal: AbortSign
 export async function drainPanduJobs(db: D1Database, origin: string, budgetMs: number, only?: string) {
   const deadline=Date.now()+budgetMs;
   const minimumRemaining=budgetMs<30_000?5_000:60_000;
+  let context: any, contextJob: string|undefined;
   while (deadline-Date.now()>minimumRemaining) {
     const now=Date.now(),lease=crypto.randomUUID();
-    const job=await db.prepare(`UPDATE pandu_jobs SET status='running',lease=?,lease_until=?
+    const job=await db.prepare(`UPDATE pandu_jobs SET status='running',lease=?,lease_until=?,started_at=COALESCE(started_at,?)
       WHERE id=(SELECT id FROM pandu_jobs WHERE status IN ('queued','running') AND available<=? AND lease_until<=?
       AND (? IS NULL OR id=?) ORDER BY available,created LIMIT 1) RETURNING *`)
-      .bind(lease,now+leaseMs,now,now,only??null,only??null).first<Job>();
+      .bind(lease,now+leaseMs,now,now,now,only??null,only??null).first<Job>();
     if (!job) return;
+    if (contextJob!==job.id||!context||context.chunks.size>=96||job.attempts) {
+      context={chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:true,coastalWave:true};
+      contextJob=job.id;
+    }
+    let weatherMs=0;
+    const recordWeather=(ms:number)=>{weatherMs+=ms;};
     const signal=AbortSignal.timeout(Math.max(1000,deadline-Date.now()-500));
     const defer = (delay: number,reason: string|null,attempts: number) => db.prepare(
-      "UPDATE pandu_jobs SET status='queued',available=?,reason=COALESCE(?,reason),attempts=?,lease=NULL,lease_until=0 WHERE id=? AND lease=?")
-      .bind(Date.now()+delay,reason,attempts,job.id,lease).run();
+      "UPDATE pandu_jobs SET status='queued',available=?,reason=COALESCE(?,reason),attempts=?,weather_ms=weather_ms+?,lease=NULL,lease_until=0 WHERE id=? AND lease=?")
+      .bind(Date.now()+delay,reason,attempts,weatherMs,job.id,lease).run();
     try {
       const payload=JSON.parse(job.payload);
-      const part=await (job.kind==='ais'?aisPart:simulationPart)(job,payload,origin,signal);
+      const part=await (job.kind==='ais'?aisPart:simulationPart)(job,payload,origin,signal,context,recordWeather);
       if (part.retry&&job.attempts<2) {await defer(15_000*(job.attempts+1),null,job.attempts+1);continue;}
       const reason=part.reason??job.reason;
       const terminal=part.done===job.total || (job.kind!=='ais'&&part.partial);
@@ -117,15 +134,15 @@ export async function drainPanduJobs(db: D1Database, origin: string, budgetMs: n
       await db.batch([
         db.prepare(`INSERT INTO pandu_job_parts(id,offset,data) SELECT id,done,? FROM pandu_jobs WHERE id=? AND lease=?`)
           .bind(JSON.stringify(part.data),job.id,lease),
-        db.prepare(`UPDATE pandu_jobs SET status=?,reason=?,done=?,state=?,available=?,attempts=0,lease=NULL,lease_until=0 WHERE id=? AND lease=?`)
-          .bind(status,reason,part.done,part.state?JSON.stringify(part.state):null,Date.now(),job.id,lease),
+        db.prepare(`UPDATE pandu_jobs SET status=?,reason=?,done=?,state=?,available=?,attempts=0,weather_ms=weather_ms+?,lease=NULL,lease_until=0 WHERE id=? AND lease=?`)
+          .bind(status,reason,part.done,part.state?JSON.stringify(part.state):null,Date.now(),weatherMs,job.id,lease),
       ]);
     } catch(error) {
       if (signal.aborted && budgetMs<30_000) {await defer(0,null,job.attempts);return;}
       const message=signal.aborted?'Batas waktu pembacaan cuaca tercapai.':(error as Error).message || 'Perhitungan gagal.';
       if ((signal.aborted||temporary.test(message))&&job.attempts<2) await defer(30_000,null,job.attempts+1);
-      else await db.prepare(`UPDATE pandu_jobs SET status='failed',reason=?,lease=NULL,lease_until=0 WHERE id=? AND lease=?`)
-        .bind(message.slice(0,1000),job.id,lease).run();
+      else await db.prepare(`UPDATE pandu_jobs SET status='failed',reason=?,weather_ms=weather_ms+?,lease=NULL,lease_until=0 WHERE id=? AND lease=?`)
+        .bind(message.slice(0,1000),weatherMs,job.id,lease).run();
     }
   }
 }
@@ -138,9 +155,9 @@ export async function purgePanduJobs(db: D1Database) {
 export async function getPanduJob(db: D1Database,id: string,includeResult: boolean) {
   const job=await db.prepare('SELECT * FROM pandu_jobs WHERE id=?').bind(id).first<Job>();
   if (!job) return null;
-  const {kind,title,provider,created,total,done,status,reason}=job;
-  const base={id,kind,title,provider,created,total,done,status,reason};
-  if(!includeResult||live.has(status))return base;
+  const {kind,provider,done,status,reason}=job;
+  const base=jobStatus(job);
+  if(!includeResult||live.has(status))return {...base,resumable:live.has(status)&&job.available<=Date.now()&&job.lease_until<=Date.now()};
   const {results}=await db.prepare('SELECT data FROM pandu_job_parts WHERE id=? ORDER BY offset').bind(id).all<{data:string}>();
   const parts=results.map(row=>JSON.parse(row.data));
   if (kind==='ais') return {...base,output:{points:parts.flatMap(part=>part.points),rows:parts.flatMap(part=>part.rows),

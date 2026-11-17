@@ -6,6 +6,7 @@ const endpoint='/api/pandu-jobs';
 const labels={queued:'Masuk antrean',running:'Sedang dihitung',partial:'Parsial',complete:'Selesai',failed:'Gagal',cancelled:'Dibatalkan'};
 const kinds={passage:'Passage Plan',voyage:'Penugasan Voyage',ais:'Riwayat AIS'};
 const ongoing=status=>status==='queued'||status==='running';
+const duration=ms=>(ms/1000).toLocaleString('id-ID',{maximumFractionDigits:1})+' dtk';
 const date=value=>{
  const time=value instanceof Date?value:new Date(value);
  return value!=null&&Number.isFinite(time.getTime())?time.toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':'';
@@ -23,8 +24,9 @@ function remember(job){
  memory=[job,...history().filter(item=>item.id!==job.id)].slice(0,50);
  try{localStorage.setItem(storageKey,JSON.stringify(memory));}catch{}
 }
-function forget(id){
- memory=history().filter(item=>item.id!==id);
+function forget(...ids){
+ const removed=new Set(ids);
+ memory=history().filter(item=>!removed.has(item.id));
  try{localStorage.setItem(storageKey,JSON.stringify(memory));}catch{}
 }
 async function read(id,result=false,signal){
@@ -36,7 +38,7 @@ async function read(id,result=false,signal){
 
 export async function runPanduJob(input,signal,onProgress){
  const id=Array.from(crypto.getRandomValues(new Uint8Array(32)),value=>value.toString(16).padStart(2,'0')).join('');
- const pending={id,kind:input.kind,title:input.title,provider:input.provider,created:Date.now(),status:'queued'};
+ const pending={id,kind:input.kind,title:input.title,routeKey:input.routeKey,provider:input.provider,created:Date.now(),status:'queued'};
  remember(pending);
  // Once sent, the submission lives independently of the form or map panel.
  let job;
@@ -61,6 +63,7 @@ export async function runPanduJob(input,signal,onProgress){
   catch(error){if(signal?.aborted||++failures>=3||error.status===404)throw error;continue;}
  }
  job=await read(id,true,signal);
+ if(history().some(item=>item.id===id)){const {output,...status}=job;remember(status);}
  if(!job.output || job.status==='cancelled')throw Error(job.reason||labels[job.status]);
  return job.output;
 }
@@ -106,7 +109,7 @@ export function mountPanduHistory(){
  const toggle=document.getElementById('pandu-history-open');
  if(!dialog||!content||!toggle)return;
  let timer,revision=0;
- const details=new Map();
+ const details=new Map(),deleting=new Set();
  const updateBadge=()=>{
   const count=history().filter(item=>ongoing(item.status)).length;
   toggle.textContent='Riwayat Perhitungan'+(count?' · '+count:'');
@@ -127,6 +130,7 @@ export function mountPanduHistory(){
   if(!dialog.open){if(jobs.some(job=>ongoing(job.status)&&!job.missing))timer=setTimeout(refresh,10000);return;}
   content.replaceChildren();
   if(!jobs.length)content.append(el('p','Belum ada perhitungan di browser ini.'));
+  const shown=new Set();
   for(const job of jobs){
    const card=el('article');card.className='pandu-history-card';
    card.append(el('strong',job.title),el('small',kinds[job.kind]+' · '+providerName(job.provider)+' · '+date(job.created)));
@@ -140,6 +144,30 @@ export function mountPanduHistory(){
       remember(data);refresh();
      }catch(error){card.append(el('p',error.message));}
     }));
+   }
+   if(Number.isFinite(job.queueMs))card.append(el('small','Antrean '+duration(job.queueMs)+' · Baca cuaca '+duration(job.weatherMs??0)));
+   if(!ongoing(job.status)&&!job.lookup&&job.kind!=='ais'){
+    const group=job.routeKey?'route:'+job.routeKey:job.id;
+    if(!shown.has(group)){
+     shown.add(group);
+     const remove=button(job.routeKey?'Hapus Riwayat Rute Ini':'Hapus perhitungan ini',async()=>{
+      const ids=history().filter(item=>!ongoing(item.status)&&(job.routeKey?item.routeKey===job.routeKey:item.id===job.id)).map(item=>item.id);
+      if(!window.confirm('Hapus '+ids.length+' perhitungan dari riwayat '+job.title+'?'))return;
+      deleting.add(group);remove.disabled=true;
+      try{
+       const response=await fetch(endpoint+'?clear-history=1',{method:'POST',
+        headers:{Authorization:'Bearer '+job.id,'Content-Type':'application/json'},body:JSON.stringify({ids})});
+       const data=await response.json();
+       if(response.status===404){forget(job.id);details.delete(job.id);}
+       else if(!response.ok)throw Error(data.message||'Riwayat gagal dihapus.');
+       else{forget(...data.deleted);for(const id of data.deleted)details.delete(id);}
+       refresh();
+      }catch(error){card.append(el('p',error.message));}
+      finally{deleting.delete(group);remove.disabled=false;}
+     });
+     remove.disabled=deleting.has(group);
+     card.append(remove);
+    }
    }
    if(job.missing)card.append(button('Hapus dari riwayat',()=>{forget(job.id);refresh();}));
    if(!ongoing(job.status)&&!job.lookup&&job.status!=='cancelled'){

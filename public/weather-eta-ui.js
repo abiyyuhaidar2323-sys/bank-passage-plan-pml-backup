@@ -1,5 +1,5 @@
 import {workbook} from './pml-xlsx.js?v=1';
-import {runServerSimulation} from './pml-simulation-client.js?v=4';
+import {runServerSimulation} from './pml-simulation-client.js?v=5';
 import {describeWaveEstimate} from './weather-eta-api.js?v=20';
 import {profile,splitRoute,MODEL,speedBreakdown} from './weather-eta-core.js?v=8';
 import {evaluate} from './voyage-core.js';
@@ -57,7 +57,7 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
   if(progress.requiresRejoin)throw Error('Kapal keluar rute. Konfirmasi jalur kembali sebelum memakai ETA cuaca.');
   const points=[{...progress.position,name:'Posisi laporan'},...v.route.points.slice(progress.nextIndex)],segments=splitRoute(points);
   if(!segments.length)throw Error('Kapal sudah berada di waypoint akhir.');
-  const {result,metadata}=await runServerSimulation(segments,p,start,signal,(done,total,status)=>{if(token===serial)output.textContent=status+' · '+done+'/'+total+' segmen';},undefined,provider,v.route.title);
+  const {result,metadata}=await runServerSimulation(segments,p,start,signal,(done,total,status)=>{if(token===serial)output.textContent=status+' · '+done+'/'+total+' segmen';},undefined,provider,v.route.title,[],String(v.route.id));
   if(token!==serial||signal.aborted)return;
   output.replaceChildren(el('h3',result.complete?'Hasil ETA Pandu Cuaca':result.code?.startsWith('UPSTREAM')?'Koneksi API cuaca gagal':result.code==='FORECAST_HORIZON'?'Batas waktu prakiraan tercapai':result.code?.startsWith('MODEL')?'Proyeksi laju belum dapat dilanjutkan':'Data prakiraan belum lengkap'));
   output.append(el('p','Acuan posisi: '+date(start)+' · '+Math.floor(age)+' menit lalu. Perhitungan mulai dari lokasi laporan, tanpa memproyeksikan posisi kapal ke saat ini.'),el('p','Kondisi '+p.condition+' · '+p.vessel+' · speed standar '+p.baseline+' kn · metode '+p.method),el('p','ETA Standar KPI: '+date(result.standardEta)));

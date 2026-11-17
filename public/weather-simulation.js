@@ -3,7 +3,7 @@ import {workbook} from './pml-xlsx.js?v=1';
 import {profile,segmentSpeed,MODEL} from './weather-eta-core.js?v=8';
 import {toSimulationWeather,describeWaveEstimate} from './weather-eta-api.js?v=20';
 import {renderForceBreakdown} from './weather-eta-ui.js?v=21';
-import {runServerSimulation} from './pml-simulation-client.js?v=4';
+import {runServerSimulation} from './pml-simulation-client.js?v=5';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
@@ -63,7 +63,7 @@ function openSimulation(){
    if(snapshotKey(route,points)!==signature)throw Error('Rute aktif berubah. Klik Muat ulang rute aktif.');
    trip=parameters();p=profile(condition.value,Number(routeSpeed.value),vessel.value,method.value);start=parseWibInput(departure.value);
    output.textContent='Memuat '+providerLabel+' dan menghitung segmen 0/'+trip.segments.length+'…';
-   const simulation=await runServerSimulation(trip.segments,p,start,signal,(done,total,state)=>{if(token===serial)output.textContent=state+' · '+done+'/'+total+' segmen';},'passage-plan',provider,source.title,(aisVessels.find(ship=>String(ship.id)===aisVessel.value)?.track??[]).map(({lat,lon,timestamp,speed})=>({lat,lon,timestamp,speed})));
+   const simulation=await runServerSimulation(trip.segments,p,start,signal,(done,total,state)=>{if(token===serial)output.textContent=state+' · '+done+'/'+total+' segmen';},'passage-plan',provider,source.title,(aisVessels.find(ship=>String(ship.id)===aisVessel.value)?.track??[]).map(({lat,lon,timestamp,speed})=>({lat,lon,timestamp,speed})),String(source.id));
    if(token!==serial||signal.aborted)return;result=simulation.result;forecastMetadata=simulation.metadata;metadata();showResult(token,signal,provider,providerLabel);
   }catch(error){if(token===serial&&!signal.aborted){metadata();output.replaceChildren(el('p',error.message));}}
   finally{if(token===serial){run.disabled=false;sourceSelect.disabled=false;}}

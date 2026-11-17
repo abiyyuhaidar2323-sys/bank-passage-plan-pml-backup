@@ -5,7 +5,9 @@ import {validPoint} from '../../../lib/weather/pandu.mjs';
 type Segment={lat:number;lon:number;course:number;dist:number;total:number;waypoint:string;end:boolean;start:{lat:number;lon:number};endPoint:{lat:number;lon:number}};
 const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 
-export async function POST(request:Request) {
+export function POST(request:Request) {return simulate(request);}
+
+export async function simulate(request:Request,referenceTime=Date.now()) {
   const body=await request.json().catch(()=>null) as any;
   const segments=body?.segments as Segment[]|undefined,raw=body?.profile,state=body?.state;
   const start=typeof body?.start==='string'?Date.parse(body.start):NaN;
@@ -29,7 +31,7 @@ export async function POST(request:Request) {
 
   const provider=body?.provider??'pml';
   if(provider!=='pml'&&provider!=='open-meteo')return Response.json({message:'Sumber cuaca tidak valid.'},{status:400});
-  const passagePlanNow=body?.mode==='passage-plan'?Date.now():undefined;
+  const passagePlanNow=body?.mode==='passage-plan'?referenceTime:undefined;
   const encoder=new TextEncoder();
   const origin=new URL(request.url).origin;
   let closed=false;

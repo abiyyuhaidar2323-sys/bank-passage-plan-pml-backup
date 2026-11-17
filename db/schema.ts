@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, primaryKey } from 'drizzle-orm/sqlite-core';
 export const sharedRoutes = sqliteTable('shared_routes', {
  id: text('id').primaryKey(), payload: text('payload').notNull(), revision: integer('revision').notNull(),
  updatedAt: text('updated_at').notNull(), updatedBy: text('updated_by').notNull()
@@ -16,3 +16,27 @@ export const voyageEvents = sqliteTable('voyage_events', {
  payload: text('payload').notNull(), action: text('action').notNull(), revision: integer('revision').notNull(),
  savedAt: text('saved_at').notNull(), savedBy: text('saved_by').notNull()
 });
+
+export const panduJobs = sqliteTable('pandu_jobs', {
+  id: text('id').primaryKey().notNull(),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  provider: text('provider').notNull(),
+  payload: text('payload').notNull(),
+  created: integer('created').notNull(),
+  available: integer('available').notNull(),
+  total: integer('total').notNull(),
+  done: integer('done').notNull().default(0),
+  status: text('status').notNull().default('queued'),
+  state: text('state'),
+  reason: text('reason'),
+  attempts: integer('attempts').notNull().default(0),
+  lease: text('lease'),
+  leaseUntil: integer('lease_until').notNull().default(0),
+}, table => [index('pandu_jobs_ready').on(table.status,table.available,table.leaseUntil)]);
+
+export const panduJobParts = sqliteTable('pandu_job_parts', {
+  id: text('id').notNull().references(()=>panduJobs.id,{onDelete:'cascade'}),
+  offset: integer('offset').notNull(),
+  data: text('data').notNull(),
+}, table => [primaryKey({columns:[table.id,table.offset]})]);

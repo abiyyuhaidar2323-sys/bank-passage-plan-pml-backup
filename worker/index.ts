@@ -1,14 +1,27 @@
 import handler from "vinext/server/fetch-handler";
+import { drainPanduJobs,purgePanduJobs } from "../lib/weather/pandu-jobs";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
+const pmlOrigin = "https://bank-passage-plan-pml-abi.abiyyuhaidar32.chatgpt.site";
+
 const worker = {
-  async scheduled() {
+  async scheduled(event: ScheduledController, env: Cloudflare.Env) {
+    if (event.cron === "* * * * *") {
+      try {
+        if (new Date(event.scheduledTime).getUTCMinutes() === 0) await purgePanduJobs(env.DB!);
+        await drainPanduJobs(env.DB!,pmlOrigin,240_000);
+      } catch(error) {
+        console.error("Pandu Cuaca scheduler",error);
+        throw error;
+      }
+      return;
+    }
     const {warmWeather} = await import("../app/api/weather/route");
-    const results = await warmWeather("https://bank-passage-plan-pml-abi.abiyyuhaidar32.chatgpt.site");
+    const results = await warmWeather(pmlOrigin);
     console.info("PML Weather scheduled refresh", results.map(result => result.status));
   },
-  fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
+  async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.
@@ -28,7 +41,15 @@ const worker = {
         },
       };
     }
-    return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+    const response = await runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+    const url = new URL(request.url);
+    if (request.method === "POST" && url.pathname === "/api/pandu-jobs" && response.ok) {
+      const copy = response.clone();
+      ctx.waitUntil(copy.json().then(async (job: any) => {
+        await drainPanduJobs(env.DB!,url.origin,24_000,job.id);
+      }).catch((error: unknown)=>console.error("Pandu Cuaca queue",error)));
+    }
+    return response;
   },
 };
 

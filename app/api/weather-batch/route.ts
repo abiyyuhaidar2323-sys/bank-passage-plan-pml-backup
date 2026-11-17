@@ -4,7 +4,9 @@ import {validPoint} from '../../../lib/weather/pandu.mjs';
 // A route batch amortizes provider metadata and grid-chunk work across nearby
 // samples. Keep concurrency bounded so one long passage does not overload the
 // public model providers.
-export async function POST(request:Request) {
+export function POST(request:Request) {return weatherBatch(request);}
+
+export async function weatherBatch(request:Request,referenceTime=Date.now()) {
   const body=await request.json().catch(()=>null) as {points?:any[],mode?:string,provider?:string} | null;
   const points=body?.points;
   if(!Array.isArray(points)||points.length<1||points.length>8||points.some(p=>!validPoint(p)))
@@ -12,7 +14,7 @@ export async function POST(request:Request) {
   const origin=new URL(request.url).origin,rows:any[]=new Array(points.length);
   const passagePlan=body?.mode==='passage-plan';
   const passage=body?.mode==='passage-simulation'||passagePlan,routeCheck=body?.mode==='route-check';
-  const passagePlanNow=passagePlan?Date.now():undefined;
+  const passagePlanNow=passagePlan?referenceTime:undefined;
   const scoped=body?.mode==='ais-history'||passage||routeCheck;
   const aisContext=scoped?{chunks:new Map(),marine:new Map(),decoded:new WeakMap(),passageForecast:passage||routeCheck,coastalWave:passage}:undefined;
   const provider=body?.provider??'pml';

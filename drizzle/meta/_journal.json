@@ -15,6 +15,13 @@
       "when": 1794062752629,
       "tag": "0001_overrated_ultragirl",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794922697164,
+      "tag": "0002_pandu_jobs",
+      "breakpoints": true
     }
   ]
 }

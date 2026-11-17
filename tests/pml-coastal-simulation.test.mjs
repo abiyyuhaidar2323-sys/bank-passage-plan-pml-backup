@@ -29,7 +29,9 @@ const stubs={
 };
 registerHooks({resolve(specifier,context,next){
  const key=Object.keys(stubs).find(k=>specifier.endsWith(k));
- return key?{url:'data:text/javascript,'+encodeURIComponent(stubs[key]),shortCircuit:true}:next(specifier,context);
+ if(key)return {url:'data:text/javascript,'+encodeURIComponent(stubs[key]),shortCircuit:true};
+ if(/\/(?:weather-simulation\/route|weather-batch\/route|weather\/pandu-jobs)$/.test(specifier))return next(specifier+'.ts',context);
+ return next(specifier,context);
 }});
 
 const {POST}=await import('../app/api/weather-simulation/route.ts');
@@ -145,13 +147,20 @@ test('route check and planned speed loss read the same weather at identical UTC 
 });
 
 test('provider choice reaches Passage Plan, Voyage and AIS without mixing providers', async(t)=>{
- t.mock.method(Date,'now',()=>Date.parse('2026-11-16T04:00Z'));
+ let clock=Date.parse('2026-11-16T04:00Z');
+ t.mock.method(Date,'now',()=>clock);
+ const {Miniflare}=await import('miniflare');
+ const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("ok")}}',compatibilityDate:'2026-01-01',d1Databases:['DB']});
+ t.after(()=>mf.dispose());
+ const {env}=await import('cloudflare:workers');
+ env.DB=await mf.getD1Database('DB');
+ for(const sql of readFileSync('drizzle/0002_pandu_jobs.sql','utf8').split('--> statement-breakpoint'))await env.DB.prepare(sql).run();
+ const {drainPanduJobs}=await import('../lib/weather/pandu-jobs.ts');
+ const {POST:startJob,GET:readJob}=await import('../app/api/pandu-jobs/route.ts');
  const {POST:batch}=await import('../app/api/weather-batch/route.ts');
- const {fetchAisWeather}=await import('../public/pml-ais-weather.js');
- const {runServerSimulation}=await import('../public/pml-simulation-client.js');
  const {prepareSimulation}=await import('../public/weather-simulation-core.js');
  const {profile}=await import('../public/weather-eta-core.js');
- let missingCurrent=false,openCalls=0;
+ let missingCurrent=false,openCalls=0,idSequence=0;
  t.mock.method(globalThis,'fetch',async (url,options)=>{
    if(url==='/api/weather-batch')return batch(new Request('https://pml.test'+url,options));
    if(url==='/api/weather-simulation')return POST(new Request('https://pml.test'+url,options));
@@ -169,22 +178,37 @@ test('provider choice reaches Passage Plan, Voyage and AIS without mixing provid
  const track=[{...wilmar,trackIndex:0,timestamp:'2026-11-16T00:00:00Z'}];
  const start=Date.parse(track[0].timestamp);
  const trip=prepareSimulation([{...wilmar,name:'A'},{...wilmar,name:'B',lon:wilmar.lon+.016}]);
- const signal=new AbortController().signal;
- const run=(mode,provider,time=start)=>runServerSimulation(trip.segments,profile('loaded',3.4),time,signal,()=>{},mode,provider);
- for(const mode of ['passage-plan',undefined]){
+ const origin='https://pml.test';
+ const run=async(kind,provider,time=start)=>{
+   const id=(++idSequence).toString(16).padStart(64,'0');
+   const simulation=kind==='ais'?{points:[{...track[0],timestamp:new Date(time).toISOString(),heading:90,speed:3}]}:
+     {segments:trip.segments,start:new Date(time).toISOString()};
+   const queued=await startJob(new Request(origin+'/api/pandu-jobs',{method:'POST',headers:{Origin:origin},body:JSON.stringify({
+      id,kind,title:'Rute uji',provider,profile:profile('loaded',3.4),...simulation
+   })}));
+   assert.equal(queued.status,202);
+   assert.equal((await queued.json()).status,'queued');
+   assert.equal((await readJob(new Request(origin+'/api/pandu-jobs?result=1'))).status,404);
+   // No browser request remains open while the independent scheduler drains.
+   for(let i=0;i<3;i++){await drainPanduJobs(env.DB,origin,240_000);clock+=60_000;}
+   const saved=await(await readJob(new Request(origin+'/api/pandu-jobs?result=1',{headers:{Authorization:'Bearer '+id}}))).json();
+   assert.ok(['complete','partial'].includes(saved.status),JSON.stringify(saved));
+   return saved.output;
+ };
+ for(const mode of ['passage','voyage']){
    const pml=await run(mode,'pml');assert.equal(pml.result.complete,true);
    assert.ok(pml.metadata.sources.every(source=>!source.includes('Open-Meteo')));
    const other=await run(mode,'open-meteo');assert.equal(other.result.complete,true);
    assert.ok(other.metadata.sources.every(source=>source.includes('Open-Meteo')));
  }
- const pml=await fetchAisWeather(track,'pml');assert.equal(pml[0].complete,true);
+ const pml=(await run('ais','pml')).points;assert.equal(pml[0].complete,true);
  assert.ok(!pml[0].weather.windSource.source.includes('Open-Meteo'));
- const other=await fetchAisWeather(track,'open-meteo');assert.equal(other[0].complete,true);
+ const other=(await run('ais','open-meteo')).points;assert.equal(other[0].complete,true);
  assert.equal(other[0].timestamp,'2026-11-16T00:00:00.000Z');assert.ok(openCalls>0);
  missingCurrent=true;
  const nextDay=Date.parse('2026-11-17T00:00Z');
- const partial=await run('passage-plan','open-meteo',nextDay);
+ const partial=await run('passage','open-meteo',nextDay);
  assert.equal(partial.result.complete,false);assert.match(partial.result.reason,/429/);
- const ais=await fetchAisWeather([{...track[0],timestamp:new Date(nextDay).toISOString()}],'open-meteo');
+ const ais=(await run('ais','open-meteo',nextDay)).points;
  assert.equal(ais[0].complete,false);assert.equal(ais[0].weather.windSpeed,1);assert.match(ais[0].missing.join(' '),/429/);
 });

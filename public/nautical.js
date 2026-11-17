@@ -70,18 +70,15 @@ setupBathymetry=function(){
  async function loadBuoySnapshot(){
   if(buoySnapshotLoaded||buoySnapshotLoading||Date.now()<buoySnapshotRetryAfter)return;buoySnapshotLoading=true;
   try{
-   const response=await fetch('/buoy.geojson?v=2',{cache:'no-cache'});if(!response.ok)throw Error('HTTP '+response.status);
+   const response=await fetch('/buoy.geojson?v=3',{cache:'no-cache'});if(!response.ok)throw Error('HTTP '+response.status);
    const data=await response.json();if(data?.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('GeoJSON tidak valid.');
    buoySnapshot=data.features.flatMap(feature=>{
     const props=feature?.properties||{},coordinates=feature?.geometry?.type==='Point'?feature.geometry.coordinates:null;
     if(!Array.isArray(coordinates)||coordinates.length<2)return[];
     const lon=Number(coordinates[0]),lat=Number(coordinates[1]);if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat>90||lon < -180||lon>180)return[];
-    const type=String(props.jenis||'buoy_lateral').split(';').map(s=>s.trim()).find(s=>s.startsWith('buoy_'))||'buoy_lateral';
-    const color=String(props.warna||'').split(';').map(s=>s.trim().toLowerCase()).filter(Boolean).join(';');
-    const shape=String(props.bentuk||'').toLowerCase(),category=String(props.kategori||'');
-    const tags={'seamark:type':type,name:String(props.nama||type.replaceAll('_',' ')),source:String(props.sumber||'OpenStreetMap / Open Waters'),remark:String(props.remark||''),category,
-     ['seamark:'+type+':category']:category,['seamark:'+type+':colour']:color,['seamark:'+type+':shape']:shape};
-    return[{lat,lon,tags}];
+    return [{lat,lon,name:String(props.nama||'Buoy'),number:String(props.nomor??'').trim(),
+     color:String(props.warna||'').trim().toLowerCase(),type:String(props.tipe||''),
+     source:String(props.sumber||'SBNP BIG / Kementerian Perhubungan'),remark:String(props.keterangan||props.remark||'')}];
    });
    if(!buoySnapshot.length)throw Error('GeoJSON tidak berisi titik buoy yang valid.');
    buoySnapshotLoaded=true;if(active)renderMarks();
@@ -117,14 +114,19 @@ setupBathymetry=function(){
    if(flags.numbersNames&&z>=9&&(p.tags.name||p.tags['seamark:name']||p.tags.ref||p.tags['seamark:ref']))addLabel([p.lat,p.lon],name+((p.tags['seamark:ref']||p.tags.ref)&&(p.tags['seamark:ref']||p.tags.ref)!==name?' · '+(p.tags['seamark:ref']||p.tags.ref):'')+(lightInfo?' · '+lightInfo:''),'aid');
   }
   for(const p of snapshotVisible){
-   const type=p.tags['seamark:type'],colors=p.tags['seamark:'+type+':colour'].split(';'),palette={red:'#d73848',green:'#158451',yellow:'#e9c734',black:'#30343b',white:'#fff'},fillColor=palette[colors.find(c=>palette[c])]||'#f3bd38';displayed++;
-   const name=p.tags.name||type.replaceAll('_',' '),marker=L.circleMarker([p.lat,p.lon],{pane:'seamarkPoints',radius:z>=11?8:6,color:'#17384c',weight:2,fillColor,fillOpacity:.98,interactive:true});marker.bindTooltip(name,{direction:'top',offset:[0,-5]});
-   const popupHtml='<div class="chart-popup"><small>BUOY · GEOJSON SNAPSHOT</small><h4>'+esc(name)+'</h4><p>Jenis: '+esc(type.replaceAll('_',' '))+'<br>Kategori: '+esc(p.tags.category||null)+'<br>Warna: '+esc(p.tags['seamark:'+type+':colour']||null)+'<br>Bentuk: '+esc(p.tags['seamark:'+type+':shape']||null)+'<br>Koordinat: '+ddm(p.lat,true)+' · '+ddm(p.lon,false)+'<br>Sumber: '+esc(p.tags.source)+'<br>Tanggal pembaruan: tidak tersedia</p><p>'+esc(p.tags.remark)+'</p><button type="button" data-buoy-zoom>Perbesar area ↗</button><p><small>Data komunitas; belum diverifikasi otoritas dan bukan pengganti chart resmi.</small></p></div>';
+   const palette={merah:'#d73848',hijau:'#158451',kuning:'#e9c734',hitam:'#30343b',putih:'#fff'};
+   const fillColor=Object.hasOwn(palette,p.color)?palette[p.color]:'#92a0aa';displayed++;
+   const name=p.name, marker=L.circleMarker([p.lat,p.lon],{pane:'seamarkPoints',radius:z>=11?8:6,color:'#17384c',weight:2,fillColor,fillOpacity:.98,interactive:true});
+   const pos=map.latLngToContainerPoint([p.lat,p.lon]),labelWidth=Math.max(26,p.number.length*8+10);
+   const showNumber=p.number&&reserveLabel(pos.x+10,pos.y-10,labelWidth,20);
+   marker.bindTooltip(esc(showNumber?p.number:(p.number?p.number+' · '+name:name)),showNumber?
+    {permanent:true,direction:'right',offset:[8,0]}:{direction:'top',offset:[0,-5]});
+   const popupHtml='<div class="chart-popup"><small>BUOY · SBNP</small><h4>'+esc(name)+'</h4><p>Nomor: '+esc(p.number||'Tidak tercantum')+'<br>Warna: '+esc(p.color||'Tidak tercantum')+(p.type&&p.type!=='-'?'<br>Tipe: '+esc(p.type):'')+'<br>Koordinat: '+ddm(p.lat,true)+' · '+ddm(p.lon,false)+'<br>Sumber: '+esc(p.source)+'</p><p>'+esc(p.remark)+'</p><button type="button" data-buoy-zoom>Perbesar area ↗</button></div>';
    marker.on('click',()=>{const popup=L.popup(chartPopupOptions(map)).setLatLng([p.lat,p.lon]).setContent(popupHtml).openOn(map);const button=popup.getElement()?.querySelector('[data-buoy-zoom]');if(button)button.onclick=event=>{L.DomEvent.stop(event);map.setView([p.lat,p.lon],Math.max(13,map.getZoom()+1));map.closePopup();};});marker.addTo(marks);
   }
   if(flags.names||flags.numbersNames)labels.addTo(map);
   draw();
-  symbolStatus.textContent=visible.length+snapshotVisible.length?'Simbol: '+displayed+' ditampilkan / '+(visible.length+snapshotVisible.length)+' tersedia · '+snapshotVisible.length+' buoy GeoJSON di area ini.':flags.buoySnapshot&&selector.value==='nautical'&&z<8?'Buoy GeoJSON muncul mulai zoom 8; datanya hanya mencakup 100.85°–121.78° BT dan 8.69° LS–4.60° LU.':'Tidak ada buoy GeoJSON dalam area peta ini. Data tersedia pada 100.85°–121.78° BT dan 8.69° LS–4.60° LU.';
+  symbolStatus.textContent=visible.length+snapshotVisible.length?'Simbol: '+displayed+' ditampilkan / '+(visible.length+snapshotVisible.length)+' tersedia · '+snapshotVisible.length+' buoy SBNP di area ini.':flags.buoySnapshot&&selector.value==='nautical'&&z<8?'Buoy SBNP muncul mulai zoom 8.':'Tidak ada buoy SBNP dalam area peta ini.';
  }
  let symbolRequest=0,symbolController=null;
  async function loadMarks(){
@@ -137,7 +139,7 @@ setupBathymetry=function(){
   await Promise.all([worker(),worker(),worker()]);if(id!==symbolRequest||!active)return;
   const unique=new Map();result.forEach(p=>unique.set(p.id||p.lat+','+p.lon,p));seamarkData=[...unique.values()];objects.setTiles(areaFeatures);renderMarks();symbolStatus.textContent+=' · '+areaFeatures.length+' bagian garis/area (terpotong tile).';
   if(failed)symbolStatus.textContent+=' · '+failed+' tile gagal; geser untuk mencoba lagi.';
-  else if(!seamarkData.length&&!areaFeatures.length)symbolStatus.textContent=map.getZoom()<9?'Zoom ke pelabuhan (level 9+) untuk melihat buoy / beacon yang tersedia.':'Belum ada buoy / beacon pada area ini di sumber OSM.';
+  else if(!seamarkData.length&&!areaFeatures.length&&!buoySnapshot.some(p=>flags.buoySnapshot&&selector.value==='nautical'&&map.getZoom()>=8&&map.getBounds().contains([p.lat,p.lon])))symbolStatus.textContent=map.getZoom()<9?'Zoom ke pelabuhan (level 9+) untuk melihat buoy / beacon yang tersedia.':'Belum ada buoy / beacon pada area ini di sumber OSM.';
  }
  const depthPane=map.createPane('depthPreview');depthPane.style.zIndex=230;depthPane.style.pointerEvents='none';
  const canvas=document.createElement('canvas');canvas.className='nautical-canvas';canvas.setAttribute('aria-hidden','true');depthPane.append(canvas);
@@ -146,7 +148,7 @@ setupBathymetry=function(){
  flags.route=false;
  const objects=createChartObjects(map,()=>({...flags,active}));
  const vectorDepth=createVectorDepth(map,()=>flags,text=>{detail.textContent=text;});
- const panel=document.createElement('details');panel.className='nautical-options';panel.innerHTML='<summary>☷ Detail chart <span>13 layer</span></summary><label><input type="checkbox" data-layer="chart" checked> Chart · zona kedalaman</label><label><input type="checkbox" data-layer="numbers" checked> Angka kedalaman ≈ m</label><label><input type="checkbox" data-layer="contours" checked> Kontur kedalaman</label><label><input type="checkbox" data-layer="marks" checked> Buoy & rambu OSM</label><label><input type="checkbox" data-layer="buoySnapshot" checked> Buoy · GeoJSON snapshot</label><label><input type="checkbox" data-layer="names" checked> Nama tempat & perairan</label><label><input type="checkbox" data-layer="areas" checked> Alur & area dari OSM</label><label><input type="checkbox" data-layer="anchorage" checked> Anchorage · OSM</label><label><input type="checkbox" data-layer="numbersNames" checked> Nama / nomor rambu</label><label><input type="checkbox" data-layer="ihdcAlur"> Alur resmi · IHDC</label><label><input type="checkbox" data-layer="ihdcLabuh"> Area labuh resmi · IHDC</label><label><input type="checkbox" data-layer="ihdcPipa"> Pipa bawah laut · IHDC</label><label><input type="checkbox" data-layer="ihdcKabel"> Kabel bawah laut · IHDC</label><button type="button" data-chart-weather>Pengaturan cuaca ↗</button><div class="chart-color-key"><i></i><i></i><i></i><i></i><i></i></div><div class="chart-color-values"><span>0</span><span>2</span><span>5</span><span>10</span><span>20+ m</span></div><p>Buoy GeoJSON mulai tampil pada zoom 8 dan hanya di area peta yang terlihat. Cakupan file ini 100.85°–121.78° BT dan 8.69° LS–4.60° LU; tanggal pembaruan tidak tersedia. Data komunitas OSM / Open Waters, belum diverifikasi otoritas. ≈ estimasi kedalaman, bukan sounding survei atau acuan UKC. <a href="https://openwaters.io/charts/seascape/" target="_blank" rel="noopener">Sumber kedalaman</a> · <a href="https://openwaters.io/charts/seamap/" target="_blank" rel="noopener">Sumber objek</a></p><div class="nautical-data-status" role="status"></div>';
+ const panel=document.createElement('details');panel.className='nautical-options';panel.innerHTML='<summary>☷ Detail chart <span>13 layer</span></summary><label><input type="checkbox" data-layer="chart" checked> Chart · zona kedalaman</label><label><input type="checkbox" data-layer="numbers" checked> Angka kedalaman ≈ m</label><label><input type="checkbox" data-layer="contours" checked> Kontur kedalaman</label><label><input type="checkbox" data-layer="marks" checked> Buoy & rambu OSM</label><label><input type="checkbox" data-layer="buoySnapshot" checked> Buoy · SBNP</label><label><input type="checkbox" data-layer="names" checked> Nama tempat & perairan</label><label><input type="checkbox" data-layer="areas" checked> Alur & area dari OSM</label><label><input type="checkbox" data-layer="anchorage" checked> Anchorage · OSM</label><label><input type="checkbox" data-layer="numbersNames" checked> Nama / nomor rambu</label><label><input type="checkbox" data-layer="ihdcAlur"> Alur resmi · IHDC</label><label><input type="checkbox" data-layer="ihdcLabuh"> Area labuh resmi · IHDC</label><label><input type="checkbox" data-layer="ihdcPipa"> Pipa bawah laut · IHDC</label><label><input type="checkbox" data-layer="ihdcKabel"> Kabel bawah laut · IHDC</label><button type="button" data-chart-weather>Pengaturan cuaca ↗</button><div class="chart-color-key"><i></i><i></i><i></i><i></i><i></i></div><div class="chart-color-values"><span>0</span><span>2</span><span>5</span><span>10</span><span>20+ m</span></div><p>Buoy SBNP BIG / Kementerian Perhubungan tampil mulai zoom 8 pada area peta yang terlihat. ≈ estimasi kedalaman, bukan sounding survei atau acuan UKC. <a href="https://openwaters.io/charts/seascape/" target="_blank" rel="noopener">Sumber kedalaman</a> · <a href="https://openwaters.io/charts/seamap/" target="_blank" rel="noopener">Sumber objek</a></p><div class="nautical-data-status" role="status"></div>';
  document.querySelector('.mapwrap').append(panel);L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
 
  // Detach the closed details node so iOS cannot retain its fullscreen paint box.

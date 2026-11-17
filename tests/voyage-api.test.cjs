@@ -21,12 +21,17 @@ test('shared voyage: authorization, snapshots, refresh, concurrent edits, sequen
  assert.equal((await post('start',5,{config})).status,200);assert.equal((await post('cancel',6)).status,200);
  assert.equal((await post('start',7,{config},'543465','https://evil.test')).status,403);
  const historyData=await(await a.GET(new Request('https://pml.test/api/voyages?vesselId=543465'))).json();assert.equal(historyData.history.length,5);assert.equal(historyData.history.at(-1).voyage.route.points[1].name,'B');
- user=null;const anonymous=await(await a.GET()).json();assert.equal(anonymous.canEdit,false);assert.equal(anonymous.voyages[0].state,'cancelled');const anonymousHistory=await(await a.GET(new Request('https://pml.test/api/voyages?vesselId=543465'))).json();assert.equal(anonymousHistory.history.length,5);assert.ok(!JSON.stringify(anonymousHistory).includes('saved_by'));assert.equal((await a.GET()).status,200);assert.equal((await post('start',7,{config})).status,403);
+ user=null;const anonymous=await(await a.GET()).json();assert.equal(anonymous.canEdit,false);assert.equal(anonymous.canAssign,true);assert.equal(anonymous.voyages[0].state,'cancelled');const anonymousHistory=await(await a.GET(new Request('https://pml.test/api/voyages?vesselId=543465'))).json();assert.equal(anonymousHistory.history.length,5);assert.ok(!JSON.stringify(anonymousHistory).includes('saved_by'));assert.equal((await a.GET()).status,200);assert.equal((await post('start',7,{config,track})).status,200);
+ assert.equal((await post('replace',8,{config})).status,200);
+ assert.equal((await post('replace',8,{config})).status,409);
+ assert.equal((await post('progress',9,{track})).status,403);
+ assert.equal((await post('cancel',9)).status,403);
+ const publicRecord=await env.DB.prepare('SELECT payload,updated_by FROM voyages WHERE vessel_id=?').bind('543465').first();assert.equal(publicRecord.updated_by,'public');assert.deepEqual(JSON.parse(publicRecord.payload).progress,{});
  user={userId:'x',email:'viewer@pml.test'};assert.equal((await a.GET()).status,200);
  user={userId:'a',email:'a@pml.test'};
  for(const v of roster.pmlFleet){if(v.id==='543465')continue;const duplicateConfig={...config,route:{...config.route,points:[config.route.points[0],...config.route.points]}};const created=await post('start',0,{config:duplicateConfig},v.id);assert.equal(created.status,200);const saved=await created.json();assert.equal(saved.voyage.route.points.length,3);assert.equal(saved.voyage.duplicatesRemoved,1);}
  data=await(await api().GET()).json();assert.equal(data.voyages.length,74);
  const weather=await post('weather',1,{weatherConfig:{condition:'ballast',draft:.8}},'533902');assert.equal(weather.status,200);const weatherSaved=await weather.json();assert.equal(weatherSaved.voyage.weatherConfig.condition,'ballast');assert.equal(weatherSaved.voyage.weatherConfig.draft,.8);assert.equal((await post('weather',2,{weatherConfig:{condition:'loaded',draft:8}},'533902')).status,400);
- const history=await env.DB.prepare('SELECT count(*) AS n FROM voyage_events WHERE vessel_id=?').bind('543465').first();assert.equal(history.n,7);
+ const history=await env.DB.prepare('SELECT count(*) AS n FROM voyage_events WHERE vessel_id=?').bind('543465').first();assert.equal(history.n,9);
  }finally{await mf.dispose();}
 });

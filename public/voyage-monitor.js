@@ -1,7 +1,7 @@
 import {mountWeatherETA} from './weather-eta-ui.js?v=20';
 import {evaluate} from './voyage-core.js?v=2';
 const records=new Map(),fleet=new Map();
-let canEdit=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
+let canEdit=false,canAssign=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
 const $=s=>document.querySelector(s),node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const wib=x=>x?fmt.format(new Date(x))+' WIB':'Tidak tersedia';
@@ -15,13 +15,13 @@ let dialogId=null,disposeWeather=null;
 dialog.addEventListener('close',()=>{disposeWeather?.();disposeWeather=null;});
 async function load(){
  if(fetching)return fetching;
- fetching=(async()=>{const r=await fetch('/api/voyages',{cache:'no-store'});const d=await r.json();if(!r.ok){const error=Error(d.message||'Gagal memuat voyage');error.accessDenied=r.status===401||r.status===403;throw error;}canEdit=!!d.canEdit;d.voyages.forEach(v=>{if(v.revision>=(records.get(v.vesselId)?.revision||0))records.set(v.vesselId,v);});loaded=true;return d;})().finally(()=>fetching=null);
+ fetching=(async()=>{const r=await fetch('/api/voyages',{cache:'no-store'});const d=await r.json();if(!r.ok){const error=Error(d.message||'Gagal memuat voyage');error.accessDenied=r.status===401||r.status===403;throw error;}canEdit=!!d.canEdit;canAssign=!!d.canAssign;d.voyages.forEach(v=>{if(v.revision>=(records.get(v.vesselId)?.revision||0))records.set(v.vesselId,v);});loaded=true;return d;})().finally(()=>fetching=null);
  return fetching;
 }
 function view(id){
  const v=records.get(id);if(!v||v.state!=='active')return null;
- const stored=v.progress;if(!stored?.position)return v;
- const track=reports(id),p=track.length?evaluate(v,track):stored;
+ const track=reports(id),p=track.length?evaluate(v,track):v.progress;
+ if(!p?.position)return v;
  const ageMinutes=Math.max(0,(Date.now()-Date.parse(p.position.timestamp))/60000),stale=ageMinutes>v.staleMinutes;
  return {...v,progress:{...p,ageMinutes,stale,status:stale?'Posisi kedaluwarsa':p.status,eta:(p.eta||[]).map(x=>stale?{...x,actual:null,planned:null}:x)}};
 }
@@ -58,7 +58,7 @@ async function mutate(id,action,extra={}){
 }
 function field(form,label,type,value){const l=node('label',label),input=node(type==='select'?'select':'input');if(type!=='select')input.type=type;input.value=value??'';l.append(input);form.append(l);return input;}
 function config(id){
- if(!canEdit)return;body.replaceChildren();const old=records.get(id);const form=node('form');form.className='voyage-form';
+ if(!canAssign)return;body.replaceChildren();const old=records.get(id);const form=node('form');form.className='voyage-form';
  const routes=all.filter(r=>r.points?.length>=2),routeSelect=field(form,'Passage plan','select');
  const auto=typeof route!=='undefined'&&route?.points?.length>=2?JSON.parse(JSON.stringify({...route,points:typeof points!=='undefined'?points:route.points})):null;
  const search=field(form,'Cari passage plan','search');search.placeholder='Nama rute, pelabuhan atau kapal';routeSelect.parentElement.before(search.parentElement);
@@ -80,7 +80,7 @@ function config(id){
 function reports(id){return (fleet.get(id)?.track||[]).slice(-200).map(p=>({lat:p.lat,lon:p.lon,speed:p.speed??null,timestamp:p.timestamp}));}
 function render(id){
  disposeWeather?.();disposeWeather=null;body.replaceChildren();const v=view(id),raw=records.get(id);title.textContent=(fleet.get(id)?.name||'Kapal '+id)+' · Voyage';
- if(!v){if(raw)body.append(node('p',raw.state==='completed'?'Voyage selesai':'Voyage dibatalkan'));if(canEdit)body.append(button('Tugaskan passage plan',()=>config(id)));else body.append(node('p','Masuk dengan akun berizin untuk menugaskan passage plan.'));body.append(button('Riwayat penugasan',()=>showHistory(id)));return;}
+ if(!v){if(raw)body.append(node('p',raw.state==='completed'?'Voyage selesai':'Voyage dibatalkan'));if(canAssign)body.append(button('Tugaskan passage plan',()=>config(id)));body.append(button('Riwayat penugasan',()=>showHistory(id)));return;}
  const p=v.progress;
  body.append(button('ETA Pandu Cuaca',()=>{disposeWeather?.();disposeWeather=mountWeatherETA(body,{voyage:records.get(id),track:fleet.get(id)?.track||[],canEdit,onSave:weatherConfig=>mutate(id,'weather',{weatherConfig}),back:()=>render(id)});}));
  body.append(node('h3',v.route.title),node('p',v.duplicatesRemoved? v.duplicatesRemoved+' waypoint duplikat berurutan digabung dalam snapshot monitoring.':''),node('p','Snapshot '+wib(v.route.snapshotAt)+' · '+(v.direction==='reverse'?'Arah terbalik':'Arah sesuai rute')),
@@ -94,8 +94,11 @@ function render(id){
   if(p.stopped)body.append(node('p','Kapal 0 knot. ETA rencana mengasumsikan kembali bergerak dengan kecepatan rencana.'));
  }else body.append(node('p','Belum ada posisi. Muat posisi kapal melalui Fleet Tracking.'));
  body.append(button('Riwayat penugasan',()=>showHistory(id)));
- if(canEdit){
- const actions=node('div');actions.className='voyage-actions';actions.append(button('Ganti rute',()=>config(id)),button('Selesaikan',()=>mutate(id,'finish').catch(()=>{})),button('Batalkan voyage',()=>mutate(id,'cancel').catch(()=>{})));body.append(actions); }
+ if(canAssign||canEdit){
+ const actions=node('div');actions.className='voyage-actions';
+ if(canAssign)actions.append(button('Ganti rute',()=>config(id)));
+ if(canEdit)actions.append(button('Selesaikan',()=>mutate(id,'finish').catch(()=>{})),button('Batalkan voyage',()=>mutate(id,'cancel').catch(()=>{})));
+ body.append(actions); }
  body.append(node('p','Sumber posisi: CLS · ETA dihitung dari waktu laporan, jarak ke next WP lalu sisa passage plan. Belum termasuk cuaca, arus, antrean atau waktu tunggu. Garis putus-putus bukan rekomendasi jalur aman atau pemeriksaan kedalaman.'));
 }
 let historyRequest=0;

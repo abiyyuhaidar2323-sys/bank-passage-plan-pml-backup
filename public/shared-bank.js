@@ -74,7 +74,9 @@ function setupRouteArchive(){
  const open=document.createElement('button');open.textContent='Arsip rute';open.style.cssText='font-size:12px;padding:6px 10px;margin:8px 15px';
  document.querySelector('.sidefoot').before(open);
  const dialog=document.createElement('dialog');dialog.style.cssText='width:min(480px,90vw);max-height:75vh;overflow:auto';
- const title=document.createElement('h3');title.textContent='Arsip rute';const body=document.createElement('div'),close=document.createElement('button');close.textContent='Tutup';close.onclick=()=>dialog.close();dialog.append(title,body,close);document.body.append(dialog);
+ const header=document.createElement('div');header.style.cssText='position:sticky;top:-16px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;background:#fff;padding:12px 0;border-bottom:1px solid #dce5ef';
+ const title=document.createElement('h3');title.id='route-archive-title';title.textContent='Arsip rute';title.style.margin='0';dialog.setAttribute('aria-labelledby',title.id);
+ const body=document.createElement('div'),close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Tutup arsip rute');close.title='Tutup arsip rute';close.style.cssText='flex:0 0 44px;width:44px;height:44px;padding:0;font-size:26px;line-height:1';close.onclick=()=>dialog.close();header.append(title,close);dialog.append(header,body);document.body.append(dialog);
  async function renderArchive(){
  body.replaceChildren();const rows=[...sharedBank.values()].filter(r=>r.archived);
  if(!rows.length){body.textContent='Belum ada rute yang diarsipkan.';return;}

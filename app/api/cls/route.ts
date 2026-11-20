@@ -72,9 +72,13 @@ export async function GET(request: Request) {
   }
   const userName = env.CLS_VMS_USER?.trim(), password = env.CLS_VMS_PASSWORD;
   const configured = Boolean(userName && password);
-  if (query.get("roster") === "1") return reply({
-    configured, roster: pmlFleet.map(v => ({ ...v, verified: verified.has(v.id) })),
-  });
+  if (query.get("roster") === "1") {
+    try {
+      const rows=await env.DB!.prepare('SELECT vessel_id FROM fleet_archive WHERE archived=1').all<{vessel_id:string}>();
+      const archived=new Set(rows.results.map(r=>r.vessel_id));
+      return reply({configured,roster:pmlFleet.map(v=>({...v,verified:verified.has(v.id),archived:archived.has(v.id)}))});
+    } catch { return reply({error:'Status armada belum dapat dimuat. Coba lagi.'},503); }
+  }
 
   const selected = new Set((query.get("ids") || "").split(",").filter(Boolean));
   const requested = pmlFleet.filter(v => selected.has(v.id) && verified.has(v.id));

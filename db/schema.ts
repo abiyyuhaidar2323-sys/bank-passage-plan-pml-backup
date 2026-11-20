@@ -43,3 +43,9 @@ export const panduJobParts = sqliteTable('pandu_job_parts', {
   offset: integer('offset').notNull(),
   data: text('data').notNull(),
 }, table => [primaryKey({columns:[table.id,table.offset]})]);
+
+export const fleetArchive = sqliteTable('fleet_archive', {
+ vesselId: text('vessel_id').primaryKey(),
+ archived: integer('archived').notNull().default(0),
+ updatedAt: text('updated_at').notNull(),
+});

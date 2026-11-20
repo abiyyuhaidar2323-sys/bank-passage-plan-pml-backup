@@ -80,14 +80,14 @@
 
   function visible() {
     const q = el('search').value.trim().toLowerCase(), group = el('group').value;
-    return roster.filter(v => (!group || v.fleet === group) && (v.name + ' ' + v.id).toLowerCase().includes(q))
+    return roster.filter(v => (group==='archived' ? v.archived : !v.archived && (!group || v.fleet === group)) && (v.name + ' ' + v.id).toLowerCase().includes(q))
       .sort((a, b) => direction * a[sort].localeCompare(b[sort], 'id', { numeric: true }));
   }
 
   function render() {
     const rows = el('rows');
     rows.replaceChildren();
-    const shown = visible(), eligible = shown.filter(v => v.verified);
+    const shown = visible(), eligible = shown.filter(v => v.verified && !v.archived);
     const all = el('all');
     all.disabled = !eligible.length;
     all.checked = !!eligible.length && eligible.every(v => selected.has(v.id));
@@ -97,7 +97,7 @@
     for (const v of shown) {
       const row = rows.insertRow(), check = document.createElement('input'), result = results.get(v.id);
       check.type = 'checkbox';
-      check.disabled = !v.verified;
+      check.disabled = !v.verified || v.archived;
       check.checked = selected.has(v.id);
       check.setAttribute('aria-label', v.name);
       check.onchange = () => { if (check.checked) selected.add(v.id); else selected.delete(v.id); render(); };
@@ -111,7 +111,23 @@
       name.append(state);
       
       const identity=row.insertCell();identity.className='fleet-identity';identity.append(document.createTextNode(v.id));if(v.verified){const voyage=button('Voyage',()=>window.PMLVoyage?.open(v));voyage.className='fleet-voyage-button';identity.append(voyage);}
+      const menu=document.createElement('details');menu.className='fleet-row-menu';const toggle=document.createElement('summary');toggle.textContent='⋮';toggle.setAttribute('aria-label','Menu kapal '+v.name);menu.append(toggle);
+      const action=button(v.archived?'Pulihkan kapal':'Arsipkan kapal',()=>archiveVessel(v,!v.archived,action));menu.append(action);identity.append(menu);
+
     }
+  }
+
+  async function archiveVessel(v,archived,action){
+    if(!confirm((archived?'Arsipkan ':'Pulihkan ')+v.name+'?'+(archived?' Kapal akan dikeluarkan dari armada ON Hire.':'')))return;
+    action.disabled=true;
+    try{
+      const response=await fetch('/api/fleet-archive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:String(v.id),archived})});
+      const data=await response.json();if(!response.ok||!data.ok)throw Error(data.message||'Status arsip belum tersimpan.');
+      v.archived=archived;selected.delete(v.id);
+      if(archived){vessels?.eachLayer(layer=>{if(layer.options.pmlVesselId===v.id)vessels.removeLayer(layer);});track?.clearLayers();vesselMiniPopup?.remove();detail.hidden=true;window.PMLVoyage?.clear();}
+      status.textContent=archived?v.name+' diarsipkan. Lihat Armada → Arsip kapal untuk memulihkan.':v.name+' dipulihkan ke ON Hire.';
+      render();
+    }catch(error){status.textContent=error.message;action.disabled=false;}
   }
 
   let vesselMiniPopup;
@@ -518,11 +534,12 @@
       const data = await requestPositions(q, ids);
       for (const id of ids) results.set(id, { state: data.failedIds.includes(id) ? 'Gagal dimuat' : 'Tidak ada posisi' });
       for (const v of data.vessels) {
+        if(roster.find(r=>r.id===v.id)?.archived)continue;
         results.set(v.id, v);
         const p = v.track.at(-1);
         const stopped = p.speed === 0;
         const icon = L.divIcon({ className: 'cls-ship-icon' + (stopped ? ' stopped' : '') + (age(p) >= 360 ? ' stale' : ''), html: stopped ? '<span>●</span>' : '<span>▲</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
-        const marker = L.marker([p.lat, p.lon], { icon }).addTo(vessels);
+        const marker = L.marker([p.lat, p.lon], { icon, pmlVesselId:v.id }).addTo(vessels);
         marker.getElement()?.querySelector('span')?.style.setProperty('transform', `rotate(${p.heading ?? 0}deg)`);
         const label = document.createElement('span');
         label.textContent = v.name + (stopped ? ' · 0 kn' : '');
@@ -546,12 +563,13 @@
       document.querySelector('.map-tool-menu')?.removeAttribute('open');
     }
     el('toggle').setAttribute('aria-expanded', String(!panel.hidden));
-    if (panel.hidden || rosterLoaded || loading) return;
+    if (panel.hidden || loading) return;
     loading = true;
     status.textContent = 'Memuat daftar kapal…';
     try {
       const data = await request('roster=1');
       roster = data.roster;
+      for(const v of roster)if(v.archived)selected.delete(v.id);
       rosterLoaded = true;
       configured = data.configured;
       status.textContent = configured ? 'Pilih kapal terverifikasi untuk mencari posisi.' : 'Kredensial VMS belum tersedia.';
@@ -559,7 +577,7 @@
     finally { loading = false; render(); }
   };
   el('all').onchange = () => {
-    for (const v of visible().filter(v => v.verified)) {
+    for (const v of visible().filter(v => v.verified && !v.archived)) {
       if (el('all').checked) selected.add(v.id); else selected.delete(v.id);
     }
     render();

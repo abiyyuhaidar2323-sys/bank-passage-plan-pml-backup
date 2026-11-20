@@ -30,7 +30,7 @@ let coordinateSearchMarker;
  window.addEventListener('pml:fleet-update',event=>{for(const v of event.detail?.vessels||[])ships.set(String(v.id),v);});
  function entries(){
   const routes=typeof all!=='undefined'?all:[],items=PMLLocationSearch.routeEntries(routes);
-  for(const v of roster){const p=ships.get(String(v.id))?.track?.at(-1);items.push({name:v.name,region:'Armada PML · '+v.id,category:'Kapal',id:String(v.id),lat:p?.lat,lon:p?.lon,source:'CLS / Fleet Tracking PML',timestamp:p?.timestamp,aliases:[v.id],context:'',available:v.verified});}
+  for(const v of roster){if(v.archived)continue;const p=ships.get(String(v.id))?.track?.at(-1);items.push({name:v.name,region:'Armada PML · '+v.id,category:'Kapal',id:String(v.id),lat:p?.lat,lon:p?.lon,source:'CLS / Fleet Tracking PML',timestamp:p?.timestamp,aliases:[v.id],context:'',available:v.verified});}
   return items;
  }
  async function loadRoster(){if(rosterReady)return;rosterReady=true;try{const r=await fetch('/api/cls?roster=1',{signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error();const d=await r.json();roster=d.roster||[];if(dialog.open&&input.value.trim())search();}catch{rosterReady=false;}}

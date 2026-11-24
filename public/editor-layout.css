@@ -171,3 +171,6 @@ body>header .eyebrow{font-size:9px;letter-spacing:1.2px}
 
 .measure-locked .cls-vessel-label,
 .measure-locked .ais-vessel-label { pointer-events:auto; cursor:crosshair; }
+
+#measure-panel.awaiting-destination { pointer-events:none; }
+#measure-panel.awaiting-destination button { pointer-events:auto; }

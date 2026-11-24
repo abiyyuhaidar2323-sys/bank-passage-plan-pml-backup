@@ -40,7 +40,6 @@ function captureMeasureClick(event) {
   if (!container.contains(target) || event.type === 'contextmenu' || event.type === 'dblclick') return;
   const readPoint = measureTargets.get(target.closest('.leaflet-marker-icon, .cls-vessel-label, .ais-vessel-label'));
   if (event.type === 'keypress' && (event.key !== 'Enter' || !readPoint)) return;
-  if (event.type === 'click' && event.detail > 1) return;
   if (event.type === 'click' && event.detail !== 0 && (map.dragging?.moved() || map.boxZoom?.moved())) return;
   const point = readPoint?.();
   if (point) return measurePoint(point);
@@ -101,6 +100,7 @@ function renderMeasurement() {
   const total = distances.reduce((sum, distance) => sum + distance, 0);
   const result = $('#measure-result'); result.replaceChildren();
   const vessel = measurePoints[0]?.vessel;
+  $('#measure-panel').classList.toggle('awaiting-destination', Boolean(vessel && coords.length === 1));
   if (vessel) {
     const name = document.createElement('strong');
     name.textContent = vessel.name;

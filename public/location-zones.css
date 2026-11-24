@@ -59,3 +59,15 @@
 @media (max-height: 500px) {
   .location-zones { top: 65px; max-height: calc(100% - 78px); }
 }
+
+.leaflet-tooltip.location-zone-label {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #133452;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0;
+  text-align: center;
+  text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff;
+}

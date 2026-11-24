@@ -76,7 +76,31 @@
   }
 
   function center(location) {
-    return location.pin || L.latLngBounds(location.zone).getCenter();
+    if (!location.zone.length) return location.pin;
+    // Pick the midpoint of the widest interior span, including concave zones.
+    const ring = location.zone;
+    const levels = [...new Set(ring.map(point => point[0]))].sort((a, b) => a - b);
+    let anchor = ring[0], width = 0;
+    for (let i = 1; i < levels.length; i++) {
+      const lat = (levels[i - 1] + levels[i]) / 2;
+      const crossings = [];
+      for (let j = 0; j < ring.length; j++) {
+        const [latA, lngA] = ring[j];
+        const [latB, lngB] = ring[(j + 1) % ring.length];
+        if ((latA > lat) !== (latB > lat)) {
+          crossings.push(lngA + (lngB - lngA) * (lat - latA) / (latB - latA));
+        }
+      }
+      crossings.sort((a, b) => a - b);
+      for (let j = 1; j < crossings.length; j += 2) {
+        const span = crossings[j] - crossings[j - 1];
+        if (span > width) {
+          width = span;
+          anchor = [lat, (crossings[j] + crossings[j - 1]) / 2];
+        }
+      }
+    }
+    return anchor;
   }
   function detail(location) {
     const box = document.createElement('div');
@@ -99,12 +123,18 @@
     for (const location of records) {
       const color = categories[location.category] || categories.Lainnya;
       const focused = selected === location.id;
-      if ((near || focused) && location.zone.length) {
-        L.polygon(location.zone, {color, dashArray:'7 5', weight:focused ? 3 : 2, fillOpacity:.16})
-          .addTo(mapLayers).bindPopup(() => detail(location));
-      }
       const label = document.createElement('span');
       label.textContent = location.name;
+      if (location.zone.length) {
+        if (!near && !focused) continue;
+        L.polygon(location.zone, {color, dashArray:'7 5', weight:focused ? 3 : 2, fillOpacity:.16})
+          .addTo(mapLayers).bindPopup(() => detail(location));
+        if (zoom >= labelZoom) {
+          L.tooltip({permanent:true, direction:'center', className:'location-zone-label'})
+            .setLatLng(center(location)).setContent(label).addTo(mapLayers);
+        }
+        continue;
+      }
       const icon = L.divIcon({className:'location-zone-icon', html:'◆', iconSize:[14,14], iconAnchor:[7,7]});
       const marker = L.marker(center(location), {icon}).addTo(mapLayers).bindPopup(() => detail(location));
       const markerElement = marker.getElement();
@@ -117,7 +147,7 @@
     startMap();
     selected = location.id;
     panel.hidden = true;
-    if (location.zone.length) map.fitBounds(L.latLngBounds(location.zone).extend(center(location)), {maxZoom:17, padding:[36,36]});
+    if (location.zone.length) map.fitBounds(L.latLngBounds(location.zone), {maxZoom:17, padding:[36,36]});
     else map.setView(location.pin, 16);
     paint();
     L.popup().setLatLng(center(location)).setContent(detail(location)).openOn(map);
@@ -188,7 +218,7 @@
   }
   function paintDraft() {
     draftLayer.clearLayers();
-    if (draft.pin) L.marker(draft.pin, {interactive:false}).addTo(draftLayer);
+    if (draft.pin && !draft.zone.length) L.marker(draft.pin, {interactive:false}).addTo(draftLayer);
     if (draft.zone.length) {
       L.polygon(draft.zone, {color:'#165bd5', dashArray:'7 5', fillOpacity:.16, interactive:false}).addTo(draftLayer);
       for (const point of draft.zone) L.circleMarker(point, {radius:4, interactive:false}).addTo(draftLayer);

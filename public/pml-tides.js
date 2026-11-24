@@ -16,12 +16,16 @@
   const view=document.createElement('section');
   view.hidden=true;
   view.setAttribute('aria-label','Pasang Surut');
-  view.innerHTML='<p data-tide-reference></p><p data-tide-value role="status"></p><canvas width="480" height="160" role="img" hidden style="display:block;width:100%;max-height:160px"></canvas><p data-tide-extremes></p><button type="button" data-tide-lock disabled>Kunci lokasi</button> <label>Impor prediksi JSON <input type="file" accept=".json,application/json"></label><p data-tide-import role="status"></p>';
+  view.innerHTML='<p data-tide-reference></p><label data-tide-time hidden>Jam pasut <select aria-label="Jam pasut"></select></label><p data-tide-value role="status"></p><canvas width="480" height="160" role="img" hidden style="display:block;width:100%;max-height:160px"></canvas><p data-tide-extremes></p><button type="button" data-tide-lock disabled>Kunci lokasi</button> <label>Impor prediksi JSON <input type="file" accept=".json,application/json"></label><p data-tide-import role="status"></p>';
   panel.append(view);
   const reference=view.querySelector('[data-tide-reference]'),value=view.querySelector('[data-tide-value]');
   const extremes=view.querySelector('[data-tide-extremes]'),chart=view.querySelector('canvas');
   const lock=view.querySelector('[data-tide-lock]');
-  let stations=[],selected=null,locked=null,timer;
+  const timeControl=view.querySelector('[data-tide-time]');
+  const tideTime=timeControl.querySelector('select');
+  let stations=[],selected=null,locked=null,timer,manualTime=null,timeStation=null;
+  tideTime.onchange=()=>{manualTime=tideTime.value?Number(tideTime.value):null;render();};
+  panel.querySelector('input[type=range]')?.addEventListener('input',()=>{manualTime=null;render();});
 
   function parse(data){
    if(!Array.isArray(data))throw Error('Data harus berupa daftar stasiun.');
@@ -42,10 +46,12 @@
    });
   }
 
+  function inCoverage({coverage:[south,west,north,east]},center=map.getCenter()){
+   return center.lat>=south&&center.lat<=north&&center.lng>=west&&center.lng<=east;
+  }
   function resolve(){
    const center=map.getCenter();
-   return stations.filter(({coverage:[south,west,north,east]})=>
-    center.lat>=south&&center.lat<=north&&center.lng>=west&&center.lng<=east)
+   return stations.filter(station=>inCoverage(station,center))
     .map(station=>({station,distance:map.distance(center,[station.lat,station.lon])/1852}))
     .sort((a,b)=>a.distance-b.distance)[0]?.station||null;
   }
@@ -61,18 +67,35 @@
    chart.style.display='none';
    reference.textContent=extremes.textContent='';
    value.textContent=unavailable;
-   if(!station)return;
-   const {series,clock}=station,t=selectedTime(),maxGap=station.maxGap||3600000;
+   timeControl.hidden=!station;
+   if(!station){
+    if(loading)value.textContent='Memuat prakiraan pasut BMKG…';
+    else if(officialError&&inCoverage(taboneo))value.textContent=officialError;
+    return;
+   }
+   const {series,clock}=station,maxGap=station.maxGap||3600000;
+   if(timeStation!==station){
+    timeStation=station;
+    manualTime=null;
+    tideTime.replaceChildren(new Option('Ikuti slider cuaca',''),...series.map(row=>new Option(clock.format(row.at),String(row.at))));
+   }
+   const requested=manualTime??selectedTime();
+   let t=Number.isFinite(requested)?requested:Date.now();
+   let index=series.findIndex(row=>row.at>=t);
+   const needsFallback=index<0||t<series[0].at||(index>0&&series[index].at!==t&&series[index].at-series[index-1].at>maxGap);
+   if(needsFallback){
+    index=index<0?series.length-1:index;
+    t=series[index].at;
+   }
+   tideTime.value=manualTime!==null||needsFallback?String(t):'';
+
    const distance=map.distance(map.getCenter(),[station.lat,station.lon])/1852;
    reference.textContent=station.name+' · '+distance.toFixed(1)+' NM dari pusat peta · '+(station===official?'WIB':station.timeZone)+' · Datum '+station.datum+' · '+station.source;
-   const index=series.findIndex(row=>row.at>=t);
-   if(index<=0&&series[0].at!==t||index<0){value.textContent='Data pasut belum tersedia pada waktu ini.';return;}
    const right=series[index],left=series[index-1]||right,next=series[index+1]||right;
    const gap=right.at-left.at;
-   if(t!==right.at&&gap>maxGap){value.textContent='Data pasut belum tersedia pada waktu ini.';return;}
    const height=gap?left.height+(right.height-left.height)*(t-left.at)/gap:right.height;
    const change=t===right.at&&next!==right&&next.at-right.at<=maxGap?next.height-right.height:right.height-left.height;
-   value.textContent=clock.format(t)+' · '+meter(height)+(t===right.at?'':' (estimasi)')+' · '+(change>0?'Naik':change<0?'Turun':'Stabil');
+   value.textContent=clock.format(t)+' · '+meter(height)+(t===right.at?'':' (estimasi)')+' · '+(change>0?'Naik':change<0?'Turun':'Stabil')+(needsFallback?' · Jam tersedia terdekat':'');
    let high,low;
    for(let first=0;first<series.length;){
     let last=first;
@@ -115,7 +138,7 @@
    ctx.stroke();
   }
 
-  let official=null,loading=false,attempted=0,pinOnLoad=false;
+  let official=null,loading=false,attempted=0,pinOnLoad=false,officialError='';
   const tidePane=map.createPane('pmlTideMarkers');
   tidePane.style.zIndex='650';
   const marker=L.marker([taboneo.lat,taboneo.lon],{
@@ -127,6 +150,7 @@
    if(loading||Date.now()-attempted<300000)return;
    attempted=Date.now();
    loading=true;
+   officialError='';
    try{
     const response=await fetch('/api/tides');
     if(!response.ok)throw Error('Prakiraan BMKG belum tersedia.');
@@ -136,7 +160,7 @@
     stations=[station,...stations.filter(s=>s.name!==station.name)];
     official=station;
     if(pinOnLoad){locked=station;pinOnLoad=false;}
-   }catch{}finally{loading=false;render();}
+   }catch{officialError='Prakiraan BMKG Muara Barito belum dapat dimuat.';}finally{loading=false;render();}
   }
   function showMarker(){
    if(view.hidden||panel.hidden)marker.remove();
@@ -147,8 +171,8 @@
    if(official)locked=official;
    else pinOnLoad=true;
    render();
-   if(!official)value.textContent='Prakiraan BMKG Muara Barito belum dapat dimuat.';
    loadOfficial();
+   render();
   });
   new MutationObserver(showMarker).observe(panel,{attributes:true,attributeFilter:['hidden']});
   tab.onclick=()=>{

@@ -22,7 +22,7 @@ const PMLBmkg = (() => {
 
   function setup(map,wrap,panel,selectedDate) {
     const card=document.createElement('section');
-    card.className='bmkg-card';
+    card.className='weather-panel bmkg-card';
     card.hidden=true;
     card.innerHTML='<div class="bmkg-heading"><strong>Prakiraan Maritim BMKG</strong><button type="button" data-expand aria-label="Perluas BMKG">⛶</button><button type="button" data-close aria-label="Tutup BMKG">×</button></div><label>Layer BMKG per zona <select data-layer><option value="wave_height">Gelombang</option><option value="wind_speed">Angin</option><option value="current_speed">Arus</option></select></label><label>Jam layer <input data-time type="datetime-local" aria-label="Jam layer BMKG WIB"> WIB</label><p data-scale></p><label>Prakiraan pelabuhan<select><option value="">Pilih pelabuhan</option></select></label><p role="status"></p><div data-result></div><p>Sumber: <a href="https://maritim.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a> · <a href="https://maritim.bmkg.go.id/cuaca/peringatan/gelombang" target="_blank" rel="noopener">Peringatan gelombang resmi</a></p>';
     wrap.append(card);

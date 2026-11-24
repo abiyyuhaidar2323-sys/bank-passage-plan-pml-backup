@@ -168,3 +168,6 @@ body>header .eyebrow{font-size:9px;letter-spacing:1.2px}
 .measure-locked .fleet-mini-popup,
 .measure-locked .leaflet-tooltip:not(.cls-vessel-label):not(.ais-vessel-label):not(.location-zone-label) { visibility:hidden; }
 .measure-locked .leaflet-interactive { cursor:crosshair; }
+
+.measure-locked .cls-vessel-label,
+.measure-locked .ais-vessel-label { pointer-events:auto; cursor:crosshair; }

@@ -24,6 +24,12 @@ function registerMeasureTarget(marker, getPoint) {
   if (icon) measureTargets.set(icon, getPoint);
 }
 
+function registerVesselMeasureTarget(marker, getPoint) {
+  registerMeasureTarget(marker, getPoint);
+  const label = marker.getTooltip()?.getElement();
+  if (label) measureTargets.set(label, getPoint);
+}
+
 function captureMeasureClick(event) {
   if (mapTool !== 'measure' || !map) return;
   const target = event.target;
@@ -32,7 +38,7 @@ function captureMeasureClick(event) {
   event.stopImmediatePropagation();
   const container = map.getContainer();
   if (!container.contains(target) || event.type === 'contextmenu' || event.type === 'dblclick') return;
-  const readPoint = measureTargets.get(target.closest('.leaflet-marker-icon'));
+  const readPoint = measureTargets.get(target.closest('.leaflet-marker-icon, .cls-vessel-label, .ais-vessel-label'));
   if (event.type === 'keypress' && (event.key !== 'Enter' || !readPoint)) return;
   if (event.type === 'click' && event.detail > 1) return;
   if (event.type === 'click' && event.detail !== 0 && (map.dragging?.moved() || map.boxZoom?.moved())) return;

@@ -81,6 +81,9 @@
       v.marker.unbindTooltip();
       v.marker.bindTooltip(v.name, { permanent: true, direction: 'right', offset: [10, 0], className: 'ais-vessel-label' });
     } else v.marker.unbindTooltip();
+    registerVesselMeasureTarget(v.marker, () => ({
+      lat:v.lat, lon:v.lon, vessel:{name:v.name, speed:v.speed}
+    }));
   }
 
   function updateVessel(mmsi, patch) {
@@ -102,7 +105,6 @@
       if (Number.isFinite(v.heading) && (!Number.isFinite(oldHeading) || Math.abs(v.heading - oldHeading) >= 8)) v.marker.setIcon(targetIcon(v.heading));
       v.marker.options.title = v.name;
     }
-    registerMeasureTarget(v.marker, () => ({lat:v.lat, lon:v.lon, vessel:{name:v.name, speed:v.speed}}));
     updateLabel(v);
     vessels.set(v.mmsi, v);
     count = vessels.size;

@@ -125,10 +125,8 @@
       if (location.zone.length) {
         L.polygon(location.zone, {color, dashArray:'7 5', weight:focused ? 3 : 2, fillOpacity:.16})
           .addTo(mapLayers).bindPopup(() => detail(location));
-        if (zoom >= labelZoom) {
-          L.tooltip({permanent:true, direction:'center', className:'location-zone-label'})
-            .setLatLng(center(location)).setContent(label).addTo(mapLayers);
-        }
+        L.tooltip({permanent:true, direction:'center', className:'location-zone-label'})
+          .setLatLng(center(location)).setContent(label).addTo(mapLayers);
         continue;
       }
       if (zoom < iconZoom) continue;

@@ -46,11 +46,129 @@
    link.rel='noopener noreferrer';
    link.textContent='Grafik lengkap di FreeTides';
    source.append(link);
-   card.append(heading,frame,source);
+   card.append(heading);
+   addDateControls(card,station,frame,link);
+   card.append(source);
    const width=Math.max(180,Math.min(300,map.getSize().x-72));
    popup=L.popup({className:'pml-tide-popup',minWidth:width,maxWidth:width,
     maxHeight:Math.max(130,map.getSize().y-90),closeOnClick:false,autoClose:false,autoPanPadding:[18,18]})
     .setLatLng([station.lat,station.lon]).setContent(card).addTo(map);
+  }
+
+  const dayMs=86400000;
+  const clockWita=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Makassar',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  let baritoRequest;
+  function loadBarito(){
+   if(!baritoRequest)baritoRequest=fetch('/api/tides').then(response=>{
+    if(!response.ok)throw Error('Prakiraan BMKG gagal dimuat.');
+    return response.json();
+   }).then(({samples})=>samples.map(row=>({at:Date.parse(row.time),height:row.height}))
+    .filter(row=>Number.isFinite(row.at)&&Number.isFinite(row.height)).sort((a,b)=>a.at-b.at))
+    .catch(error=>{baritoRequest=null;throw error;});
+   return baritoRequest;
+  }
+
+  function addDateControls(card,station,frame,link){
+   const zone={sumatra:'Asia/Jakarta',java:'Asia/Jakarta',maluku:'Asia/Jayapura',papua:'Asia/Jayapura'}[station.path.split('/')[2]]||'Asia/Makassar';
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+   const iso=ms=>new Date(ms).toISOString().slice(0,10);
+   const barito=station.path.endsWith('/sungai-barito-outer-bar-estimate');
+   const controls=document.createElement('label');
+   controls.textContent='Tanggal pasut ';
+   controls.style.cssText='display:block;margin-top:8px';
+   const date=document.createElement('input');
+   date.type='date';
+   date.setAttribute('aria-label','Tanggal pasut');
+   date.value=today;
+   date.min=iso(Date.parse(today)-30*dayMs);
+   date.max=iso(Date.parse(today)+30*dayMs);
+   controls.append(date);
+   const detail=document.createElement('div');
+   const status=document.createElement('p');
+   status.setAttribute('role','status');
+   status.style.margin='6px 0';
+   card.append(controls,detail,status);
+   let request=0;
+
+   async function update(){
+    const id=++request,selected=date.value;
+    detail.replaceChildren();
+    status.textContent='';
+    if(!selected||!date.validity.valid)return;
+    link.href=provider+station.path+'/monthly?date='+selected.slice(0,7)+'-01';
+    link.textContent='Tabel bulanan FreeTides · '+selected.slice(0,7);
+    if(barito){
+     status.textContent='Memuat seri BMKG Muara Barito…';
+     try{
+      const start=Date.parse(selected+'T00:00:00+08:00');
+      const rows=(await loadBarito()).filter(row=>row.at>=start&&row.at<start+dayMs);
+      if(id!==request)return;
+      if(rows.length>=2){
+       renderChart(detail,status,rows,start);
+       return;
+      }
+     }catch{if(id!==request)return;}
+    }
+    if(selected===today){
+     detail.append(frame);
+     status.textContent=barito?'Grafik harian FreeTides · estimasi model.':'Grafik harian FreeTides.';
+    }else{
+     status.textContent='Seri interaktif belum tersedia di PML untuk tanggal ini. Buka tabel bulanan untuk jadwal pasang dan surut.';
+    }
+   }
+   date.onchange=update;
+   update();
+  }
+
+  function renderChart(detail,status,rows,start){
+   const graph=document.createElement('canvas');
+   graph.width=580;
+   graph.height=220;
+   graph.style.cssText='width:100%;display:block;cursor:crosshair;touch-action:manipulation';
+   graph.setAttribute('aria-label','Grafik pasut BMKG. Ketuk untuk memilih jam yang tersedia.');
+   const input=document.createElement('input');
+   input.type='range';
+   input.min='0';
+   input.max=String(rows.length-1);
+   input.value=String(Math.max(0,rows.findIndex(row=>row.at>=Date.now())));
+   input.setAttribute('aria-label','Pilih jam prakiraan BMKG');
+   input.style.width='100%';
+   const ctx=graph.getContext('2d');
+   const min=Math.min(...rows.map(row=>row.height)),max=Math.max(...rows.map(row=>row.height));
+   const x=at=>50+(at-start)/dayMs*510;
+   const y=height=>172-(height-min)/(max-min||1)*142;
+   function draw(){
+    const index=Number(input.value),row=rows[index];
+    ctx.clearRect(0,0,580,220);
+    ctx.font='21px sans-serif';
+    ctx.fillStyle='#334155';
+    ctx.fillText(max.toFixed(1),2,30);
+    ctx.fillText(min.toFixed(1),2,173);
+    for(const hour of [0,6,12,18,24])ctx.fillText(String(hour).padStart(2,'0'),x(start+hour*3600000)-10,207);
+    ctx.strokeStyle='#036a96';
+    ctx.lineWidth=3;
+    ctx.beginPath();
+    rows.forEach((point,i)=>{
+     if(!i||point.at-rows[i-1].at>3*3600000)ctx.moveTo(x(point.at),y(point.height));
+     else ctx.lineTo(x(point.at),y(point.height));
+    });
+    ctx.stroke();
+    ctx.strokeStyle='#94a3b8';
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(x(row.at),16);ctx.lineTo(x(row.at),176);ctx.stroke();
+    ctx.fillStyle='#036a96';
+    ctx.beginPath();ctx.arc(x(row.at),y(row.height),6,0,2*Math.PI);ctx.fill();
+    status.textContent=clockWita.format(row.at)+' WITA · '+row.height.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+' m · Prediksi BMKG XX003. Datum tidak dicantumkan.';
+   }
+   graph.onclick=event=>{
+    const rect=graph.getBoundingClientRect();
+    const at=start+((event.clientX-rect.left)*580/rect.width-50)/510*dayMs;
+    input.value=String(rows.reduce((best,row,i)=>Math.abs(row.at-at)<Math.abs(rows[best].at-at)?i:best,0));
+    draw();
+   };
+   input.oninput=draw;
+   detail.append(graph,input);
+   draw();
   }
 
   function loadCatalog(){

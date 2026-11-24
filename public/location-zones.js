@@ -42,7 +42,6 @@
   const form = panel.querySelector('form');
   const status = panel.querySelector('[role=status]');
   const categories = {Jetty:'#165bd5', Pelabuhan:'#165bd5', Anchorage:'#087f77', STS:'#773bc0', 'Area perhatian':'#a64c00', Lainnya:'#48647b'};
-  const closeZoom = 13;
   const iconZoom = 10;
   const labelZoom = 15;
   let records = [], pending, mapLayers, draftLayer, selected, draft, mode, saving = false;
@@ -117,16 +116,13 @@
   }
   function paint() {
     const zoom = map.getZoom();
-    const near = zoom >= closeZoom;
     mapLayers.clearLayers();
-    if (zoom < iconZoom) return;
     for (const location of records) {
       const color = categories[location.category] || categories.Lainnya;
       const focused = selected === location.id;
       const label = document.createElement('span');
       label.textContent = location.name;
       if (location.zone.length) {
-        if (!near && !focused) continue;
         L.polygon(location.zone, {color, dashArray:'7 5', weight:focused ? 3 : 2, fillOpacity:.16})
           .addTo(mapLayers).bindPopup(() => detail(location));
         if (zoom >= labelZoom) {
@@ -135,6 +131,7 @@
         }
         continue;
       }
+      if (zoom < iconZoom) continue;
       const icon = L.divIcon({className:'location-zone-icon', html:'◆', iconSize:[14,14], iconAnchor:[7,7]});
       const marker = L.marker(center(location), {icon}).addTo(mapLayers).bindPopup(() => detail(location));
       const markerElement = marker.getElement();

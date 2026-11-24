@@ -6,6 +6,10 @@
   timeZone:'Asia/Jakarta',datum:'tidak dicantumkan BMKG',
   source:'BMKG Maritim',maxGap:3*3600000
  };
+ const mapStations=[
+  {name:'Sungai Barito · Ambang Luar',lat:-3.566667,lon:114.483333,coverage:taboneo.coverage,slug:'sungai-barito-outer-bar-estimate'},
+  {name:'Balikpapan',lat:-1.266667,lon:116.8,coverage:[-1.45,116.60,-1.08,117.02],slug:'balikpapan-estimate'}
+ ];
  function setup(map,panel,selectedTime){
   const tabs=panel.querySelector('.weather-tabs');
   const tab=document.createElement('button');
@@ -141,11 +145,39 @@
   let official=null,loading=false,attempted=0,pinOnLoad=false,officialError='';
   const tidePane=map.createPane('pmlTideMarkers');
   tidePane.style.zIndex='650';
-  const marker=L.marker([taboneo.lat,taboneo.lon],{
-   icon:L.divIcon({className:'pml-tide-marker',html:'<span style="display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#075985;color:white;border:2px solid white;font-size:17px;box-shadow:0 1px 4px #0006">≈</span>',iconSize:[26,26],iconAnchor:[13,13]}),
-   pane:'pmlTideMarkers',bubblingMouseEvents:false,
-   title:'Pasang surut Taboneo · BMKG Muara Barito',alt:'Pasang surut Taboneo'
-  }).bindTooltip('Pasut Taboneo · BMKG Muara Barito');
+  const markers=mapStations.map(station=>{
+   const marker=L.marker([station.lat,station.lon],{
+    icon:L.divIcon({className:'pml-tide-marker',html:'<span style="display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#075985;color:white;border:2px solid white;font-size:18px;box-shadow:0 1px 4px #0006">≈</span>',iconSize:[32,32],iconAnchor:[16,16]}),
+    pane:'pmlTideMarkers',bubblingMouseEvents:false,title:'Pasut '+station.name,alt:'Pasut '+station.name
+   }).bindTooltip('Pasut '+station.name);
+   marker.on('click',()=>openForecast(station));
+   return marker;
+  });
+  let forecastPopup;
+  function openForecast(station){
+   const base='https://freetides.com';
+   const path='/indonesia/kalimantan/'+station.slug;
+   const card=document.createElement('section');
+   card.className='pml-tide-popup-card';
+   const heading=document.createElement('strong');
+   heading.textContent=station.name;
+   const frame=document.createElement('iframe');
+   frame.src=base+'/widget'+path+'?style=card';
+   frame.title='Grafik pasut '+station.name+' dari FreeTides';
+   frame.style.cssText='display:block;border:0;width:100%;height:180px;margin-top:8px';
+   const attribution=document.createElement('p');
+   attribution.style.cssText='font-size:12px;margin:6px 0 0;line-height:1.4';
+   attribution.append('Prediksi EOT20 · WITA · acuan surut terendah model. ');
+   const link=document.createElement('a');
+   link.href=base+path;
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+   link.textContent='Grafik lengkap di FreeTides';
+   attribution.append(link);
+   card.append(heading,frame,attribution);
+   forecastPopup=L.popup({className:'pml-tide-popup',maxWidth:300,minWidth:Math.min(288,map.getSize().x-64),
+    autoPanPadding:[20,20]}).setLatLng([station.lat,station.lon]).setContent(card).openOn(map);
+  }
   async function loadOfficial(){
    if(loading||Date.now()-attempted<300000)return;
    attempted=Date.now();
@@ -163,23 +195,22 @@
    }catch{officialError='Prakiraan BMKG Muara Barito belum dapat dimuat.';}finally{loading=false;render();}
   }
   function showMarker(){
-   if(view.hidden||panel.hidden)marker.remove();
-   else if(!map.hasLayer(marker))marker.addTo(map);
+   if(view.hidden||panel.hidden){
+    for(const marker of markers)marker.remove();
+    forecastPopup?.remove();
+   }else for(const marker of markers)if(!map.hasLayer(marker))marker.addTo(map);
   }
-  marker.on('click',()=>{
-   map.closePopup();
-   if(official)locked=official;
-   else pinOnLoad=true;
-   render();
-   loadOfficial();
-   render();
-  });
   new MutationObserver(showMarker).observe(panel,{attributes:true,attributeFilter:['hidden']});
   tab.onclick=()=>{
    view.hidden=!view.hidden;
    tab.setAttribute('aria-pressed',String(!view.hidden));
    showMarker();
-   if(!view.hidden){map.closePopup();loadOfficial();}
+   if(!view.hidden){
+    map.closePopup();
+    const station=mapStations.find(station=>inCoverage(station));
+    if(station)openForecast(station);
+    loadOfficial();
+   }
    render();
   };
   for(const button of tabs.querySelectorAll('[data-weather]'))button.addEventListener('click',()=>{

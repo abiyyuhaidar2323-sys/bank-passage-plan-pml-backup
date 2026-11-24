@@ -44,6 +44,7 @@
   const categories = {Jetty:'#165bd5', Pelabuhan:'#165bd5', Anchorage:'#087f77', STS:'#773bc0', 'Area perhatian':'#a64c00', Lainnya:'#48647b'};
   const iconZoom = 10;
   const labelZoom = 15;
+  const zoneLabelZoom = 10;
   let records = [], pending, mapLayers, draftLayer, selected, draft, mode, saving = false;
 
   function options(select, items, empty) {
@@ -125,8 +126,10 @@
       if (location.zone.length) {
         L.polygon(location.zone, {color, dashArray:'7 5', weight:focused ? 3 : 2, fillOpacity:.16})
           .addTo(mapLayers).bindPopup(() => detail(location));
-        L.tooltip({permanent:true, direction:'center', className:'location-zone-label'})
-          .setLatLng(center(location)).setContent(label).addTo(mapLayers);
+        if (zoom >= zoneLabelZoom) {
+          L.tooltip({permanent:true, direction:'center', className:'location-zone-label'})
+            .setLatLng(center(location)).setContent(label).addTo(mapLayers);
+        }
         continue;
       }
       if (zoom < iconZoom) continue;

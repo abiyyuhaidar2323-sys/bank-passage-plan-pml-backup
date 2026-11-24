@@ -65,6 +65,7 @@
     if(pinnedPoint&&hoverController===controller)tip.textContent=(controller.signal.aborted?'Permintaan arus melebihi batas waktu':error.message)+' · '+location;
    }finally{clearTimeout(timeout);}
   }
+  let refreshTides;
   const weatherEpoch=new Date();weatherEpoch.setMinutes(0,0,0);
   function selectedDate(){const d=new Date(weatherEpoch);d.setMinutes(0,0,0);d.setHours(d.getHours()+Number(slider.value)*6);return d;}
   function stamp(d){return d.toISOString().slice(0,13)+':00';}
@@ -72,7 +73,7 @@
    map.pmlBmkg = PMLBmkg.setup(map,wrap,panel,selectedDate);
    const bmkgButton=document.createElement('button');bmkgButton.type='button';bmkgButton.textContent='☁ Cuaca BMKG';toolbar.append(bmkgButton);bmkgButton.onclick=()=>{choose('off');map.pmlBmkg.open();};
   }
-  function updateTime(){if(provider==='pml'){const t=pmlProduct?.slots[Number(slider.value)];output.textContent=t?wib(t):'Memeriksa cakupan data…';return;}if(provider==='ecmwf'){output.textContent=ecmwfRun?'Wind Forecast · '+wib(ecmwfRun.run+ecmwfRun.steps[Number(slider.value)]*3600000):'Memeriksa run ECMWF…';return;}if(provider==='copernicus'&&layer==='wind'){const r=marineRanges.get('wind');output.textContent=r?'Wind NRT · '+wib(marineRequested||r.end)+' · bukan prakiraan':'Memeriksa waktu Wind NRT…';return;}const d=selectedDate(),delta=Number(slider.value)*6/24;output.textContent=d.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' WIB · '+(delta===0?'sekarang':delta>0?'+'+delta.toFixed(delta%1?1:0)+' hari':delta.toFixed(delta%1?1:0)+' hari');}
+  function updateTime(){refreshTides?.();if(provider==='pml'){const t=pmlProduct?.slots[Number(slider.value)];output.textContent=t?wib(t):'Memeriksa cakupan data…';return;}if(provider==='ecmwf'){output.textContent=ecmwfRun?'Wind Forecast · '+wib(ecmwfRun.run+ecmwfRun.steps[Number(slider.value)]*3600000):'Memeriksa run ECMWF…';return;}if(provider==='copernicus'&&layer==='wind'){const r=marineRanges.get('wind');output.textContent=r?'Wind NRT · '+wib(marineRequested||r.end)+' · bukan prakiraan':'Memeriksa waktu Wind NRT…';return;}const d=selectedDate(),delta=Number(slider.value)*6/24;output.textContent=d.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' WIB · '+(delta===0?'sekarang':delta>0?'+'+delta.toFixed(delta%1?1:0)+' hari':delta.toFixed(delta%1?1:0)+' hari');}
   function grid(){
    const b=map.getBounds(),zoom=map.getZoom();
    const view={north:b.getNorth(),south:b.getSouth(),west:b.getWest(),east:b.getEast()};
@@ -522,7 +523,13 @@ clearInterval(playTimer);playing=false;play.textContent='▶';panel.querySelecto
    if(layer==='off')return;
    if(field.length)holdingView=true;
    clearTimeout(moveTimer);moveTimer=setTimeout(()=>load(true),250);
-  });updateTime();
+  });
+  refreshTides=window.PMLTides?.setup(map,panel,()=>{
+   if(provider==='pml')return Number(pmlProduct?.slots[Number(slider.value)]??(layer==='off'?Date.now():NaN));
+   if(provider==='ecmwf'&&ecmwfRun)return ecmwfRun.run+ecmwfRun.steps[Number(slider.value)]*3600000;
+   return (marineRequested||selectedDate()).getTime();
+  });
+  updateTime();
  }
  ready();
 })();

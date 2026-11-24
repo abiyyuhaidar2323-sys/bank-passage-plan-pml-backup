@@ -102,6 +102,7 @@
       if (Number.isFinite(v.heading) && (!Number.isFinite(oldHeading) || Math.abs(v.heading - oldHeading) >= 8)) v.marker.setIcon(targetIcon(v.heading));
       v.marker.options.title = v.name;
     }
+    registerMeasureTarget(v.marker, () => ({lat:v.lat, lon:v.lon, vessel:{name:v.name, speed:v.speed}}));
     updateLabel(v);
     vessels.set(v.mmsi, v);
     count = vessels.size;

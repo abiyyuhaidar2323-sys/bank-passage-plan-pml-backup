@@ -162,3 +162,9 @@ body>header .eyebrow{font-size:9px;letter-spacing:1.2px}
 .weather-panel.bmkg-card.bmkg-expanded{inset:12px;width:auto;max-width:none;max-height:none;height:calc(100% - 24px)}
 .bmkg-heading{display:flex;align-items:center;gap:8px}.bmkg-heading strong{flex:1}
 .bmkg-card.bmkg-expanded [data-result]{max-width:1000px;margin:16px auto}
+
+#measure-close { width:auto;padding:0 8px;font-size:11px; }
+.measure-locked .leaflet-popup-pane,
+.measure-locked .fleet-mini-popup,
+.measure-locked .leaflet-tooltip:not(.cls-vessel-label):not(.ais-vessel-label):not(.location-zone-label) { visibility:hidden; }
+.measure-locked .leaflet-interactive { cursor:crosshair; }

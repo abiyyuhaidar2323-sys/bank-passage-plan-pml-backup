@@ -1,0 +1,58 @@
+.location-zones {
+  position: absolute;
+  z-index: 995;
+  top: 140px;
+  right: 12px;
+  box-sizing: border-box;
+  width: min(330px, calc(100% - 24px));
+  max-height: calc(100% - 155px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  background: #fff;
+  color: #173953;
+  border: 1px solid #c7d8e8;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #17395344;
+  font: .875rem/1.4 system-ui, sans-serif;
+}
+.location-zones [hidden], .location-zones[hidden] { display: none; }
+.location-zones header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+.location-zones nav, .location-zones [data-tools] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.location-zones button { min-height: 38px; padding: 5px 9px; }
+.location-zones label { display: grid; gap: 2px; margin: 6px 0; }
+.location-zones input, .location-zones textarea, .location-zones select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px;
+  font-size: 1rem;
+}
+.location-zones [data-results] { display: grid; gap: 5px; }
+.location-zones [data-results] button { text-align: left; }
+.location-zones [role="status"] { margin: 6px 0 0; }
+.location-zone-drawing, .location-zone-drawing .leaflet-interactive { cursor: crosshair; }
+.location-zone-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid currentColor;
+  font-size: 16px;
+  box-shadow: 0 1px 5px #17395355;
+}
+@media (max-height: 500px) {
+  .location-zones { top: 65px; max-height: calc(100% - 78px); }
+}

@@ -31,7 +31,7 @@ let coordinateSearchMarker;
  function entries(){
   const routes=typeof all!=='undefined'?all:[],items=PMLLocationSearch.routeEntries(routes);
   for(const v of roster){if(v.archived)continue;const p=ships.get(String(v.id))?.track?.at(-1);items.push({name:v.name,region:'Armada PML · '+v.id,category:'Kapal',id:String(v.id),lat:p?.lat,lon:p?.lon,source:'CLS / Fleet Tracking PML',timestamp:p?.timestamp,aliases:[v.id],context:'',available:v.verified});}
-  return items;
+  return [...(window.PMLLocationZones?.entries() || []), ...items];
  }
  async function loadRoster(){if(rosterReady)return;rosterReady=true;try{const r=await fetch('/api/cls?roster=1',{signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error();const d=await r.json();roster=d.roster||[];if(dialog.open&&input.value.trim())search();}catch{rosterReady=false;}}
  function reset(){clearTimeout(timer);controller?.abort();sequence++;active=-1;input.removeAttribute('aria-activedescendant');}
@@ -41,6 +41,7 @@ let coordinateSearchMarker;
   });
  }
  async function select(item){reset();const run=sequence;try{
+   if(item.savedLocation){dialog.close();coordinateSearchMarker?.remove();window.PMLLocationZones.focus(item.savedLocation);return;}
    if(item.category==='Kapal'){
     output.textContent='Mengambil posisi terbaru '+item.name+'…';controller=new AbortController();const r=await fetch('/api/cls?'+new URLSearchParams({ids:item.id,mode:'last'}),{signal:controller.signal});const d=await r.json();if(!r.ok)throw Error(d.error||'Posisi kapal belum tersedia.');if(run!==sequence)return;const vessel=d.vessels?.[0],p=vessel?.track?.at(-1);if(!p||!PMLLocationSearch.valid(p))throw Error('Kapal belum memiliki posisi valid dari CLS.');ships.set(item.id,vessel);item={...item,lat:p.lat,lon:p.lon,timestamp:p.timestamp};
    }
@@ -67,5 +68,5 @@ let coordinateSearchMarker;
  input.addEventListener('input',()=>{reset();render([],'');timer=setTimeout(()=>search(),450);});
  input.addEventListener('keydown',event=>{if(!shown.length)return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();active=(active+(event.key==='ArrowDown'?1:-1)+shown.length)%shown.length;[...results.children].forEach((b,i)=>b.setAttribute('aria-selected',String(i===active)));input.setAttribute('aria-activedescendant','location-option-'+active);results.children[active].scrollIntoView({block:'nearest'});}else if(event.key==='Enter'&&active>=0){event.preventDefault();select(shown[active]);}});
  form.onsubmit=event=>{event.preventDefault();search();};dialog.addEventListener('close',()=>{reset();input.setAttribute('aria-expanded','false');});
- document.getElementById('coordinate-search-open').onclick=()=>{dialog.showModal();input.focus();loadRoster();search();};
+ document.getElementById('coordinate-search-open').onclick=()=>{dialog.showModal();input.focus();loadRoster();search();window.PMLLocationZones?.load().then(()=>{if(dialog.open&&input.value.trim())search();}).catch(()=>{});};
 })();

@@ -1,4 +1,8 @@
 import { sqliteTable, text, integer, index, primaryKey } from 'drizzle-orm/sqlite-core';
+export const locationZones = sqliteTable('location_zones', {
+  id: text('id').primaryKey(),
+  payload: text('payload').notNull(),
+});
 export const sharedRoutes = sqliteTable('shared_routes', {
  id: text('id').primaryKey(), payload: text('payload').notNull(), revision: integer('revision').notNull(),
  updatedAt: text('updated_at').notNull(), updatedBy: text('updated_by').notNull()

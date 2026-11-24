@@ -36,6 +36,13 @@
       "when": 1795148621021,
       "tag": "0004_amusing_gravity",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795528072310,
+      "tag": "0005_dry_night_thrasher",
+      "breakpoints": true
     }
   ]
 }

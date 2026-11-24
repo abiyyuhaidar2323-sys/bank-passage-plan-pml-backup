@@ -13,5 +13,18 @@ async function sampleDepth(ll){
 }
 function renderWaypointTable(){
  const box=$('#wplist'), legs=route?.manual?stats().legs:null;box.innerHTML=`<table class="coordinate-table"><thead><tr><th>No / Waypoint</th><th>Latitude</th><th>Longitude</th>${legs?'<th>Leg</th>':''}</tr></thead><tbody>${points.map((p,i)=>`<tr class="${i===selected?'on':''}"><td><button data-wp="${i}" title="Edit waypoint ${i+1}"><span>${String(i+1).padStart(2,'0')}</span> ${esc(p.name)}</button></td><td class="${!Number.isFinite(p.lat)?'invalid':''}">${esc(Number.isFinite(p.lat)?ddm(p.lat,true):p.rawLat||'Belum valid')}</td><td class="${!Number.isFinite(p.lon)?'invalid':''}">${esc(Number.isFinite(p.lon)?ddm(p.lon,false):p.rawLon||'Belum valid')}</td>${legs?'<td>'+(legs[i]?legs[i].course.toFixed(1)+'° · '+legs[i].dist.toFixed(2)+' NM':'—')+'</td>':''}</tr>`).join('')}</tbody></table>`;
- box.querySelectorAll('[data-wp]').forEach(b=>b.onclick=()=>{selected=+b.dataset.wp;render();if(valid(points[selected]))map.panTo([points[selected].lat,points[selected].lon])});
+ box.querySelectorAll('[data-wp]').forEach(button => {
+  button.onclick = () => {
+   const index = Number(button.dataset.wp);
+   const waypoint = points[index];
+   if (mapTool === 'measure') {
+    if (!valid(waypoint)) return toast('Koordinat waypoint belum valid.');
+    measurePoint(waypoint);
+    return;
+   }
+   selected = index;
+   render();
+   if (valid(waypoint)) map.panTo([waypoint.lat, waypoint.lon]);
+  };
+ });
 }

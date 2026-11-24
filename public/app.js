@@ -33,7 +33,7 @@ function registerVesselMeasureTarget(marker, getPoint) {
 function captureMeasureClick(event) {
   if (mapTool !== 'measure' || !map) return;
   const target = event.target;
-  if (target.closest('#measure-panel, .leaflet-control-zoom, #mapfull')) return;
+  if (target.closest('#measure-panel, .leaflet-control-zoom, #mapfull, #passage-route-toggle')) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   const container = map.getContainer();
@@ -110,6 +110,12 @@ function renderMeasurement() {
       distanceRow.textContent = `Jarak langsung ${total.toFixed(2)} NM`;
       const eta = document.createElement('div');
       eta.textContent = vesselMeasurement(total, vessel);
+      const destination = measurePoints[1];
+      if (destination.name) {
+        const nameRow = document.createElement('div');
+        nameRow.textContent = 'Tujuan: ' + destination.name;
+        result.append(nameRow);
+      }
       result.append(distanceRow, eta);
     }
   } else if (distances.length) {
@@ -117,13 +123,13 @@ function renderMeasurement() {
     const sum = document.createElement('strong'); sum.textContent = `Total  ${total.toFixed(2)} NM`; result.append(sum);
   } else result.textContent = coords.length ? 'Belum ada segmen. Gerakkan kursor untuk melihat preview.' : 'Pilih waypoint atau titik bebas di peta.';
   $('#measure-preview').textContent = vessel
-    ? (distances.length ? 'ETA dari waktu pengukuran dengan asumsi SOG tetap. Klik titik lain untuk mengganti tujuan.' : 'Pilih tujuan di peta.')
+    ? (distances.length ? 'ETA dari waktu pengukuran dengan asumsi SOG tetap. Klik titik lain untuk mengganti tujuan.' : 'Pilih tujuan di peta atau ketuk waypoint di daftar.')
     : (coords.length ? 'Preview segmen berikutnya muncul saat kursor digerakkan.' : 'Pilih kapal, waypoint, atau titik bebas sebagai titik awal.');
   $('#measure-undo').disabled = !coords.length;
 }
 
 function measurePoint(point) {
-  const selected = {lat:point.lat, lon:point.lon};
+  const selected = {lat:point.lat, lon:point.lon, name:point.name};
   if (!measurePoints.length && point.vessel) selected.vessel = point.vessel;
   if (measurePoints[0]?.vessel && measurePoints.length === 2) measurePoints[1] = selected;
   else measurePoints.push(selected);

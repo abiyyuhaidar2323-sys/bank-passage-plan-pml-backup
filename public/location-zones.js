@@ -43,6 +43,7 @@
   const status = panel.querySelector('[role=status]');
   const categories = {Jetty:'#165bd5', Pelabuhan:'#165bd5', Anchorage:'#087f77', STS:'#773bc0', 'Area perhatian':'#a64c00', Lainnya:'#48647b'};
   const closeZoom = 13;
+  const labelZoom = 15;
   let records = [], pending, mapLayers, draftLayer, selected, draft, mode, saving = false;
 
   function options(select, items, empty) {
@@ -102,9 +103,11 @@
       const label = document.createElement('span');
       label.textContent = location.name;
       const icon = L.divIcon({className:'location-zone-icon', html:'◆', iconSize:[25,25], iconAnchor:[12,12]});
-      const marker = L.marker(center(location), {icon, title:location.name}).addTo(mapLayers).bindPopup(() => detail(location));
-      marker.getElement().style.color = color;
-      if (near || focused) marker.bindTooltip(label, {permanent:true, direction:'right', offset:[10,0]});
+      const marker = L.marker(center(location), {icon}).addTo(mapLayers).bindPopup(() => detail(location));
+      const markerElement = marker.getElement();
+      markerElement.style.color = color;
+      markerElement.setAttribute('aria-label', location.name);
+      if (map.getZoom() >= labelZoom) marker.bindTooltip(label, {permanent:true, direction:'right', offset:[10,0]});
     }
   }
   function focus(location) {

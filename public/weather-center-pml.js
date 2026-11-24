@@ -205,11 +205,13 @@
     const bounds=api.windowBounds({south:b.getSouth(),north:b.getNorth(),west:b.getWest(),east:b.getEast()},zoom<7?4:2);
     const [result,nextMask]=await Promise.all([api.loadGrid(kind,at,bounds,zoom<6?4:zoom<8?2:1,signal),prepareSeaMask(id)]);
     if(id!==serial||signal.aborted||!nextMask)return;
+    const display=await preparePmlDisplay(result.grid,nextMask,signal);
+    if(id!==serial||signal.aborted)return;
     commitView(nextMask);
     marineTime=new Date(result.at).toISOString();
     pmlSource=result.source;
     field={...result.grid,length:result.grid.width*result.grid.height};
-    particles=[];bgReady=false;legend();prepare();draw();animate();
+    particles=[];bgReady=false;legend();prepare(display);draw();animate();
     value.textContent=result.source+' · '+(kind==='wave'?'m':'kt')+' · '+result.state;
     const age=result.storedAt?Math.max(0,Math.round((Date.now()-result.storedAt)/60000)):null;
     status.textContent='Berlaku '+wib(result.at)+(result.run?' · run '+wib(result.run):'')+
@@ -272,9 +274,10 @@
     }
    }
   }
-  function showMarineAt(e){tip.hidden=true;if(layer==='off'||moving||!field.data||!isSeaPixel(e.containerPoint.x,e.containerPoint.y))return;const g=field,x=Math.round((e.latlng.lng-g.lon0)/g.lonStep),y=Math.round((e.latlng.lat-g.lat0)/g.latStep);if(x<0||y<0||x>=g.width||y>=g.height)return;const i=(y*g.width+x)*4,m=g.data[i];if(!Number.isFinite(m))return;const u=g.data[i+1],v=g.data[i+2],valid=Number.isFinite(u)&&Number.isFinite(v)&&Math.hypot(u,v)>1e-8,heading=valid?(Math.atan2(u,-v)*180/Math.PI+360+(layer==='current'?0:180))%360:null;tip.textContent=(provider==='pml'?pmlSource:provider==='ecmwf'?'ECMWF IFS':'Copernicus')+' · sel sumber tersampel · '+m.toFixed(2)+(layer==='wave'?' m':' kt')+(heading===null?' · arah tidak tersedia':' · '+(layer==='current'?'Arus menuju ':'Dari ')+Math.round(heading)+'°')+(layer==='wave'&&Number.isFinite(g.data[i+3])?' · '+g.data[i+3].toFixed(1)+' s':'')+' · '+wib(marineTime)+' · grid '+(g.lat0+y*g.latStep).toFixed(4)+'°, '+(g.lon0+x*g.lonStep).toFixed(4)+'°';tip.style.left=Math.max(8,Math.min(e.containerPoint.x+12,map.getSize().x-235))+'px';tip.style.top=Math.max(8,Math.min(e.containerPoint.y+12,map.getSize().y-110))+'px';tip.hidden=false;}
+  function showMarineAt(e){tip.hidden=true;if(layer==='off'||moving||holdingView||renderedWeatherKind!==layer||!field.data||!isSeaPixel(e.containerPoint.x,e.containerPoint.y))return;const g=field,x=Math.round((e.latlng.lng-g.lon0)/g.lonStep),y=Math.round((e.latlng.lat-g.lat0)/g.latStep);if(x<0||y<0||x>=g.width||y>=g.height)return;const i=(y*g.width+x)*4,m=g.data[i];if(!Number.isFinite(m))return;const u=g.data[i+1],v=g.data[i+2],valid=Number.isFinite(u)&&Number.isFinite(v)&&Math.hypot(u,v)>1e-8,heading=valid?(Math.atan2(u,-v)*180/Math.PI+360+(layer==='current'?0:180))%360:null;tip.textContent=(provider==='pml'?pmlSource:provider==='ecmwf'?'ECMWF IFS':'Copernicus')+' · sel sumber tersampel · '+m.toFixed(2)+(layer==='wave'?' m':' kt')+(heading===null?' · arah tidak tersedia':' · '+(layer==='current'?'Arus menuju ':'Dari ')+Math.round(heading)+'°')+(layer==='wave'&&Number.isFinite(g.data[i+3])?' · '+g.data[i+3].toFixed(1)+' s':'')+' · '+wib(marineTime)+' · grid '+(g.lat0+y*g.latStep).toFixed(4)+'°, '+(g.lon0+x*g.lonStep).toFixed(4)+'°';tip.style.left=Math.max(8,Math.min(e.containerPoint.x+12,map.getSize().x-235))+'px';tip.style.top=Math.max(8,Math.min(e.containerPoint.y+12,map.getSize().y-110))+'px';tip.hidden=false;}
   let seaMask=document.createElement('canvas'),seaPixels=null,landDataPromise;
-  function commitView(nextMask){seaMask=nextMask.canvas;seaPixels=nextMask.pixels;holdingView=false;renderedSize=null;}
+  let renderedWeatherKind=null;
+  function commitView(nextMask){renderedWeatherKind=layer;seaMask=nextMask.canvas;seaPixels=nextMask.pixels;holdingView=false;renderedSize=null;}
   function isSeaPixel(x,y){const ix=Math.floor(x),iy=Math.floor(y);return seaPixels&&ix>=0&&iy>=0&&ix<seaMask.width&&iy<seaMask.height&&seaPixels[(iy*seaMask.width+ix)*4+3]>250;}
   function waterPixels(x1,y1,x2,y2){const n=Math.max(1,Math.ceil(Math.hypot(x2-x1,y2-y1)/3));for(let i=0;i<=n;i++){const f=i/n;if(!isSeaPixel(x1+(x2-x1)*f,y1+(y2-y1)*f))return false;}return true;}
   function waterConnection(lat,lon,a,b){const p=map.latLngToContainerPoint([lat,lon]),q=map.latLngToContainerPoint([a,b]);const n=Math.max(1,Math.ceil(Math.hypot(q.x-p.x,q.y-p.y)/3));for(let i=0;i<=n;i++){const f=i/n,x=p.x+(q.x-p.x)*f,y=p.y+(q.y-p.y)*f;if(x>=0&&y>=0&&x<seaMask.width&&y<seaMask.height&&!isSeaPixel(x,y))return false;}return true;}
@@ -313,11 +316,44 @@
    renderAnchor=map.containerPointToLatLng([0,0]);renderZoom=map.getZoom();renderedSize=size;
    syncSurface();return size;
   }
+  function preparePmlDisplay(grid,mask,signal){
+   if(typeof Worker==='undefined'||signal.aborted)return Promise.resolve(null);
+   const size=map.getSize(),step=velocityStep,zoom=map.getZoom();
+   const width=Math.ceil(size.x/step)+1,height=Math.ceil(size.y/step)+1;
+   const spacing=Math.max(Math.abs(grid.latStep),Math.abs(grid.lonStep));
+   const centre=map.containerPointToLatLng([size.x/2,size.y/2]);
+   const p=map.latLngToContainerPoint(centre),q=map.latLngToContainerPoint([centre.lat+spacing,centre.lng]);
+   const radius=Math.min(48,Math.ceil(Math.abs(q.y-p.y)*1.5/step));
+   const latitudes=Array.from({length:height},(_,y)=>map.containerPointToLatLng([0,y*step]).lat);
+   const longitudes=Array.from({length:width},(_,x)=>map.containerPointToLatLng([x*step,0]).lng);
+   return new Promise(resolve=>{
+    let worker;
+    try{worker=new Worker(new URL('weather-display-worker.js?v=1',location.href));}
+    catch{resolve(null);return;}
+    const timeout=setTimeout(()=>finish(null),8000);
+    function finish(cells){
+     clearTimeout(timeout);
+     signal.removeEventListener('abort',abort);
+     worker.terminate();
+     resolve(cells);
+    }
+    function abort(){finish(null);}
+    signal.addEventListener('abort',abort,{once:true});
+    worker.onmessage=event=>finish(event.data);
+    worker.onerror=()=>finish(null);
+    try{
+     worker.postMessage({grid,mask:mask.pixels,maskWidth:mask.canvas.width,maskHeight:mask.canvas.height,
+      width,height,step,latitudes,longitudes,radius,origin:map.getPixelBounds().min,worldSize:map.options.crs.scale(zoom)});
+    }catch{finish(null);}
+   });
+  }
   function velocityAt(x,y){if(!isSeaPixel(x,y))return null;return velocityGrid[Math.round(y/velocityStep)*velocityWidth+Math.round(x/velocityStep)]||null;}
-  function prepare(){const started=performance.now(),size=resize();geographicSample=field.data?PMLWeatherField.gridField(field,waterConnection):PMLWeatherField.strictField(field,layer==='wave',waterConnection);const sampler=geographicSample,origin=map.getPixelBounds().min,z=map.getZoom();pixelSample=(x,y)=>{const ll=map.unproject([origin.x+x,origin.y+y],z);return sampler(ll.lat,ll.lng);};const step=velocityStep,w=Math.ceil(size.x/step)+1,h=Math.ceil(size.y/step)+1;background.width=w;background.height=h;velocityWidth=w;velocityHeight=h;velocityGrid=[];const water=new Uint8Array(w*h);
+  function prepare(display){const started=performance.now(),size=resize();geographicSample=field.data?PMLWeatherField.gridField(field,waterConnection):PMLWeatherField.strictField(field,layer==='wave',waterConnection);const sampler=geographicSample,origin=map.getPixelBounds().min,z=map.getZoom();pixelSample=(x,y)=>{const ll=map.unproject([origin.x+x,origin.y+y],z);return sampler(ll.lat,ll.lng);};const step=velocityStep,w=Math.ceil(size.x/step)+1,h=Math.ceil(size.y/step)+1;background.width=w;background.height=h;velocityWidth=w;velocityHeight=h;
+ if(display?.length===w*h){velocityGrid=display;}else{velocityGrid=[];const water=new Uint8Array(w*h);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,px=x*step,py=y*step;water[i]=isSeaPixel(px,py)?1:0;const ll=map.containerPointToLatLng([px,py]);velocityGrid[i]=water[i]?geographicSample(ll.lat,ll.lng):null;}
  const spacing=field.data?Math.max(Math.abs(field.latStep),Math.abs(field.lonStep)):(field[0]?.step||.125),centre=map.containerPointToLatLng([size.x/2,size.y/2]),p=map.latLngToContainerPoint([centre.lat,centre.lng]),q=map.latLngToContainerPoint([centre.lat+spacing,centre.lng]);const radius=Math.min(48,Math.ceil(Math.abs(q.y-p.y)*1.5/step));
  velocityGrid=PMLWeatherField.coastalDisplay(velocityGrid,w,h,water,(i,j)=>waterPixels(i%w*step,Math.floor(i/w)*step,j%w*step,Math.floor(j/w)*step),radius);
+ }
  const holes=paintWeatherColor(size);
  bgReady=true;weatherMetrics.prepareMs=performance.now()-started;canvas.dataset.weatherMetrics=JSON.stringify(weatherMetrics);
  return holes;
@@ -372,10 +408,11 @@
   canvas.dataset.weatherMetrics=JSON.stringify(weatherMetrics);
   return [...holes.values()].sort((a,b)=>a.distance-b.distance).slice(0,48);
  }
-  function draw(dt=1){const size=renderedSize||resize();ctx.clearRect(0,0,size.x,size.y);if(!field.length){colorContext.clearRect(0,0,size.x,size.y);return;}if(!bgReady)prepare();ctx.lineCap='round';
+  function draw(dt=1, particleLimit=Infinity){const size=renderedSize||resize();ctx.clearRect(0,0,size.x,size.y);if(!field.length){colorContext.clearRect(0,0,size.x,size.y);return;}if(!bgReady)prepare();ctx.lineCap='round';
    if(!particles.length)for(let i=0;i<Math.min(size.x<700?650:1500,Math.max(180,Math.round(size.x*size.y/350)));i++)particles.push({x:Math.random()*size.x,y:Math.random()*size.y,age:Math.random()*140,life:140+Math.random()*80,trail:[]});
+   const max=stops[renderedWeatherKind||layer].at(-1);
    const trails=Array.from({length:8},()=>[]);
-   if(!motionPaused&&!reducedMotion)for(const p of particles){const v=velocityAt(p.x,p.y);if(!v||v.directionAvailable===false){p.age=p.life+1;p.trail=[];p.x=Math.random()*size.x;p.y=Math.random()*size.y;continue;}const max=stops[layer].at(-1),speed=(.55+Math.min(1,v.magnitude/max)*2.2)*dt;const mid=velocityAt(p.x+v.dx*speed*.5,p.y+v.dy*speed*.5)||v;
+   if(!motionPaused&&!reducedMotion)for(let i=0;i<Math.min(particleLimit,particles.length);i++){const p=particles[i];const v=velocityAt(p.x,p.y);if(!v||v.directionAvailable===false){p.age=p.life+1;p.trail=[];p.x=Math.random()*size.x;p.y=Math.random()*size.y;continue;}const speed=(.55+Math.min(1,v.magnitude/max)*2.2)*dt;const mid=velocityAt(p.x+v.dx*speed*.5,p.y+v.dy*speed*.5)||v;
     p.trail.push([p.x,p.y]);if(p.trail.length>28)p.trail.shift();const nx=p.x+mid.dx*speed,ny=p.y+mid.dy*speed;if(!waterPixels(p.x,p.y,nx,ny)){p.trail=[];p.age=p.life+1;continue;}p.x=nx;p.y=ny;p.age+=dt;
     const alpha=Math.max(0,Math.min(1,p.age/18,(p.life-p.age)/25));
     const bucket=Math.round(alpha*7);
@@ -415,8 +452,37 @@
    }
    ctx.save();ctx.globalCompositeOperation='destination-in';ctx.drawImage(seaMask,0,0,size.x,size.y);ctx.restore();
   }
-  function animate(){cancelAnimationFrame(frame);if(layer==='off'||!field.length||document.hidden||reducedMotion||motionPaused)return;lastFrame=0;let count=0,slow=0,since=performance.now();const tick=t=>{if(moving){lastFrame=t;frame=requestAnimationFrame(tick);return;}if(!lastFrame)lastFrame=t-16.7;const elapsed=t-lastFrame,start=performance.now();draw(Math.min(2,elapsed/33));lastFrame=t;const cost=performance.now()-start;slow=cost>15?slow+1:Math.max(0,slow-1);if(slow>20&&particles.length>180){particles.length=Math.max(180,Math.floor(particles.length*.8));slow=0;}if(++count>=30){weatherMetrics.fps=Math.round(count*1000/(t-since));weatherMetrics.particles=particles.length;weatherMetrics.frameMs=Math.round(cost*10)/10;canvas.dataset.weatherMetrics=JSON.stringify(weatherMetrics);count=0;since=t;}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);}
-  function choose(next){if(provider==='pml'&&next!==layer){pmlLayer='';pmlProduct=null;}if(provider==='ecmwf'&&next==='wind'&&layer==='off')ecmwfRun=null;if(next!==layer){marineRequested=null;slider.min=-56;slider.max=provider==='copernicus'?36:56;slider.value=0;}holdingView=false;renderedSize=null;layer=next;choosePalette();panel.querySelectorAll('[data-weather]').forEach(b=>b.classList.toggle('active',b.dataset.weather===next));button.classList.toggle('primary',next!=='off');if(next==='off'){cancelAnimationFrame(frame);clearInterval(playTimer);playing=false;play.textContent='▶';}load();}
+  function animate(){
+   cancelAnimationFrame(frame);
+   if(layer==='off'||!field.length||document.hidden||reducedMotion||motionPaused)return;
+   lastFrame=0;
+   let count=0,slow=0,since=performance.now();
+   const tick=t=>{
+    frame=requestAnimationFrame(tick);
+    if(!lastFrame)lastFrame=t-16.7;
+    const elapsed=t-lastFrame;
+    if(moving&&elapsed<31)return;
+    const start=performance.now();
+    draw(Math.min(2,elapsed/33),moving?240:Infinity);
+    lastFrame=t;
+    const cost=performance.now()-start;
+    slow=cost>15?slow+1:Math.max(0,slow-1);
+    if(slow>20&&particles.length>180){
+     particles.length=Math.max(180,Math.floor(particles.length*.8));
+     slow=0;
+    }
+    if(++count>=30){
+     weatherMetrics.fps=Math.round(count*1000/(t-since));
+     weatherMetrics.particles=moving?Math.min(240,particles.length):particles.length;
+     weatherMetrics.frameMs=Math.round(cost*10)/10;
+     canvas.dataset.weatherMetrics=JSON.stringify(weatherMetrics);
+     count=0;
+     since=t;
+    }
+   };
+   frame=requestAnimationFrame(tick);
+  }
+  function choose(next){clearTimeout(timer);clearTimeout(moveTimer);const keepView=provider==='pml'&&next!=='off'&&bgReady&&field.length>0;if(provider==='pml'&&next!==layer){pmlLayer='';pmlProduct=null;}if(provider==='ecmwf'&&next==='wind'&&layer==='off')ecmwfRun=null;if(next!==layer){marineRequested=null;slider.min=-56;slider.max=provider==='copernicus'?36:56;slider.value=0;}holdingView=keepView;if(!keepView)renderedSize=null;layer=next;choosePalette();panel.querySelectorAll('[data-weather]').forEach(b=>b.classList.toggle('active',b.dataset.weather===next));button.classList.toggle('primary',next!=='off');if(next==='off'){cancelAnimationFrame(frame);clearInterval(playTimer);playing=false;play.textContent='▶';}load(keepView);}
   button.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&layer==='off'&&panel.querySelector('[data-provider]').value!=='bmkg')choose(provider==='copernicus'?'current':'wind');};panel.querySelector('[data-weather-close]').onclick=()=>panel.hidden=true;panel.querySelectorAll('[data-weather]').forEach(b=>b.onclick=()=>{
    const source=panel.querySelector('[data-provider]');
    if(source.value==='bmkg'){
@@ -425,7 +491,7 @@
    }
    choose(b.dataset.weather);
   });
-  slider.oninput=()=>{marineRequested=null;if(provider==='copernicus'){const r=marineRanges.get(layer);marineRequested=layer==='wind'&&r?new Date(Math.max(r.start,r.end-(48-Number(slider.value))*3600000)):selectedDate();}playing=false;clearInterval(playTimer);play.textContent='▶';updateTime();clearTimeout(timer);timer=setTimeout(load,400);};play.onclick=()=>{playing=!playing;play.textContent=playing?'❚❚':'▶';clearInterval(playTimer);if(playing)playTimer=setInterval(()=>{if(document.hidden||weatherLoading)return;if(provider==='copernicus'&&marineRanges.has(layer)){const r=marineRanges.get(layer),next=Date.parse(marineTime)+r.step;marineRequested=new Date(next>r.end?Math.max(r.start,r.end-48*3600000):next);load();return;}let n=Number(slider.value)+1;if(n>Number(slider.max))n=Number(slider.min);slider.value=n;load();},4000);};
+  slider.oninput=()=>{marineRequested=null;if(provider==='copernicus'){const r=marineRanges.get(layer);marineRequested=layer==='wind'&&r?new Date(Math.max(r.start,r.end-(48-Number(slider.value))*3600000)):selectedDate();}playing=false;clearInterval(playTimer);play.textContent='▶';updateTime();clearTimeout(timer);timer=setTimeout(()=>load(true),400);};play.onclick=()=>{playing=!playing;play.textContent=playing?'❚❚':'▶';clearInterval(playTimer);if(playing)playTimer=setInterval(()=>{if(document.hidden||weatherLoading)return;if(provider==='copernicus'&&marineRanges.has(layer)){const r=marineRanges.get(layer),next=Date.parse(marineTime)+r.step;marineRequested=new Date(next>r.end?Math.max(r.start,r.end-48*3600000):next);load(true);return;}let n=Number(slider.value)+1;if(n>Number(slider.max))n=Number(slider.min);slider.value=n;load(true);},4000);};
   panel.querySelector('[data-provider]').onchange=e=>{
    if(e.target.value==='bmkg'){
     e.target.dataset.previous=provider;

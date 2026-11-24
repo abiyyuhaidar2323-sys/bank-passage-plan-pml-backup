@@ -51,6 +51,18 @@ setupBathymetry=function(){
   landFallback=L.geoJSON(data,{pane:'landFallback',style:{color:'#a8a58e',weight:.6,fillColor:landFill(),fillOpacity:1},interactive:false}).addTo(base);
  }).catch(()=>{status.textContent='Garis pantai belum termuat';});
  const marks=L.layerGroup(),labels=L.layerGroup();let seamarkData=[],geographicLabels=[],occupied=[];
+ const visibleMarks = new Map(), visibleLabels = new Map();
+ const tileAreas = new WeakMap();
+ function retainLayer(layers, wanted, group, key, create) {
+  wanted.add(key);
+  if (!layers.has(key)) layers.set(key, create().addTo(group));
+ }
+ function pruneLayers(layers, wanted, group) {
+  for (const [key, layer] of layers) if (!wanted.has(key)) {
+   group.removeLayer(layer);
+   layers.delete(key);
+  }
+ }
  const seamarkPane=map.createPane('seamarkPoints');seamarkPane.style.zIndex=450;
  const labelPane=map.createPane('chartLabels');labelPane.style.zIndex=410;labelPane.style.pointerEvents='none';
  const portLabels=[{name:'Kumai',lat:-2.74,lon:111.72,zoom:4,kind:'place',rank:900000},{name:'Kuala Kapuas',lat:-3.001329,lon:114.391577,zoom:4,kind:'place',rank:900000}];
@@ -63,10 +75,10 @@ setupBathymetry=function(){
   const size=map.getSize();if(x<8||y<8||x+w>size.x-8||y+h>size.y-8||occupied.some(r=>x<r.x+r.w+5&&x+w+5>r.x&&y<r.y+r.h+4&&y+h+4>r.y))return false;
   occupied.push({x,y,w,h});return true;
  }
- function addLabel(ll,text,kind){
+ function addLabel(ll,text,kind,wanted){
   if(!(kind==='aid'?flags.numbersNames:flags.names)||!text)return;const p=map.latLngToContainerPoint(ll),w=Math.min(220,text.length*(kind==='sea'?7:6.1)),h=kind==='sea'?24:17;
   const offset=kind==='aid'?22:12;if(!reserveLabel(p.x+offset,p.y-8,w,h))return;
-  L.marker(ll,{pane:'chartLabels',interactive:false,keyboard:false,icon:L.divIcon({className:'chart-name '+kind,html:esc(text),iconSize:[w,h],iconAnchor:[-offset,8]})}).addTo(labels);
+  retainLayer(visibleLabels,wanted,labels,JSON.stringify([ll,text,kind]),()=>L.marker(ll,{pane:'chartLabels',interactive:false,keyboard:false,icon:L.divIcon({className:'chart-name '+kind,html:esc(text),iconSize:[w,h],iconAnchor:[-offset,8]})}));
  }
  async function loadBuoySnapshot(){
   if(buoySnapshotLoaded||buoySnapshotLoading||Date.now()<buoySnapshotRetryAfter)return;buoySnapshotLoading=true;
@@ -89,22 +101,25 @@ setupBathymetry=function(){
   finally{buoySnapshotLoading=false;}
  }
  function renderMarks(){
-  marks.clearLayers();labels.clearLayers();occupied=[];if(!active)return;
-  const size=map.getSize(),z=map.getZoom();
+  if(!active)return;
+  occupied=[];
+  const wantedMarks = new Set(), wantedLabels = new Set();
+  const z=map.getZoom(),bounds=map.getBounds(),paddedBounds=bounds.pad(.05);
+  const mapRect=map.getContainer().getBoundingClientRect();
   // Reserve actual UI rectangles and route markers before laying out names.
-  document.querySelectorAll('.maptag,.maptools,.maplegend,.nautical-options,.chart-compass').forEach(el=>{if(el.hidden)return;const a=el.getBoundingClientRect(),b=document.getElementById('map').getBoundingClientRect();occupied.push({x:a.left-b.left,y:a.top-b.top,w:a.width,h:a.height});});
+  document.querySelectorAll('.maptag,.maptools,.maplegend,.nautical-options,.chart-compass').forEach(el=>{if(el.hidden)return;const a=el.getBoundingClientRect(),b=mapRect;occupied.push({x:a.left-b.left,y:a.top-b.top,w:a.width,h:a.height});});
   (typeof points!=='undefined'?points:[]).filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)).forEach(p=>{const a=map.latLngToContainerPoint([p.lat,p.lon]);occupied.push({x:a.x-20,y:a.y-20,w:40,h:40});});
-  const named=geographicLabels.filter(p=>p.zoom<=z&&map.getBounds().contains([p.lat,p.lon])).sort((a,b)=>a.kind==='sea'&&b.kind!=='sea'?-1:b.rank-a.rank);
-  for(const p of named.slice(0,120))addLabel([p.lat,p.lon],p.name,p.kind);
+  const named=geographicLabels.filter(p=>p.zoom<=z&&bounds.contains([p.lat,p.lon])).sort((a,b)=>a.kind==='sea'&&b.kind!=='sea'?-1:b.rank-a.rank);
+  for(const p of named.slice(0,120))addLabel([p.lat,p.lon],p.name,p.kind,wantedLabels);
   const visible=seamarkData.filter(p=>{
    const group=chartObjectGroup(p.tags['seamark:type']||'');
-   return (group!=='marks'||z>=buoyMinZoom)&&map.getBounds().pad(.05).contains([p.lat,p.lon]);
+   return (group!=='marks'||z>=buoyMinZoom)&&paddedBounds.contains([p.lat,p.lon]);
   });
-  const snapshotVisible=flags.buoySnapshot&&selector.value==='nautical'&&z>=buoyMinZoom?buoySnapshot.filter(p=>map.getBounds().contains([p.lat,p.lon])):[];
+  const snapshotVisible=flags.buoySnapshot&&selector.value==='nautical'&&z>=buoyMinZoom?buoySnapshot.filter(p=>bounds.contains([p.lat,p.lon])):[];
   const priority=p=>{const t=p.tags['seamark:type']||'';return t==='light_major'?0:/buoy|beacon/.test(t)?1:/rock|wreck|obstruction/.test(t)?2:/harbour|anchorage|pilot/.test(t)?3:4;};
   const symbolPositions=[],symbolSize=z<7?20:z<9?24:z<12?29:32,separation=z<7?43:z<9?29:z<11?8:3;let displayed=0;
   for(const p of [...visible].filter(p=>flags[chartObjectGroup(p.tags["seamark:type"]||"")]).sort((a,b)=>priority(a)-priority(b)).slice(0,600)){
-   if(p.layer==='sea_area'){addLabel([p.lat,p.lon],p.tags.name,'sea');continue;}
+   if(p.layer==='sea_area'){addLabel([p.lat,p.lon],p.tags.name,'sea',wantedLabels);continue;}
    const pos=map.latLngToContainerPoint([p.lat,p.lon]);
    if(symbolPositions.some(q=>Math.abs(q.x-pos.x)<separation&&Math.abs(q.y-pos.y)<separation))continue;
    if(z<9&&occupied.some(r=>pos.x>r.x-8&&pos.x<r.x+r.w+8&&pos.y>r.y-8&&pos.y<r.y+r.h+8))continue;
@@ -112,24 +127,33 @@ setupBathymetry=function(){
    const type=p.tags['seamark:type']||(p.tags.man_made==='lighthouse'?'light_major':'unknown');
    const svg=chartSymbol(p.tags),lightInfo=chartLightDescription(p.tags);if(!svg)continue;
    const name=p.tags['seamark:name']||p.tags.name||p.tags['seamark:ref']||p.tags.ref||type.replaceAll('_',' ');
+   occupied.push({x:pos.x-14,y:pos.y-27,w:28,h:30});
+   const key=JSON.stringify(['osm',p.id,p.lat,p.lon,symbolSize,p.tags]);
+   retainLayer(visibleMarks,wantedMarks,marks,key,()=>{
    const marker=L.marker([p.lat,p.lon],{pane:'seamarkPoints',icon:L.divIcon({className:'seamark-symbol',html:svg,iconSize:[symbolSize,symbolSize],iconAnchor:[symbolSize/2,symbolSize*.84]}),title:name,keyboard:true});
-   const pxy=map.latLngToContainerPoint([p.lat,p.lon]);occupied.push({x:pxy.x-14,y:pxy.y-27,w:28,h:30});
    const popupHtml='<div class="chart-popup"><small>OBJEK PETA · OSM</small><h4>'+esc(name)+'</h4><p>'+esc(type.replaceAll('_',' '))+'</p>'+(lightInfo?'<b>'+esc(lightInfo)+'</b>':'')+'<p>Nomor: '+esc(p.tags['seamark:ref']||p.tags.ref||'belum tersedia')+'<br>Lampu: '+esc(lightInfo||'belum tersedia')+'<br>Bentuk: '+esc(p.tags['seamark:'+type+':shape']||p.tags.shape||'belum tersedia')+'<br>Warna: '+esc(p.tags['seamark:'+type+':colour']||p.tags.color||'belum tersedia')+'<br>Topmark: '+esc(p.tags['seamark:topmark:shape']||'belum tersedia')+'<br>Status: belum diverifikasi otoritas</p><p>'+ddm(p.lat,true)+'<br>'+ddm(p.lon,false)+'</p><button type="button" data-chart-zoom>Perbesar area ↗</button><p><small>Open Waters / OpenStreetMap<br>Data komunitas; kelengkapan tidak dijamin.<br>Pembaruan objek: ' + esc(p.tags.timestamp||p.tags['source:date']||'tidak tersedia') + '</small></p></div>';
    marker.on('click',()=>{const popup=L.popup(chartPopupOptions(map)).setLatLng([p.lat,p.lon]).setContent(popupHtml).openOn(map);const button=popup.getElement().querySelector('[data-chart-zoom]');button.onclick=event=>{L.DomEvent.stop(event);map.setView([p.lat,p.lon],Math.max(13,map.getZoom()+1));map.closePopup();};});
-   marker.addTo(marks);
-   if(flags.numbersNames&&z>=9&&(p.tags.name||p.tags['seamark:name']||p.tags.ref||p.tags['seamark:ref']))addLabel([p.lat,p.lon],name+((p.tags['seamark:ref']||p.tags.ref)&&(p.tags['seamark:ref']||p.tags.ref)!==name?' · '+(p.tags['seamark:ref']||p.tags.ref):'')+(lightInfo?' · '+lightInfo:''),'aid');
+   return marker;
+   });
+   if(flags.numbersNames&&z>=9&&(p.tags.name||p.tags['seamark:name']||p.tags.ref||p.tags['seamark:ref']))addLabel([p.lat,p.lon],name+((p.tags['seamark:ref']||p.tags.ref)&&(p.tags['seamark:ref']||p.tags.ref)!==name?' · '+(p.tags['seamark:ref']||p.tags.ref):'')+(lightInfo?' · '+lightInfo:''),'aid',wantedLabels);
   }
   for(const p of snapshotVisible){
    const palette={merah:'#d73848',hijau:'#158451',kuning:'#e9c734',hitam:'#30343b',putih:'#fff'};
    const fillColor=Object.hasOwn(palette,p.color)?palette[p.color]:'#92a0aa';displayed++;
-   const name=p.name, marker=L.circleMarker([p.lat,p.lon],{pane:'seamarkPoints',radius:z>=11?8:6,color:'#17384c',weight:2,fillColor,fillOpacity:.98,interactive:true});
    const pos=map.latLngToContainerPoint([p.lat,p.lon]),labelWidth=Math.max(26,p.number.length*8+10);
    const showNumber=p.number&&reserveLabel(pos.x+10,pos.y-10,labelWidth,20);
+   const radius=z>=11?8:6;
+   const key=JSON.stringify(['sbnp',p.lat,p.lon,p.sbnpNumber,p.name,p.number,p.color,p.type,p.source,p.remark,radius,Boolean(showNumber)]);
+   retainLayer(visibleMarks,wantedMarks,marks,key,()=>{
+   const name=p.name, marker=L.circleMarker([p.lat,p.lon],{pane:'seamarkPoints',radius,color:'#17384c',weight:2,fillColor,fillOpacity:.98,interactive:true});
    marker.bindTooltip(esc(showNumber?p.number:(p.number?p.number+' · '+name:name)),showNumber?
     {permanent:true,direction:'right',offset:[8,0]}:{direction:'top',offset:[0,-5]});
    const popupHtml='<div class="chart-popup"><small>BUOY · SBNP</small><h4>'+esc(name)+'</h4><p>Nomor buoy: '+esc(p.number||'Tidak tercantum')+'<br>Nomor SBNP: '+esc(p.sbnpNumber||'Tidak tercantum')+'<br>Warna: '+esc(p.color||'Tidak tercantum')+(p.type&&p.type!=='-'?'<br>Tipe: '+esc(p.type):'')+'<br>Koordinat: '+ddm(p.lat,true)+' · '+ddm(p.lon,false)+'<br>Sumber: '+esc(p.source)+'</p><p>'+esc(p.remark)+'</p><button type="button" data-buoy-zoom>Perbesar area ↗</button></div>';
-   marker.on('click',()=>{const popup=L.popup(chartPopupOptions(map)).setLatLng([p.lat,p.lon]).setContent(popupHtml).openOn(map);const button=popup.getElement()?.querySelector('[data-buoy-zoom]');if(button)button.onclick=event=>{L.DomEvent.stop(event);map.setView([p.lat,p.lon],Math.max(13,map.getZoom()+1));map.closePopup();};});marker.addTo(marks);
+   marker.on('click',()=>{const popup=L.popup(chartPopupOptions(map)).setLatLng([p.lat,p.lon]).setContent(popupHtml).openOn(map);const button=popup.getElement()?.querySelector('[data-buoy-zoom]');if(button)button.onclick=event=>{L.DomEvent.stop(event);map.setView([p.lat,p.lon],Math.max(13,map.getZoom()+1));map.closePopup();};});return marker;
+   });
   }
+  pruneLayers(visibleMarks,wantedMarks,marks);
+  pruneLayers(visibleLabels,wantedLabels,labels);
   if(flags.names||flags.numbersNames)labels.addTo(map);
   draw();
   symbolStatus.textContent=z<buoyMinZoom&&(flags.marks||flags.buoySnapshot)?'Buoy dan rambu muncul mulai zoom '+buoyMinZoom+'.':visible.length+snapshotVisible.length?'Simbol: '+displayed+' ditampilkan / '+(visible.length+snapshotVisible.length)+' tersedia · '+snapshotVisible.length+' buoy SBNP di area ini.':'Tidak ada buoy SBNP dalam area peta ini.';
@@ -141,7 +165,7 @@ setupBathymetry=function(){
   for(let x=Math.max(0,tileX(b.getWest()));x<=Math.min(n-1,tileX(b.getEast()));x++)for(let y=Math.max(0,tileY(b.getNorth()));y<=Math.min(n-1,tileY(b.getSouth()));y++)jobs.push([x,y]);
   if(jobs.length>36){symbolStatus.textContent='Zoom lebih dekat untuk memuat simbol.';return;}
   symbolStatus.textContent='Memuat buoy / beacon…';let cursor=0,failed=0;const result=[],areaFeatures=[];
-  async function worker(){while(cursor<jobs.length&&id===symbolRequest){const [x,y]=jobs[cursor++];try{const tile=await loadChartTile(z,x,y,signal);result.push(...tile.points);for(const f of tile.features){if(f.layer!=='seamark'||f.type===1)continue;const type=chartObjectType(f.tags);if(!/tss|separation|traffic|navigation_line|recommended_track|precautionary|inshore|cable|pipeline|restricted|fairway|dredged|anchorage|platform|pile|mooring|harbour|shoreline_construction/.test(type))continue;areaFeatures.push(chartFeatureGeoJSON(f,z,x,y));}}catch{failed++;}}}
+  async function worker(){while(cursor<jobs.length&&id===symbolRequest){const [x,y]=jobs[cursor++];try{const tile=await loadChartTile(z,x,y,signal);result.push(...tile.points);let areas=tileAreas.get(tile);if(!areas){areas=[];for(const f of tile.features){if(f.layer!=='seamark'||f.type===1)continue;const type=chartObjectType(f.tags);if(!/tss|separation|traffic|navigation_line|recommended_track|precautionary|inshore|cable|pipeline|restricted|fairway|dredged|anchorage|platform|pile|mooring|harbour|shoreline_construction/.test(type))continue;areas.push(chartFeatureGeoJSON(f,z,x,y));}tileAreas.set(tile,areas);}areaFeatures.push(...areas);}catch{failed++;}}}
   await Promise.all([worker(),worker(),worker()]);if(id!==symbolRequest||!active)return;
   const unique=new Map();result.forEach(p=>unique.set(p.id||p.lat+','+p.lon,p));seamarkData=[...unique.values()];objects.setTiles(areaFeatures);renderMarks();symbolStatus.textContent+=' · '+areaFeatures.length+' bagian garis/area (terpotong tile).';
   if(failed)symbolStatus.textContent+=' · '+failed+' tile gagal; geser untuk mencoba lagi.';

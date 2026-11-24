@@ -1,5 +1,11 @@
 (() => {
  const unavailable='Data pasut belum tersedia untuk area ini';
+ const taboneo={
+  name:'Taboneo · Referensi Muara Sungai Barito Banjarmasin (XX003)',
+  lat:-3.660983,lon:114.47815,coverage:[-3.86,114.29,-3.46,114.65],
+  timeZone:'Asia/Jakarta',datum:'tidak dicantumkan BMKG',
+  source:'BMKG Maritim',maxGap:3*3600000
+ };
  function setup(map,panel,selectedTime){
   const tabs=panel.querySelector('.weather-tabs');
   const tab=document.createElement('button');
@@ -56,27 +62,27 @@
    reference.textContent=extremes.textContent='';
    value.textContent=unavailable;
    if(!station)return;
-   const {series,clock}=station,t=selectedTime();
+   const {series,clock}=station,t=selectedTime(),maxGap=station.maxGap||3600000;
    const distance=map.distance(map.getCenter(),[station.lat,station.lon])/1852;
-   reference.textContent=station.name+' · '+distance.toFixed(1)+' NM dari pusat peta · '+station.timeZone+' · Datum '+station.datum+' · '+station.source;
+   reference.textContent=station.name+' · '+distance.toFixed(1)+' NM dari pusat peta · '+(station===official?'WIB':station.timeZone)+' · Datum '+station.datum+' · '+station.source;
    const index=series.findIndex(row=>row.at>=t);
    if(index<=0&&series[0].at!==t||index<0){value.textContent='Data pasut belum tersedia pada waktu ini.';return;}
    const right=series[index],left=series[index-1]||right,next=series[index+1]||right;
    const gap=right.at-left.at;
-   if(gap>3600000){value.textContent='Data pasut belum tersedia pada waktu ini.';return;}
+   if(t!==right.at&&gap>maxGap){value.textContent='Data pasut belum tersedia pada waktu ini.';return;}
    const height=gap?left.height+(right.height-left.height)*(t-left.at)/gap:right.height;
-   const change=t===right.at&&next!==right&&next.at-right.at<=3600000?next.height-right.height:right.height-left.height;
-   value.textContent=clock.format(t)+' · '+meter(height)+' · '+(change>0?'Naik':change<0?'Turun':'Stabil');
+   const change=t===right.at&&next!==right&&next.at-right.at<=maxGap?next.height-right.height:right.height-left.height;
+   value.textContent=clock.format(t)+' · '+meter(height)+(t===right.at?'':' (estimasi)')+' · '+(change>0?'Naik':change<0?'Turun':'Stabil');
    const turns=series.filter((row,i)=>{
     if(row.at<t||!i||i===series.length-1)return false;
     const before=series[i-1],after=series[i+1];
-    return row.at-before.at<=3600000&&after.at-row.at<=3600000&&
+    return row.at-before.at<=maxGap&&after.at-row.at<=maxGap&&
      (row.height>before.height&&row.height>after.height||row.height<before.height&&row.height<after.height);
    });
    const high=turns.find(row=>row.height>series[series.indexOf(row)-1].height);
    const low=turns.find(row=>row.height<series[series.indexOf(row)-1].height);
    const describe=row=>row?clock.format(row.at)+' · '+meter(row.height):'Belum tersedia';
-   extremes.textContent='Pasang berikutnya '+describe(high)+' | Surut berikutnya '+describe(low);
+   extremes.textContent='Estimasi pasang berikutnya '+describe(high)+' | Estimasi surut berikutnya '+describe(low);
    const start=t-12*3600000,end=t+12*3600000;
    const points=series.filter(row=>row.at>=start&&row.at<=end);
    if(points.length<2)return;
@@ -96,18 +102,51 @@
    ctx.strokeStyle='#12658b';ctx.lineWidth=2;ctx.beginPath();
    for(const [i,row] of points.entries()){
     const x=55+(row.at-start)/(end-start)*414,y=124-(row.height-min)/(max-min||1)*108;
-    if(!i||row.at-points[i-1].at>3600000)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    if(!i||row.at-points[i-1].at>maxGap)ctx.moveTo(x,y);else ctx.lineTo(x,y);
    }
    ctx.stroke();
   }
 
+  let official=null,loading=false,attempted=0;
+  const marker=L.marker([taboneo.lat,taboneo.lon],{
+   icon:L.divIcon({className:'pml-tide-marker',html:'<span style="display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#075985;color:white;border:2px solid white;font-size:17px;box-shadow:0 1px 4px #0006">≈</span>',iconSize:[26,26],iconAnchor:[13,13]}),
+   title:'Pasang surut Taboneo · BMKG Muara Barito',alt:'Pasang surut Taboneo'
+  }).bindTooltip('Pasut Taboneo · BMKG Muara Barito');
+  async function loadOfficial(){
+   if(loading||Date.now()-attempted<300000)return;
+   attempted=Date.now();
+   loading=true;
+   try{
+    const response=await fetch('/api/tides');
+    if(!response.ok)throw Error('Prakiraan BMKG belum tersedia.');
+    const {samples}=await response.json();
+    const [station]=parse([{...taboneo,samples}]);
+    if(locked===official&&locked)locked=station;
+    stations=[station,...stations.filter(s=>s.name!==station.name)];
+    official=station;
+   }catch{}finally{loading=false;render();}
+  }
+  function showMarker(){
+   if(view.hidden||panel.hidden)marker.remove();
+   else if(!map.hasLayer(marker))marker.addTo(map);
+  }
+  marker.on('click',()=>{
+   if(official)locked=official;
+   render();
+   if(!official)value.textContent='Prakiraan BMKG Muara Barito belum dapat dimuat.';
+   loadOfficial();
+  });
+  panel.querySelector('[data-weather-close]').addEventListener('click',()=>marker.remove());
   tab.onclick=()=>{
    view.hidden=!view.hidden;
    tab.setAttribute('aria-pressed',String(!view.hidden));
+   showMarker();
+   if(!view.hidden)loadOfficial();
    render();
   };
   for(const button of tabs.querySelectorAll('[data-weather]'))button.addEventListener('click',()=>{
    view.hidden=true;
+   showMarker();
    tab.setAttribute('aria-pressed','false');
   });
   lock.onclick=()=>{locked=locked?null:selected;render();};
@@ -127,7 +166,7 @@
   };
   map.on('moveend zoomend',()=>{
    clearTimeout(timer);
-   if(!view.hidden)timer=setTimeout(render,400);
+   if(!view.hidden)timer=setTimeout(()=>{showMarker();loadOfficial();render();},400);
   });
   fetch('tide-stations.json').then(response=>response.json()).then(data=>{
    stations=[...stations,...parse(data).filter(s=>!stations.some(p=>p.name===s.name))];

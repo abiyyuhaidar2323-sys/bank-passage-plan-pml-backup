@@ -166,11 +166,11 @@ body>header .eyebrow{font-size:9px;letter-spacing:1.2px}
 #measure-close { width:auto;padding:0 8px;font-size:11px; }
 .measure-locked .leaflet-popup-pane,
 .measure-locked .fleet-mini-popup,
-.measure-locked .leaflet-tooltip:not(.cls-vessel-label):not(.ais-vessel-label):not(.location-zone-label) { visibility:hidden; }
+.measure-locked .leaflet-tooltip:not(.cls-vessel-label):not(.ais-vessel-label):not(.location-zone-label):not(.measure-point-label) { visibility:hidden; }
 .measure-locked .leaflet-interactive { cursor:crosshair; }
 
 .measure-locked .cls-vessel-label,
 .measure-locked .ais-vessel-label { pointer-events:auto; cursor:crosshair; }
 
-#measure-panel.awaiting-destination { pointer-events:none; }
-#measure-panel.awaiting-destination button { pointer-events:auto; }
+#measure-panel.measuring-from-vessel { pointer-events:none; }
+#measure-panel.measuring-from-vessel button { pointer-events:auto; }

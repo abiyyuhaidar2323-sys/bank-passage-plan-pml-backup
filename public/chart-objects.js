@@ -47,7 +47,15 @@ function createChartObjects(map,getFlags){
    if(!f._internal&&p._chart_outline?.length)L.geoJSON({type:'Feature',properties:{},geometry:{type:'MultiLineString',coordinates:p._chart_outline}},{bubblingMouseEvents:false,style:chartObjectStyle(type)}).addTo(layer);
    const bounds=layer.getBounds();if(bounds.isValid()&&!map.getBounds().intersects(bounds))continue;if(shown++>=400)break;
    if(f._internal&&flags.numbersNames&&map.getZoom()>=10){const name=p['seamark:name']||p.name,ref=p['seamark:ref']||p.ref,text=[name,ref&&ref!==name?ref:null].filter(Boolean).join(' · ');if(text)layer.eachLayer(child=>{if(!child.getLatLng)return;const pos=map.latLngToContainerPoint(child.getLatLng()),width=Math.min(220,text.length*6+16);if(labelBoxes.some(b=>Math.abs(b.x-pos.x)<Math.max(b.w,width)&&Math.abs(b.y-pos.y)<22))return;labelBoxes.push({x:pos.x,y:pos.y,w:width});child.bindTooltip(esc(text),{permanent:true,direction:'right',className:'chart-internal-label'});});}
-   layer.on('click',e=>L.popup(chartPopupOptions(map)).setLatLng(e.latlng).setContent(popup(p,type,!!f._internal,e.latlng)).openOn(map));layer.addTo(group);
+   layer.on('click', event => {
+    if (typeof mapTool !== 'undefined' && mapTool === 'measure') {
+     const point = event.latlng.wrap();
+     measurePoint({lat:point.lat, lon:point.lng});
+     return;
+    }
+    L.popup(chartPopupOptions(map)).setLatLng(event.latlng).setContent(popup(p,type,!!f._internal,event.latlng)).openOn(map);
+   });
+   layer.addTo(group);
   }
   return shown;
  }

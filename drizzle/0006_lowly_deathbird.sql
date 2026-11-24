@@ -1,0 +1,1 @@
+ALTER TABLE `location_zones` ADD `deleted_at` text;

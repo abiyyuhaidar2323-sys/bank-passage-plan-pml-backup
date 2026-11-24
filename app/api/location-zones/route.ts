@@ -22,7 +22,7 @@ const input = z.object({
 
 export async function GET() {
   try {
-    const { results } = await env.DB!.prepare('SELECT payload FROM location_zones ORDER BY rowid DESC LIMIT 1000').all<{payload:string}>();
+    const { results } = await env.DB!.prepare('SELECT payload FROM location_zones WHERE deleted_at IS NULL ORDER BY rowid DESC LIMIT 1000').all<{payload:string}>();
     return Response.json({ locations: results.map(row => JSON.parse(row.payload)) }, {headers: {'Cache-Control': 'no-store'}});
   } catch {
     return Response.json({ error: 'Daftar lokasi belum tersedia.' }, {status: 503});
@@ -44,11 +44,26 @@ export async function POST(request: Request) {
     const location = parsed.data;
     const payload = JSON.stringify(location);
     const db = env.DB!;
-    await db.prepare('INSERT OR IGNORE INTO location_zones (id, payload) SELECT ?, ? WHERE (SELECT count(*) FROM location_zones) < 1000').bind(location.id, payload).run();
-    const saved = await db.prepare('SELECT payload FROM location_zones WHERE id = ?').bind(location.id).first<string>('payload');
+    await db.prepare('INSERT OR IGNORE INTO location_zones (id, payload) SELECT ?, ? WHERE (SELECT count(*) FROM location_zones WHERE deleted_at IS NULL) < 1000').bind(location.id, payload).run();
+    const saved = await db.prepare('SELECT payload FROM location_zones WHERE id = ? AND deleted_at IS NULL').bind(location.id).first<string>('payload');
     if (saved !== payload) return Response.json({ error: saved ? 'ID lokasi sudah dipakai.' : 'Daftar lokasi sudah penuh.' }, {status: 409});
     return Response.json({location}, {status: 201});
   } catch {
     return Response.json({ error: 'Lokasi gagal disimpan. Coba lagi.' }, {status: 503});
+  }
+}
+
+export async function DELETE(request: Request) {
+  const url = new URL(request.url);
+  if (request.headers.get('origin') !== url.origin)
+    return Response.json({ error: 'Asal permintaan tidak valid.' }, {status: 403});
+  const id = z.string().uuid().safeParse(url.searchParams.get('id'));
+  if (!id.success) return Response.json({ error: 'ID lokasi tidak valid.' }, {status: 400});
+  try {
+    await env.DB!.prepare('UPDATE location_zones SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL')
+      .bind(new Date().toISOString(), id.data).run();
+    return new Response(null, {status: 204});
+  } catch {
+    return Response.json({ error: 'Lokasi gagal dihapus. Coba lagi.' }, {status: 503});
   }
 }

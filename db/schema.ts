@@ -2,6 +2,7 @@ import { sqliteTable, text, integer, index, primaryKey } from 'drizzle-orm/sqlit
 export const locationZones = sqliteTable('location_zones', {
   id: text('id').primaryKey(),
   payload: text('payload').notNull(),
+  deletedAt: text('deleted_at'),
 });
 export const sharedRoutes = sqliteTable('shared_routes', {
  id: text('id').primaryKey(), payload: text('payload').notNull(), revision: integer('revision').notNull(),

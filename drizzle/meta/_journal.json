@@ -43,6 +43,13 @@
       "when": 1795528072310,
       "tag": "0005_dry_night_thrasher",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795529278209,
+      "tag": "0006_lowly_deathbird",
+      "breakpoints": true
     }
   ]
 }

@@ -43,6 +43,7 @@
   const status = panel.querySelector('[role=status]');
   const categories = {Jetty:'#165bd5', Pelabuhan:'#165bd5', Anchorage:'#087f77', STS:'#773bc0', 'Area perhatian':'#a64c00', Lainnya:'#48647b'};
   const closeZoom = 13;
+  const iconZoom = 10;
   const labelZoom = 15;
   let records = [], pending, mapLayers, draftLayer, selected, draft, mode, saving = false;
 
@@ -91,8 +92,10 @@
     return box;
   }
   function paint() {
-    const near = map.getZoom() >= closeZoom;
+    const zoom = map.getZoom();
+    const near = zoom >= closeZoom;
     mapLayers.clearLayers();
+    if (zoom < iconZoom) return;
     for (const location of records) {
       const color = categories[location.category] || categories.Lainnya;
       const focused = selected === location.id;
@@ -102,12 +105,12 @@
       }
       const label = document.createElement('span');
       label.textContent = location.name;
-      const icon = L.divIcon({className:'location-zone-icon', html:'◆', iconSize:[25,25], iconAnchor:[12,12]});
+      const icon = L.divIcon({className:'location-zone-icon', html:'◆', iconSize:[14,14], iconAnchor:[7,7]});
       const marker = L.marker(center(location), {icon}).addTo(mapLayers).bindPopup(() => detail(location));
       const markerElement = marker.getElement();
       markerElement.style.color = color;
       markerElement.setAttribute('aria-label', location.name);
-      if (map.getZoom() >= labelZoom) marker.bindTooltip(label, {permanent:true, direction:'right', offset:[10,0]});
+      if (zoom >= labelZoom) marker.bindTooltip(label, {permanent:true, direction:'right', offset:[6,0]});
     }
   }
   function focus(location) {
@@ -137,13 +140,42 @@
     const results = get('results');
     results.replaceChildren();
     for (const item of matches) {
+      const actions = document.createElement('div');
+      actions.className = 'location-zone-row';
       const row = document.createElement('button');
       row.type = 'button';
       row.textContent = [item.name, item.category, item.region].filter(Boolean).join(' · ');
       row.onclick = () => focus(item);
-      results.append(row);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Hapus';
+      remove.setAttribute('aria-label', 'Hapus ' + item.name);
+      remove.onclick = () => deleteLocation(item, remove);
+      actions.append(row, remove);
+      results.append(actions);
     }
     if (!matches.length) results.textContent = 'Belum ada lokasi untuk filter ini.';
+  }
+  async function deleteLocation(item, button) {
+    if (!confirm('Hapus ”' + item.name + '” dari daftar lokasi bersama?')) return;
+    button.disabled = true;
+    status.textContent = 'Menghapus lokasi…';
+    try {
+      const response = await fetch('/api/location-zones?' + new URLSearchParams({id:item.id}), {
+        method:'DELETE', signal:AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw Error('Lokasi gagal dihapus. Coba lagi.');
+      await pending?.catch(() => {});
+      records = records.filter(location => location.id !== item.id);
+      if (selected === item.id) { selected = null; map.closePopup(); }
+      paint();
+      renderList();
+      status.textContent = 'Lokasi dihapus.';
+    } catch (error) {
+      status.textContent = error.name === 'TimeoutError' ? 'Waktu habis. Coba hapus lagi.' : error.message;
+    } finally {
+      button.disabled = false;
+    }
   }
   function setMode(next) {
     mode = next;

@@ -42,15 +42,18 @@
 }
 .location-zones [data-results] { display: grid; gap: 5px; }
 .location-zones [data-results] button { text-align: left; }
+.location-zone-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+.location-zone-row button { overflow-wrap: anywhere; }
 .location-zones [role="status"] { margin: 6px 0 0; }
 .location-zone-drawing, .location-zone-drawing .leaflet-interactive { cursor: crosshair; }
 .location-zone-icon {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   border-radius: 50%;
   background: #fff;
   border: 1px solid currentColor;
-  font-size: 16px;
+  font-size: 9px;
   box-shadow: 0 1px 5px #17395355;
 }
 @media (max-height: 500px) {

@@ -162,9 +162,9 @@
    const heading=document.createElement('strong');
    heading.textContent=station.name;
    const frame=document.createElement('iframe');
-   frame.src=base+'/widget'+path+'?style=card';
+   frame.src=base+'/widget'+path+'?unit=m&clock=24';
    frame.title='Grafik pasut '+station.name+' dari FreeTides';
-   frame.style.cssText='display:block;border:0;width:100%;height:180px;margin-top:8px';
+   frame.style.cssText='display:block;border:0;width:100%;height:250px;margin-top:8px';
    const attribution=document.createElement('p');
    attribution.style.cssText='font-size:12px;margin:6px 0 0;line-height:1.4';
    attribution.append('Prediksi EOT20 · WITA · acuan surut terendah model. ');

@@ -73,17 +73,25 @@
    const height=gap?left.height+(right.height-left.height)*(t-left.at)/gap:right.height;
    const change=t===right.at&&next!==right&&next.at-right.at<=maxGap?next.height-right.height:right.height-left.height;
    value.textContent=clock.format(t)+' · '+meter(height)+(t===right.at?'':' (estimasi)')+' · '+(change>0?'Naik':change<0?'Turun':'Stabil');
-   const turns=series.filter((row,i)=>{
-    if(row.at<t||!i||i===series.length-1)return false;
-    const before=series[i-1],after=series[i+1];
-    return row.at-before.at<=maxGap&&after.at-row.at<=maxGap&&
-     (row.height>before.height&&row.height>after.height||row.height<before.height&&row.height<after.height);
-   });
-   const high=turns.find(row=>row.height>series[series.indexOf(row)-1].height);
-   const low=turns.find(row=>row.height<series[series.indexOf(row)-1].height);
-   const describe=row=>row?clock.format(row.at)+' · '+meter(row.height):'Belum tersedia';
+   let high,low;
+   for(let first=0;first<series.length;){
+    let last=first;
+    while(last+1<series.length&&series[last+1].height===series[first].height&&
+      series[last+1].at-series[last].at<=maxGap)last++;
+    const before=series[first-1],after=series[last+1],start=series[first],end=series[last];
+    if(before&&after&&end.at>=t&&start.at-before.at<=maxGap&&after.at-end.at<=maxGap){
+     const turn={at:start.at,end:end.at,height:start.height};
+     if(!high&&turn.height>before.height&&turn.height>after.height)high=turn;
+     if(!low&&turn.height<before.height&&turn.height<after.height)low=turn;
+    }
+    if(high&&low)break;
+    first=last+1;
+   }
+   const describe=row=>row?clock.format(row.at)+(row.end!==row.at?'–'+clock.format(row.end):'')+' · '+meter(row.height):'Belum tersedia';
    extremes.textContent='Estimasi pasang berikutnya '+describe(high)+' | Estimasi surut berikutnya '+describe(low);
-   const start=t-12*3600000,end=t+12*3600000;
+   const day=24*3600000;
+   const start=Math.max(series[0].at,Math.min(t-day/2,series.at(-1).at-day));
+   const end=start+day;
    const points=series.filter(row=>row.at>=start&&row.at<=end);
    if(points.length<2)return;
    chart.hidden=false;
@@ -98,7 +106,7 @@
    ctx.fillText(meter(min),0,124);
    ctx.fillText(clock.format(start),55,153);
    ctx.fillText(clock.format(end),340,153);
-   ctx.strokeStyle='#9eb6cc';ctx.beginPath();ctx.moveTo(262,12);ctx.lineTo(262,130);ctx.stroke();
+   ctx.strokeStyle='#9eb6cc';ctx.beginPath();const cursor=55+(t-start)/day*414;ctx.moveTo(cursor,12);ctx.lineTo(cursor,130);ctx.stroke();
    ctx.strokeStyle='#12658b';ctx.lineWidth=2;ctx.beginPath();
    for(const [i,row] of points.entries()){
     const x=55+(row.at-start)/(end-start)*414,y=124-(row.height-min)/(max-min||1)*108;
@@ -107,9 +115,12 @@
    ctx.stroke();
   }
 
-  let official=null,loading=false,attempted=0;
+  let official=null,loading=false,attempted=0,pinOnLoad=false;
+  const tidePane=map.createPane('pmlTideMarkers');
+  tidePane.style.zIndex='650';
   const marker=L.marker([taboneo.lat,taboneo.lon],{
    icon:L.divIcon({className:'pml-tide-marker',html:'<span style="display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#075985;color:white;border:2px solid white;font-size:17px;box-shadow:0 1px 4px #0006">≈</span>',iconSize:[26,26],iconAnchor:[13,13]}),
+   pane:'pmlTideMarkers',bubblingMouseEvents:false,
    title:'Pasang surut Taboneo · BMKG Muara Barito',alt:'Pasang surut Taboneo'
   }).bindTooltip('Pasut Taboneo · BMKG Muara Barito');
   async function loadOfficial(){
@@ -124,6 +135,7 @@
     if(locked===official&&locked)locked=station;
     stations=[station,...stations.filter(s=>s.name!==station.name)];
     official=station;
+    if(pinOnLoad){locked=station;pinOnLoad=false;}
    }catch{}finally{loading=false;render();}
   }
   function showMarker(){
@@ -131,17 +143,19 @@
    else if(!map.hasLayer(marker))marker.addTo(map);
   }
   marker.on('click',()=>{
+   map.closePopup();
    if(official)locked=official;
+   else pinOnLoad=true;
    render();
    if(!official)value.textContent='Prakiraan BMKG Muara Barito belum dapat dimuat.';
    loadOfficial();
   });
-  panel.querySelector('[data-weather-close]').addEventListener('click',()=>marker.remove());
+  new MutationObserver(showMarker).observe(panel,{attributes:true,attributeFilter:['hidden']});
   tab.onclick=()=>{
    view.hidden=!view.hidden;
    tab.setAttribute('aria-pressed',String(!view.hidden));
    showMarker();
-   if(!view.hidden)loadOfficial();
+   if(!view.hidden){map.closePopup();loadOfficial();}
    render();
   };
   for(const button of tabs.querySelectorAll('[data-weather]'))button.addEventListener('click',()=>{

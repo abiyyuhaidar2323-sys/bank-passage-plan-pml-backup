@@ -36,6 +36,7 @@ function setupSharedBank(){
  document.querySelector('#save').textContent='Simpan ke bank bersama';
  document.querySelector('#save').onclick=async()=>{
   if(!route||points.length<2||!stats().complete)return;
+  if(route.autoPassage){saveAutoDraftEdits();return;}
   const snapshot={...route,points:clone(points),distance:stats().total.toFixed(1)};
   try{localStorage.setItem('pml-route-'+route.id,JSON.stringify({points:clone(points),saved:new Date().toISOString()}));}catch{}
   const button=document.querySelector('#save');button.disabled=true;
@@ -43,13 +44,23 @@ function setupSharedBank(){
   catch(e){toast(e.message);document.querySelector('#savehint').textContent=e.message;}
   finally{button.disabled=false;}
  };
- const oldLoad=load;load=function(id){oldLoad(id);if(route?.shared){document.querySelector('#vessel').textContent=route.vessel+' · Bank bersama · versi '+route.revision;document.querySelector('#savehint').textContent='Tersimpan bersama · '+new Date(route.updatedAt).toLocaleString('id-ID');}const prev=document.querySelector('#source-photo');prev?.remove();if(route?.photoKey){const a=document.createElement('a');a.id='source-photo';a.textContent='Lihat foto passage plan ↗';a.href='/api/passage-photo?key='+encodeURIComponent(route.photoKey);a.target='_blank';a.rel='noopener';document.querySelector('#savehint').after(a);}};
+ const oldLoad=load;load=function(id){oldLoad(id);document.querySelector('#save').textContent=route?.autoPassage?'Simpan perubahan draft lokal':'Simpan ke bank bersama';if(route?.autoPassage)document.querySelector('#savehint').textContent='Draft Auto Passage Plan untuk review Nakhoda · penyimpanan di browser ini.';else if(!route?.shared)document.querySelector('#savehint').textContent='Klik Simpan ke bank bersama untuk membagikan perubahan ke semua pengguna.';if(route?.shared){document.querySelector('#vessel').textContent=route.vessel+' · Bank bersama · versi '+route.revision;document.querySelector('#savehint').textContent='Tersimpan bersama · '+new Date(route.updatedAt).toLocaleString('id-ID');}const prev=document.querySelector('#source-photo');prev?.remove();if(route?.photoKey){const a=document.createElement('a');a.id='source-photo';a.textContent='Lihat foto passage plan ↗';a.href='/api/passage-photo?key='+encodeURIComponent(route.photoKey);a.target='_blank';a.rel='noopener';document.querySelector('#savehint').after(a);}};
  setupRouteDeletion();
 }
 function setupRouteDeletion(){
  const dialog=document.querySelector('#route-delete-dialog'),yes=document.querySelector('#route-delete-confirm');let target=null,busy=false;
  document.querySelector('#delete-route').onclick=()=>{
   if(!route||busy)return;
+  if(route.autoPassage){
+   if(!confirm('Hapus draft Auto Passage Plan dari browser ini?'))return;
+   try{
+    localStorage.setItem('pml-custom-routes',JSON.stringify(all.filter(r=>typeof r.id==='string'&&r.id!==route.id)));
+    all=all.filter(r=>r.id!==route.id);
+    if(all.length)load(all[0].id);else showEmptyBank();
+    toast('Draft lokal dihapus.');
+   }catch{toast('Draft lokal belum dapat dihapus.');}
+   return;
+  }
   target=JSON.parse(JSON.stringify(route));
   document.querySelector('#route-delete-name').textContent=route.from+' → '+route.to;
   document.querySelector('#route-delete-description').textContent='Hapus rute ini dari bank rute untuk semua pengguna? Riwayat dan snapshot voyage tetap disimpan.';

@@ -55,20 +55,21 @@ h1 { font-size: 19px; margin-bottom: 3px; }
 }
 
 /* Keep distance review away from the lower-left fleet and chart overlays. */
-.mapwrap #measure-panel.map-tool-panel{top:72px;left:12px;right:auto;bottom:auto;z-index:1015;width:min(360px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:min(230px,calc(100% - 110px));overflow:auto;padding:10px 12px;border-color:#9bcdbf;border-radius:12px;box-shadow:0 8px 24px #153a3429;color:#173b36}
-#measure-panel[hidden]{display:none}
-.measure-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;font-size:12px}
-.measure-heading button{min-height:28px;width:28px;padding:0;border:0;border-radius:7px;background:#edf6f3;color:#315c52;font-size:19px;line-height:1}
+.mapwrap #measure-panel.map-tool-panel{top:72px;left:12px;right:auto;bottom:auto;z-index:1015;width:min(360px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:min(250px,calc(100% - 84px));display:flex;flex-direction:column;overflow:hidden;padding:10px 12px;border-color:#9bcdbf;border-radius:12px;box-shadow:0 8px 24px #153a3429;color:#173b36}
+.mapwrap #measure-panel[hidden]{display:none}
+.measure-heading{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;font-size:12px}
+.measure-heading button{min-height:28px;padding:4px 8px;border:0;border-radius:7px;background:#edf6f3;color:#315c52;font-size:11px;line-height:1}
 #measure-result{display:flex;flex-wrap:wrap;gap:4px 12px;max-height:none;margin:0 0 5px;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
 #measure-result span{white-space:nowrap;color:#315d54}
 #measure-result strong{flex-basis:100%;padding-top:4px;border-top:1px solid #e1eee9;color:#086b57;font-size:12px}
+.measure-body{min-height:0;overflow:auto;overscroll-behavior:contain}
 #measure-preview{display:block;min-height:16px;margin:4px 0 8px;color:#52766d;font-size:10px;line-height:1.35}
-.measure-actions{display:flex;gap:6px}
+.measure-actions{display:flex;flex:none;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px solid #e1eee9}
 .measure-actions button{min-height:30px;padding:5px 9px;border:1px solid #d4e6df;border-radius:7px;background:#f7fbf9;color:#315c52;font-size:10px}
 .maptools #measure-map{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .maptools #measure-map .ruler-icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .maptools #measure-map[aria-pressed="true"]{border-color:#0b8068;background:#e8f7f2;color:#086b57}
-@media(max-width:700px){.mapwrap #measure-panel.map-tool-panel{top:62px;left:10px;width:min(330px,calc(100% - 20px));max-width:calc(100% - 20px);max-height:min(190px,calc(100% - 100px));padding:8px 10px}.measure-heading{font-size:11px}#measure-result{font-size:10px}}
+@media(max-width:700px){.mapwrap #measure-panel.map-tool-panel{top:62px;left:10px;width:min(330px,calc(100% - 20px));max-width:calc(100% - 20px);max-height:min(230px,calc(100% - 74px));padding:8px 10px}.measure-heading{font-size:11px}#measure-result{font-size:10px}}
 .mapwrap > #mapfull {
   position:absolute;top:12px;right:12px;z-index:1001;
   background:#2344d4;color:#fff;border:1px solid #1635b5;
@@ -173,4 +174,4 @@ body>header .eyebrow{font-size:9px;letter-spacing:1.2px}
 .measure-locked .ais-vessel-label { pointer-events:auto; cursor:crosshair; }
 
 #measure-panel.measuring-from-vessel { pointer-events:none; }
-#measure-panel.measuring-from-vessel button { pointer-events:auto; }
+#measure-panel.measuring-from-vessel :is(button,.measure-body) { pointer-events:auto; }

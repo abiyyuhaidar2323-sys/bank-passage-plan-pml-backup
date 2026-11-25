@@ -1,5 +1,12 @@
 (() => {
- const provider='https://freetides.com';
+ const source='https://maritim.bmkg.go.id/cuaca/pasut';
+ const firstDay='2026-11-01',lastDay='2026-12-31';
+ const unavailable='Data pasut BMKG belum tersedia';
+ const zones={
+  WIB:{timeZone:'Asia/Jakarta',offset:'+07:00'},
+  WITA:{timeZone:'Asia/Makassar',offset:'+08:00'},
+  WIT:{timeZone:'Asia/Jayapura',offset:'+09:00'}
+ };
  function ready(){
   const toolbar=document.querySelector('.maptools');
   if(typeof map==='undefined'||!map||!toolbar)return setTimeout(ready,120);
@@ -24,7 +31,7 @@
    element.setAttribute('role','status');
    return element;
   };
-  let active=false,catalogRequest,popup;
+  let active=false,catalogRequest,popup,forecastRequest;
 
   function openForecast(station){
    popup?.remove();
@@ -34,108 +41,76 @@
    const heading=document.createElement('strong');
    heading.textContent=station.name;
    card.append(heading);
-   if(station.path){
-    const frame=document.createElement('iframe');
-    frame.src=provider+'/widget'+station.path+'?unit=m&clock=24';
-    frame.title='Grafik pasut '+station.name+' dari FreeTides';
-    frame.style.cssText='display:block;border:0;width:100%;height:250px;margin-top:8px';
-    const source=document.createElement('p');
-    source.style.cssText='font-size:12px;margin:6px 0 0;line-height:1.4';
-    source.append(station.model?'Estimasi EOT20 · acuan surut terendah model. ':'Prediksi harmonik · tanggal dan jam lokal stasiun. ');
-    const link=document.createElement('a');
-    link.href=provider+station.path;
-    link.target='_blank';
-    link.rel='noopener noreferrer';
-    link.textContent='Grafik lengkap di FreeTides';
-    source.append(link);
-    addDateControls(card,station,frame,link);
-    card.append(source);
-   }
-   if(station.page){
-    const reference=document.createElement('p');
-    reference.textContent=station.path?'Tabel referensi Pushidrosal 2026':'Prediksi per jam · meter terhadap Chart Datum';
-    const table=document.createElement('a');
-    table.href='https://drive.google.com/file/d/1GWSIiv2neEovznDy2KMctCoChcJiiS2Z/view#page='+station.page;
-    table.target='_blank';
-    table.rel='noopener noreferrer';
-    table.textContent='Buka tabel Pushidrosal 2026';
-    if(station.id===46){
-     reference.textContent+=' · Zona waktu pada profil dan tabel berbeda.';
-    }
-    card.append(reference,table);
-   }
+   addDateControls(card,station);
+   const link=document.createElement('a');
+   link.href=source;
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+   link.textContent='Sumber BMKG Maritim';
+   card.append(link);
    const width=Math.max(180,Math.min(300,map.getSize().x-72));
    popup=L.popup({className:'pml-tide-popup',minWidth:width,maxWidth:width,
     maxHeight:Math.max(130,map.getSize().y-90),closeOnClick:false,autoClose:false,autoPanPadding:[18,18]})
     .setLatLng([station.lat,station.lon]).setContent(card).addTo(map);
+   popup.on('remove',()=>forecastRequest?.abort());
   }
 
   const dayMs=86400000;
-  const clockWita=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Makassar',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-  let baritoRequest;
-  function loadBarito(){
-   if(!baritoRequest)baritoRequest=fetch('/api/tides').then(response=>{
-    if(!response.ok)throw Error('Prakiraan BMKG gagal dimuat.');
-    return response.json();
-   }).then(({samples})=>samples.map(row=>({at:Date.parse(row.time),height:row.height}))
-    .filter(row=>Number.isFinite(row.at)&&Number.isFinite(row.height)).sort((a,b)=>a.at-b.at))
-    .catch(error=>{baritoRequest=null;throw error;});
-   return baritoRequest;
-  }
-
-  function addDateControls(card,station,frame,link){
-   const zone={sumatra:'Asia/Jakarta',java:'Asia/Jakarta',maluku:'Asia/Jayapura',papua:'Asia/Jayapura'}[station.path.split('/')[2]]||'Asia/Makassar';
-   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-   const iso=ms=>new Date(ms).toISOString().slice(0,10);
-   const barito=station.path.endsWith('/sungai-barito-outer-bar-estimate');
+  function addDateControls(card,station){
+   const {timeZone,offset}=zones[station.zone];
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
    const controls=document.createElement('label');
    controls.textContent='Tanggal pasut ';
    controls.style.cssText='display:block;margin-top:8px';
    const date=document.createElement('input');
    date.type='date';
-   date.setAttribute('aria-label','Tanggal pasut');
-   date.value=today;
-   date.min=iso(Date.parse(today)-30*dayMs);
-   date.max=iso(Date.parse(today)+30*dayMs);
+   date.value=today<firstDay?firstDay:today>lastDay?lastDay:today;
+   date.min=firstDay;
+   date.max=lastDay;
    controls.append(date);
+   const metadata=document.createElement('p');
+   metadata.textContent=station.province+' · '+station.zone+' · Datum MSL';
+   metadata.style.margin='6px 0';
    const detail=document.createElement('div');
    const status=document.createElement('p');
    status.setAttribute('role','status');
    status.style.margin='6px 0';
-   card.append(controls,detail,status);
-   let request=0;
+   card.append(controls,metadata,detail,status);
 
    async function update(){
-    const id=++request,selected=date.value;
+    forecastRequest?.abort();
     detail.replaceChildren();
-    status.textContent='';
-    if(!selected||!date.validity.valid)return;
-    link.href=provider+station.path+'/monthly?date='+selected.slice(0,7)+'-01';
-    link.textContent='Tabel bulanan FreeTides · '+selected.slice(0,7);
-    if(barito){
-     status.textContent='Memuat seri BMKG Muara Barito…';
-     try{
-      const start=Date.parse(selected+'T00:00:00+08:00');
-      const rows=(await loadBarito()).filter(row=>row.at>=start&&row.at<start+dayMs);
-      if(id!==request)return;
-      if(rows.length>=2){
-       renderChart(detail,status,rows,start);
-       return;
-      }
-     }catch{if(id!==request)return;}
+    const selected=date.value;
+    if(!selected||!date.validity.valid){
+     status.textContent=unavailable;
+     return;
     }
-    if(selected===today){
-     detail.append(frame);
-     status.textContent=barito?'Grafik harian FreeTides · estimasi model.':'Grafik harian FreeTides.';
-    }else{
-     status.textContent='Seri interaktif belum tersedia di PML untuk tanggal ini. Buka tabel bulanan untuk jadwal pasang dan surut.';
+    const request=new AbortController();
+    forecastRequest=request;
+    status.textContent='Memuat data pasut BMKG…';
+    try{
+     const query=new URLSearchParams({station:station.id,date:selected,zone:station.zone});
+     const response=await fetch('/api/tides?'+query,{signal:request.signal});
+     if(!response.ok)throw Error(unavailable);
+     const {samples,datum}=await response.json();
+     if(request.signal.aborted)return;
+     if(!samples.length){
+      status.textContent=unavailable;
+      return;
+     }
+     const rows=samples.map(row=>({at:Date.parse(row.time),height:row.height}));
+     const clock=new Intl.DateTimeFormat('id-ID',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+     renderChart(detail,status,rows,Date.parse(selected+'T00:00:00'+offset),clock,station.zone,datum);
+    }catch{
+     if(!request.signal.aborted)status.textContent=unavailable;
     }
+    if(!request.signal.aborted)popup?.update();
    }
    date.onchange=update;
    update();
   }
 
-  function renderChart(detail,status,rows,start){
+  function renderChart(detail,status,rows,start,clock,zone,datum){
    const graph=document.createElement('canvas');
    graph.width=580;
    graph.height=220;
@@ -173,7 +148,7 @@
     ctx.beginPath();ctx.moveTo(x(row.at),16);ctx.lineTo(x(row.at),176);ctx.stroke();
     ctx.fillStyle='#036a96';
     ctx.beginPath();ctx.arc(x(row.at),y(row.height),6,0,2*Math.PI);ctx.fill();
-    status.textContent=clockWita.format(row.at)+' WITA · '+row.height.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+' m · Prediksi BMKG XX003. Datum tidak dicantumkan.';
+    status.textContent=clock.format(row.at)+' '+zone+' · '+row.height.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+' m · Datum '+datum;
    }
    graph.onclick=event=>{
     const rect=graph.getBoundingClientRect();
@@ -188,30 +163,10 @@
 
   function loadCatalog(){
    if(catalogRequest)return catalogRequest;
-   const load=async url=>{
-    const response=await fetch(url);
+   catalogRequest=fetch('pml-bmkg-tide-stations.json').then(response=>{
     if(!response.ok)throw Error('Katalog pasut gagal dimuat.');
     return response.json();
-   };
-   const interactiveStations=new Map([
-    [33,'/indonesia/java/jakarta-tanjung-priok'],
-    [38,'/indonesia/java/surabaya-tanjungperak-estimate'],
-    [48,'/indonesia/kalimantan/balikpapan-estimate'],
-    [54,'/indonesia/bali/benoa']
-   ]);
-   catalogRequest=Promise.all([
-    load('pml-pushidrosal-stations-2026.json'),
-    load('pml-tide-stations.json?v=1').catch(()=>[])
-   ]).then(([official,interactive])=>{
-    const merged=new Set();
-    const stations=official.map(station=>{
-     const path=interactiveStations.get(station.id);
-     const forecast=interactive.find(item=>item.path===path);
-     if(!forecast)return station;
-     merged.add(path);
-     return {...forecast,...station};
-    });
-    stations.push(...interactive.filter(item=>!merged.has(item.path)));
+   }).then(stations=>{
     for(const station of stations){
      const marker=L.marker([station.lat,station.lon],{
       pane:'pmlTideMarkers',bubblingMouseEvents:false,title:'Pasut '+station.name,
@@ -238,14 +193,8 @@
    notice.getContainer().textContent='Memuat stasiun pasut…';
    markers.addTo(map);
    try{
-    const stations=await loadCatalog();
+    await loadCatalog();
     if(!active)return;
-    const center=map.getCenter();
-    const nearest=stations.map(station=>({station,distance:map.distance(center,[station.lat,station.lon])}))
-     .sort((a,b)=>a.distance-b.distance)[0];
-    if(nearest&&nearest.distance<=20*1852&&map.getBounds().contains([nearest.station.lat,nearest.station.lon])){
-     openForecast(nearest.station);
-    }
     notice.getContainer().textContent='Ketuk marker ≈ untuk melihat pasut stasiun.';
    }catch{
     if(active)notice.getContainer().textContent='Katalog pasut gagal dimuat. Matikan dan aktifkan lagi untuk mencoba ulang.';

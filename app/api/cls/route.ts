@@ -11,6 +11,7 @@ type Position = {
   lon: number;
   speed: number | null;
   heading: number | null;
+  cog: number | null;
   timestamp: string;
   imo: string | null;
   mmsi: string | null;
@@ -37,7 +38,7 @@ function parsePosition(value: unknown): Position | null {
   if (lat === null || lon === null || !txid || !Number.isFinite(stamp.getTime())) return null;
   return {
     txid: txid.slice(0, 40), name: String(row.name || `Kapal ${txid}`).trim().slice(0, 100),
-    lat, lon, speed: finite(row.speed, 0, 100), heading: finite(row.heading, 0, 360),
+    lat, lon, speed: finite(row.speed, 0, 100), heading: finite(row.heading, 0, 360), cog: finite(row.cog ?? row.COG, 0, 360),
     timestamp: stamp.toISOString(), imo: row.IMO ? String(row.IMO).slice(0, 20) : null,
     mmsi: row.MMSI ? String(row.MMSI).slice(0, 20) : null,
     port: row.port ? String(row.port).trim().slice(0, 100) : null,
@@ -90,7 +91,7 @@ export async function GET(request: Request) {
   if (requested.length > 5) return reply({ error: "Maksimal 5 kapal per permintaan." }, 400);
   if (mode === "last") {
     args.set("type", "3");
-    args.set("n", "2");
+    args.set("n", "3");
     if (requested.length > 5) return reply({ error: "Maksimal 5 kapal per permintaan posisi terakhir." }, 400);
   } else {
     const maxHours = Number(env.PML_FLEET_MAX_HOURS || 744);

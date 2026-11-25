@@ -15,72 +15,133 @@ export function project(p,a,b){
  const t=(px*dx+py*dy)/(dx*dx+dy*dy||1),u=clamp(t,0,1);
  const foot={lat:(2*Math.atan(Math.exp(y(a.lat)+u*dy))-Math.PI/2)/rad,lon:wrap(a.lon+u*dx/rad)};
  const infiniteFoot={lat:(2*Math.atan(Math.exp(y(a.lat)+t*dy))-Math.PI/2)/rad,lon:wrap(a.lon+t*dx/rad)};
- return {t,lineDistance:leg(p,infiniteFoot).dist,distance:leg(p,foot).dist,xte:leg(p,foot).dist*Math.sign(dx*py-dy*px),foot};
+ const lineDistance=leg(p,infiniteFoot).dist;
+ return {t,lineDistance,distance:leg(p,foot).dist,xte:lineDistance*Math.sign(dx*py-dy*px),foot};
 }
+const maxGapMs=6*3600000;
+const minSog=0.5;
+const minMovement=0.03;
+const validIndex=(index,points)=>Number.isInteger(index)&&index>=1&&index<points.length;
+
 export function evaluate(v,track,now=Date.now()){
- const pts=v.route.points, old=v.progress||{}, radius=v.radiusNm??0.15;
- const valid=[...new Map(track.map(p=>[p.timestamp,p])).values()].filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Number.isFinite(Date.parse(p.timestamp))&&Date.parse(p.timestamp)<=now+60000)
- .sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
- let p=valid.at(-1);
+ const pts=v.route.points,old=v.progress||{},radius=v.radiusNm??0.15;
+ const valid=[...new Map([...(old.directionSamples||[]),old.position,...track].filter(p=>p&&
+  Number.isFinite(p.lat)&&Math.abs(p.lat)<=85&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180&&
+  Number.isFinite(Date.parse(p.timestamp))&&Date.parse(p.timestamp)<=now)
+  .map(p=>[Date.parse(p.timestamp),p])).values()].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
+ const p=valid.at(-1);
  if(!p)return {...old,status:'Belum ada posisi',eta:[],needsConfirmation:false};
- if(old.position&&Date.parse(p.timestamp)<Date.parse(old.position.timestamp))p=old.position;
- const time=Date.parse(p.timestamp),ageMinutes=Math.max(0,(now-time)/60000),stale=ageMinutes>(v.staleMinutes??360);
- const prior=valid.filter(q=>Date.parse(q.timestamp)<time&&time-Date.parse(q.timestamp)<=6*3600000).at(-1);
- const movement=prior&&leg(prior,p).dist>=0.03?leg(prior,p).course:null;
- const recheckingOldConfirmation=!!old.needsConfirmation||old.status==='Perlu konfirmasi segmen';
- // The monitor always resolves the next segment from route geometry and fresh
- // movement. Confirmation is not required to advance the assigned route.
- let next=old.nextIndex;
- const candidates=pts.slice(1).map((b,i)=>({next:i+1,...project(p,pts[i],b),course:leg(pts[i],b).course})).sort((a,b)=>a.distance-b.distance);
- if(!Number.isInteger(next)||next<1||next>=pts.length){
-  const best=candidates[0];next=best.next;
-  const others=candidates.filter(c=>c.next!==next&&c.distance<=best.distance+radius);
-  if(movement!=null){
-   const aligned=[best,...others].filter(c=>Math.abs(wrap(c.course-movement))<70);
-   if(aligned.length===1)next=aligned[0].next;
+ const time=Date.parse(p.timestamp),oldTime=Date.parse(old.position?.timestamp);
+ const ageMinutes=(now-time)/60000,stale=ageMinutes>(v.staleMinutes??360);
+ const legs=pts.slice(1).map((b,i)=>leg(pts[i],b));
+ const geometry=(point,next)=>project(point,pts[next-1],pts[next]);
+ const candidates=point=>legs.map((_,i)=>({next:i+1,...geometry(point,i+1)}))
+  .sort((a,b)=>a.distance-b.distance);
+ const starts=[0];
+ for(const leg of legs)starts.push(starts.at(-1)+leg.dist);
+ const freshWindow=Math.min(v.staleMinutes??360,180)*60000;
+ const recent=valid.filter(q=>time-Date.parse(q.timestamp)<=freshWindow);
+ const lastThree=recent.slice(-3);
+ const matchForward=(samples,after)=>{
+  if(samples.length!==3||samples.some(q=>!(q.speed>=minSog)))return null;
+  const matches=samples.map(q=>{
+   const [best,second]=candidates(q);
+   const limit=v.legLimits?.[best.next-1]??v.corridorNm;
+   if(best.distance>limit||best.t<0||best.t>1||second?.distance<=best.distance+radius)return null;
+   return {...best,progress:starts[best.next-1]+best.t*legs[best.next-1].dist};
+  });
+  if(matches.some(m=>!m||m.next<=after))return null;
+  return matches.slice(1).every((m,i)=>m.next>=matches[i].next&&
+   m.next-matches[i].next<=1&&m.progress-matches[i].progress>=minMovement)?matches.at(-1).next:null;
+ };
+ let next=validIndex(old.nextIndex,pts)?old.nextIndex:null;
+ let segmentReason=old.manualPending?null:old.segmentReason||null;
+ const observations=next===null?valid.filter(q=>time-Date.parse(q.timestamp)<=maxGapMs)
+  :valid.filter(q=>Date.parse(q.timestamp)>oldTime||!Number.isFinite(oldTime));
+ if(!observations.length&&next===null)observations.push(p);
+ for(const point of observations){
+  const stamp=Date.parse(point.timestamp),i=valid.indexOf(point),prior=valid[i-1];
+  const gap=prior&&stamp-Date.parse(prior.timestamp)>maxGapMs;
+  const motion=prior&&!gap?leg(prior,point):null;
+  if(next===null||segmentReason==='Beberapa segmen berdekatan'){
+   const [best,...others]=candidates(point);
+   const near=[best,...others.filter(c=>c.distance<=best.distance+radius)];
+   const continuous=prior&&!gap?near.filter(c=>geometry(prior,c.next).distance<=radius):[];
+   const chosen=near.length===1?best:continuous.length===1?continuous[0]:null;
+   next=(chosen||best).next;
+   segmentReason=chosen?null:'Beberapa segmen berdekatan';
+   continue;
   }
+  const seg=geometry(point,next),limit=v.legLimits?.[next-1]??v.corridorNm;
+  if(!old.manualPending&&seg.distance>limit){
+   const recovered=matchForward(valid.slice(Math.max(0,i-2),i+1)
+    .filter(q=>stamp-Date.parse(q.timestamp)<=freshWindow),next);
+   if(recovered){next=recovered;segmentReason=null;continue;}
+  }
+  if(gap&&seg.distance>radius){
+   segmentReason='Jeda laporan AIS terlalu panjang untuk memastikan perpindahan segmen';
+   continue;
+  }
+  if(seg.distance<=radius)segmentReason=null;
+  if(segmentReason||next>=legs.length||stale||(old.manualPending&&stamp<=oldTime))continue;
+  const outgoing=geometry(point,next+1);
+  const moved=motion&&motion.dist>=minMovement&&point.speed>=minSog;
+  const followsCurrent=moved&&Math.abs(wrap(motion.course-legs[next-1].course))<70;
+  const followsNext=moved&&Math.abs(wrap(motion.course-legs[next].course))<70;
+  const reached=leg(point,pts[next]).dist<=radius&&
+   !(moved&&Math.abs(wrap(motion.course-legs[next-1].course))>110&&!followsNext);
+  const passed=seg.t>=1&&seg.lineDistance<=limit&&followsCurrent;
+  const onOutgoing=outgoing.t>0&&outgoing.distance<=limit&&
+   (outgoing.distance+minMovement<seg.distance||seg.t>=1)&&followsNext&&
+   geometry(prior,next).distance<=limit;
+  if(reached||passed||onOutgoing)next++;
  }
- let seg=project(p,pts[next-1],pts[next]);
- const gap=old.position&&time-Date.parse(old.position.timestamp)>6*3600000;
- const reverse=movement!=null&&Math.abs(wrap(leg(pts[next-1],pts[next]).course-movement))>110;
- const targetReached=leg(p,pts[next]).dist<=radius;
- // If the report is already on the following leg in the planned direction,
- // that is positive evidence the intervening waypoint was passed. Compare
- // route geometry even when XTE is outside the alert corridor; XTE remains a
- // separate monitoring warning.
- let crossedIntoNextLeg=false;
- if(next<pts.length-1&&!gap&&!stale&&!reverse&&movement!=null){
-  const outgoing=project(p,pts[next],pts[next+1]),outCourse=leg(pts[next],pts[next+1]).course;
-  const aligned=Math.abs(wrap(outCourse-movement))<70;
-  const previousApproach=prior?project(prior,pts[next-1],pts[next]):null;
-  const crossedBetweenReports=previousApproach&&previousApproach.t<1&&outgoing.distance<=seg.distance+radius;
-  const establishedOnOutgoing=outgoing.t>=.05&&leg(p,pts[next]).dist>radius&&outgoing.distance<=seg.distance+radius;
-  crossedIntoNextLeg=aligned&&(crossedBetweenReports||establishedOnOutgoing);
+ if(!stale&&!old.manualPending&&geometry(p,next).distance>(v.legLimits?.[next-1]??v.corridorNm)){
+  const recovered=matchForward(lastThree,next);
+  if(recovered){next=recovered;segmentReason=null;}
+  else if(geometry(p,next).t>1||geometry(p,next).t<0)segmentReason||='Posisi berada di luar ujung segmen aktif';
  }
- // Advance automatically when the vessel reaches or passes the next waypoint.
- // Allow off-corridor passage; XTE remains visible as a separate route warning.
- if(!stale&&!reverse&&(time>Date.parse(old.position?.timestamp||0)||recheckingOldConfirmation)&&next<pts.length-1){
-  const reached=targetReached;
-  const aligned=movement!=null&&Math.abs(wrap(leg(pts[next-1],pts[next]).course-movement))<70;
-  const passed=(seg.t>=1&&aligned)||crossedIntoNextLeg;
-  if(reached||passed){next++;seg=project(p,pts[next-1],pts[next]);}
- }
- const limit=v.legLimits?.[next-1]??v.corridorNm,ratio=seg.distance/limit;
+ const seg=geometry(p,next),limit=v.legLimits?.[next-1]??v.corridorNm,ratio=seg.distance/limit;
+ const sameSegment=next===old.nextIndex;
  let routeStatus=ratio>=1?'Keluar rute':ratio>=0.8?'Mendekati batas':'Sesuai rute';
- if(old.routeStatus==='Keluar rute'&&ratio>=0.9)routeStatus='Keluar rute';
- if(old.routeStatus==='Mendekati batas'&&ratio>=0.7&&ratio<1)routeStatus='Mendekati batas';
- const stopped=p.speed===0;
- const arrived=next===pts.length-1&&leg(p,pts[next]).dist<=radius;
- const status=stale?'Posisi kedaluwarsa':reverse?'Arah gerak berlawanan':stopped?'Berhenti':arrived?'Tiba di waypoint akhir':routeStatus;
- const recent=valid.filter(q=>time-Date.parse(q.timestamp)<=3*3600000&&q.speed>0&&q.speed<=100);
+ if(sameSegment&&old.routeStatus==='Keluar rute'&&ratio>=0.9)routeStatus='Keluar rute';
+ if(sameSegment&&old.routeStatus==='Mendekati batas'&&ratio>=0.7&&ratio<1)routeStatus='Mendekati batas';
+
+ const movement=recent.length>=2?leg(recent.at(-2),p):null;
+ const cog=Number.isFinite(p.cog)?p.cog%360:null;
+ const derivedCog=movement?.dist>=minMovement?movement.course:null;
+ const course=legs[next-1].course;
+ const signs=lastThree.slice(1).map((point,i)=>{
+  const a=lastThree[i],motion=leg(a,point);
+  const along=(geometry(point,next).t-geometry(a,next).t)*legs[next-1].dist;
+  const angle=Math.abs(wrap(motion.course-course));
+  if(along>=minMovement&&angle<70)return 1;
+  if(along<=-minMovement&&angle>110)return -1;
+  return 0;
+ });
+ const stopped=p.speed===0,arrived=next===legs.length&&leg(p,pts[next]).dist<=radius;
+ const reason=stale?'Laporan AIS melewati batas umur':
+  !Number.isFinite(p.speed)?'SOG tidak tersedia':p.speed<minSog?'SOG di bawah 0,5 kn':
+  segmentReason||(!arrived&&(lastThree.length<3?'Perlu tiga laporan AIS terbaru':
+   lastThree.some(q=>!(q.speed>=minSog))?'SOG laporan sebelumnya terlalu rendah atau kosong':
+   !signs[0]||signs[0]!==signs[1]?'Progres AIS belum konsisten':null))||null;
+ const reverse=!reason&&signs.length===2&&signs.every(sign=>sign===-1);
+ const status=reason?'Arah belum terkonfirmasi':reverse?'Bergerak berlawanan':arrived?'Tiba di waypoint akhir':'Searah rute';
+ const speedReports=valid.filter(q=>time-Date.parse(q.timestamp)<=3*3600000&&q.speed>0&&q.speed<=100);
  const sameReport=old.position?.timestamp===p.timestamp;
- const cachedSpeed=sameReport&&Number.isFinite(old.speed)?old.speed:null;
- const speed=!stale&&!stopped&&Number.isFinite(p.speed)&&p.speed>0&&recent.length>=2?recent.reduce((s,q)=>s+q.speed,0)/recent.length:(!stale&&!stopped&&p.speed>0?cachedSpeed:null);
+ const speed=!stale&&p.speed>=minSog?(speedReports.length>=2
+  ?speedReports.reduce((sum,q)=>sum+q.speed,0)/speedReports.length
+  :sameReport&&Number.isFinite(old.speed)?old.speed:null):null;
  let distance=leg(p,pts[next]).dist;
  const eta=pts.slice(next).map((wp,i)=>{
-  if(i)distance+=leg(pts[next+i-1],wp).dist;
-  const usable=!stale&&!reverse;
+  if(i)distance+=legs[next+i-1].dist;
+  const usable=!stale&&!reverse&&!segmentReason;
   return {name:wp.name,index:next+i,distanceNm:distance,planned:usable?new Date(time+distance/v.plannedSpeed*3600000).toISOString():null,actual:usable&&speed?new Date(time+distance/speed*3600000).toISOString():null};
  });
- return {nextIndex:next,position:p,ageMinutes,stale,needsConfirmation:false,reverse,stopped,arrived,status,routeStatus,xteNm:seg.xte,deviationNm:seg.distance,limitNm:limit,speed,speedSamples:recent.length>=2?recent.length:(sameReport?old.speedSamples||recent.length:recent.length),courseOverGround:movement,eta,requiresRejoin:routeStatus==='Keluar rute',manualPending:false};
+ return {nextIndex:next,position:p,ageMinutes,stale,needsConfirmation:!!segmentReason,segmentReason,
+  directionSamples:lastThree,directionReason:reason,reverse,stopped,arrived,status,routeStatus,xteNm:seg.xte,deviationNm:seg.distance,
+  limitNm:limit,speed,speedSamples:speedReports.length>=2?speedReports.length:
+  (sameReport?old.speedSamples||speedReports.length:speedReports.length),routeCourse:course,
+  courseOverGround:cog??derivedCog,cogSource:cog!==null?'ais':derivedCog!==null?'derived':null,
+  eta,requiresRejoin:routeStatus==='Keluar rute',manualPending:!!old.manualPending&&sameSegment};
 }

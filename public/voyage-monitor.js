@@ -1,11 +1,14 @@
 import {mountWeatherETA} from './weather-eta-ui.js?v=playback-2';
-import {evaluate} from './voyage-core.js?v=2';
+import {evaluate} from './voyage-core.js?v=3';
 const records=new Map(),fleet=new Map();
 let canEdit=false,canAssign=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
 const $=s=>document.querySelector(s),node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const wib=x=>x?fmt.format(new Date(x))+' WIB':'Tidak tersedia';
-const nm=x=>Number.isFinite(x)?x.toFixed(2)+' NM':'—';
+const distanceFormat=new Intl.NumberFormat('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2});
+const nm=x=>Number.isFinite(x)?distanceFormat.format(x)+' NM':'—';
+const degrees=x=>Number.isFinite(x)?Math.round(x)%360+'°':'—';
+const cogLabel=p=>p.cogSource==='derived'?'COG dari jejak AIS':'COG AIS';
 const button=(t,fn)=>{const b=node('button',t);b.type='button';b.onclick=fn;return b;};
 const dialog=node('dialog');dialog.id='voyage-dialog';dialog.className='voyage-dialog';
 const head=node('header'),title=node('strong','Monitoring Voyage PML'),close=button('×',()=>dialog.close());close.setAttribute('aria-label','Tutup monitoring voyage');head.append(title,close);
@@ -20,29 +23,90 @@ async function load(){
 }
 function view(id){
  const v=records.get(id);if(!v||v.state!=='active')return null;
- const track=reports(id),p=track.length?evaluate(v,track):v.progress;
- if(!p?.position)return v;
- const ageMinutes=Math.max(0,(Date.now()-Date.parse(p.position.timestamp))/60000),stale=ageMinutes>v.staleMinutes;
- return {...v,progress:{...p,ageMinutes,stale,status:stale?'Posisi kedaluwarsa':p.status,eta:(p.eta||[]).map(x=>stale?{...x,actual:null,planned:null}:x)}};
+ return {...v,progress:evaluate(v,reports(id))};
 }
 function draw(){
  if(!map)return;group ||= L.layerGroup().addTo(map);group.clearLayers();
  const v=view(activeId),p=v?.progress;if(!p?.position||!Number.isInteger(p.nextIndex))return;
  const pts=v.route.points,xy=ps=>ps.map(q=>[q.lat,q.lon]);
+ const from=pts[p.nextIndex-1],to=pts[p.nextIndex];
  const line=(ps,opt)=>{if(ps.length>=2)L.polyline(xy(ps),{interactive:false,...opt}).addTo(group);};
- line(pts.slice(0,p.nextIndex),{color:'#64748b',opacity:0.4,weight:3});
- line(pts.slice(p.nextIndex-1),{color:'#2563eb',opacity:0.8,weight:3});
- if(!p.needsConfirmation)line([p.position,pts[p.nextIndex]],{color:p.routeStatus==='Keluar rute'?'#dc2626':'#0891b2',dashArray:'5 7',weight:2});
- L.circleMarker(xy([pts[p.nextIndex]])[0],{radius:6,color:'#0891b2',fillOpacity:0.7,interactive:false}).addTo(group);
+ line(pts.slice(0,p.nextIndex),{color:'#64748b',opacity:0.45,weight:3});
+ line(pts.slice(p.nextIndex-1),{color:'#2563eb',opacity:0.75,weight:3});
+ line([from,to],{color:'#fff',weight:9});
+ line([from,to],{color:p.needsConfirmation?'#a16207':'#0369a1',dashArray:p.needsConfirmation?'7 4':null,weight:5});
+ if(!p.needsConfirmation)line([p.position,to],{color:p.routeStatus==='Keluar rute'?'#dc2626':'#0891b2',dashArray:'5 7',weight:2});
+ L.circleMarker([to.lat,to.lon],{radius:6,color:'#0891b2',fillOpacity:0.7,interactive:false}).addTo(group);
+ const arrow=(at,course,label,type)=>{
+  if(!Number.isFinite(course))return;
+  const icon=node('span'),pointer=node('span','▲'),caption=node('span',label+' '+degrees(course));
+  pointer.style.transform='rotate('+course+'deg)';icon.append(pointer,caption);
+  L.marker(at,{interactive:false,keyboard:false,icon:L.divIcon({className:'voyage-arrow voyage-arrow-'+type,
+   html:icon,iconSize:[20,20],iconAnchor:[10,10]})}).addTo(group);
+ };
+ const midpoint=map.unproject(map.project([from.lat,from.lon]).add(map.project([to.lat,to.lon])).divideBy(2));
+ arrow(midpoint,p.routeCourse,p.needsConfirmation?'Rute tentatif':'Rute','route');
+ arrow([p.position.lat,p.position.lon],p.courseOverGround,cogLabel(p),'cog');
+}
+function focusSegment(id){
+ const v=view(id),p=v?.progress;
+ if(!p?.position||!p.nextIndex)return;
+ if(dialog.open)dialog.close();
+ if(activeId!==id)selectedDetail=null;
+ activeId=id;draw();
+ const [a,b]=v.route.points.slice(p.nextIndex-1,p.nextIndex+1);
+ map.fitBounds([[a.lat,a.lon],[b.lat,b.lon],[p.position.lat,p.position.lon]],{padding:[35,45],maxZoom:14});
+}
+function positionCard(id,v,p){
+ const card=node('section');card.className='voyage-position-card';
+ const tentative=p.needsConfirmation?' (tentatif)':'';
+ const waypoint=v.route.points[p.nextIndex]?.name||'—';
+ const status=node('strong',p.status);status.className='voyage-position-status';
+ const metrics=node('dl');
+ for(const [label,value] of [
+  ['Waypoint berikutnya'+tentative,waypoint],
+  ['Jarak langsung ke waypoint',nm(p.eta?.[0]?.distanceNm)],
+  ['XTE'+tentative,nm(Number.isFinite(p.xteNm)?Math.abs(p.xteNm):null)],
+  ['Arah rute / '+cogLabel(p),degrees(p.routeCourse)+' / '+degrees(p.courseOverGround)],
+ ]){
+  const entry=node('div');entry.append(node('dt',label),node('dd',value));metrics.append(entry);
+ }
+ card.append(status);
+ if(p.directionReason)card.append(node('div',p.directionReason));
+ card.append(node('small',p.routeStatus+' · Laporan AIS '+wib(p.position.timestamp)+' · '+Math.floor(p.ageMinutes)+' menit lalu'),metrics);
+ const actions=node('div');actions.className='voyage-actions';
+ actions.append(button('Lihat Segmen',()=>focusSegment(id)));
+ if(canEdit)actions.append(button('Koreksi Segmen',async()=>{
+  if(!dialog.open||dialogId!==id)await open(id);
+  if(dialog.open&&dialogId===id)correctSegment(id);
+ }));
+ card.append(actions);return card;
+}
+function correctSegment(id){
+ const v=view(id);if(!canEdit||!v)return;
+ disposeWeather?.();disposeWeather=null;
+ body.replaceChildren();
+ body.append(button('Kembali ke voyage',()=>render(id)),node('h3','Koreksi Segmen'));
+ const form=node('form');form.className='voyage-manual';
+ const select=field(form,'Segmen aktif menuju waypoint berikutnya','select');
+ const points=v.route.points;
+ for(let next=1;next<points.length;next++){
+  const option=node('option',next+'. '+points[next-1].name+' → '+points[next].name);
+  option.value=next;select.append(option);
+ }
+ select.value=v.progress?.nextIndex??1;
+ const save=node('button','Simpan koreksi');save.type='submit';form.append(save);
+ form.onsubmit=async e=>{e.preventDefault();try{
+  await mutate(id,'manual',{nextIndex:Number(select.value),track:reports(id)});
+ }catch{}};
+ body.append(form);
 }
 function mini(){
  if(!selectedDetail||selectedDetail.hidden)return;
  selectedDetail.querySelector('.voyage-mini')?.remove();
  const box=node('section');box.className='voyage-mini';const v=view(activeId),p=v?.progress;
  if(v&&p?.position){
-  box.append(node('small','Monitoring posisi terbaru'),node('strong',p.status),node('div','Next: '+(v.route.points[p.nextIndex]?.name||'Perlu konfirmasi')),
-   node('div',nm(p.eta?.[0]?.distanceNm)+' · XTE '+nm(p.deviationNm)),
-   node('div','ETA aktual: '+wib(p.eta?.[0]?.actual)),node('small',Math.floor(p.ageMinutes)+' menit sejak laporan'));
+  box.append(positionCard(activeId,v,p),node('div','ETA aktual '+wib(p.eta?.[0]?.actual)));
  }else box.append(node('small',v?'Menunggu posisi CLS':'Belum ada voyage aktif'));
  box.append(button(v?'Voyage · ETA semua WP':'Voyage · riwayat',()=>open(activeId)));
  const heading=selectedDetail.querySelector('.fleet-detail-heading');if(heading)heading.after(box);else selectedDetail.append(box);
@@ -77,7 +141,7 @@ function config(id){
  form.onsubmit=async e=>{e.preventDefault();try{await mutate(id,old?.state==='active'?'replace':'start',{config:{route:routeSelect.value==='auto'?auto:routes[+routeSelect.value],direction:direction.value,plannedSpeed:+speed.value,corridorNm:+corridor.value,radiusNm:+radius.value,staleMinutes:+stale.value,departure:new Date(departure.value+':00+07:00').toISOString(),targetArrival:target.value?new Date(target.value+':00+07:00').toISOString():null},track:reports(id)});}catch{}};
  body.append(form,node('p','Snapshot waypoint disimpan untuk voyage ini. Batas rute adalah pengaturan monitoring, bukan jaminan keselamatan navigasi.'));
 }
-function reports(id){return (fleet.get(id)?.track||[]).slice(-200).map(p=>({lat:p.lat,lon:p.lon,speed:p.speed??null,timestamp:p.timestamp}));}
+function reports(id){return (fleet.get(id)?.track||[]).slice(-200).map(p=>({lat:p.lat,lon:p.lon,speed:p.speed??null,cog:p.cog??null,timestamp:p.timestamp}));}
 function render(id){
  disposeWeather?.();disposeWeather=null;body.replaceChildren();const v=view(id),raw=records.get(id);title.textContent=(fleet.get(id)?.name||'Kapal '+id)+' · Voyage';
  if(!v){if(raw)body.append(node('p',raw.state==='completed'?'Voyage selesai':'Voyage dibatalkan'));if(canAssign)body.append(button('Tugaskan passage plan',()=>config(id)));body.append(button('Riwayat penugasan',()=>showHistory(id)));return;}
@@ -86,12 +150,12 @@ function render(id){
  body.append(node('h3',v.route.title),node('p',v.duplicatesRemoved? v.duplicatesRemoved+' waypoint duplikat berurutan digabung dalam snapshot monitoring.':''),node('p','Snapshot '+wib(v.route.snapshotAt)+' · '+(v.direction==='reverse'?'Arah terbalik':'Arah sesuai rute')),
  node('p','Berangkat '+wib(v.departure)+' · Target '+wib(v.targetArrival)));
  if(p?.position){
-  body.append(node('strong',p.status),node('p',p.routeStatus+' · XTE '+nm(p.deviationNm)+' / batas '+nm(p.limitNm)),node('p','Laporan '+wib(p.position.timestamp)+' · '+Math.floor(p.ageMinutes)+' menit lalu'),
+  body.append(positionCard(id,v,p),node('p','Batas koridor segmen '+nm(p.limitNm)),
    node('p','Kecepatan rencana '+v.plannedSpeed+' kn · Aktual '+(p.speed==null?'Tidak tersedia (perlu ≥2 laporan bergerak dalam 3 jam)':p.speed.toFixed(2)+' kn · '+p.speedSamples+' laporan')));
   const table=node('table');const h=node('tr');['Waypoint','Sisa NM','ETA rencana','ETA aktual'].forEach(t=>h.append(node('th',t)));table.append(h);
   for(const x of p.eta||[]){const tr=node('tr');[x.name,x.distanceNm.toFixed(2),wib(x.planned),wib(x.actual)].forEach(t=>tr.append(node('td',t)));table.append(tr);}body.append(table);
   if(p.requiresRejoin)body.append(node('p','ETA bersyarat: konfirmasi jalur kembali ke passage plan diperlukan.'));
-  if(p.stopped)body.append(node('p','Kapal 0 knot. ETA rencana mengasumsikan kembali bergerak dengan kecepatan rencana.'));
+  if(p.stopped&&p.eta?.[0]?.planned)body.append(node('p','ETA rencana mengasumsikan kapal kembali bergerak dengan kecepatan rencana.'));
  }else body.append(node('p','Belum ada posisi. Muat posisi kapal melalui Fleet Tracking.'));
  body.append(button('Riwayat penugasan',()=>showHistory(id)));
  if(canAssign||canEdit){

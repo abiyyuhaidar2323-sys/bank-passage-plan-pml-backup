@@ -43,17 +43,21 @@ export async function POST(req:Request){
   else if(action==='weather'){const c=input.weatherConfig;if(!c||!['loaded','ballast'].includes(c.condition)||!number(c.draft,.1,6))throw Error('Profil cuaca tidak valid.');v.weatherConfig={condition:c.condition,draft:c.draft,model:'pandu-v2-hourly'};}
   else if(action==='manual'){
    if(!Number.isInteger(input.nextIndex)||input.nextIndex<1||input.nextIndex>=v.route.points.length)throw Error('Waypoint tidak valid.');
-   v.progress={...v.progress,nextIndex:input.nextIndex,needsConfirmation:false,manualPending:true};
+   v.progress={...v.progress,nextIndex:input.nextIndex,needsConfirmation:false,segmentReason:null,manualPending:true};
   }else if(action!=='progress')throw Error('Aksi tidak valid.');
  }
  if(v.state==='active'){
   const track=input.track??(v.progress.position?[v.progress.position]:[]);
   if(!Array.isArray(track)||track.length>200)throw Error('Laporan posisi tidak valid.');
-  const clean=track.map((p:any)=>{if(!number(p.lat,-85,85)||!number(p.lon,-180,180)||!Number.isFinite(Date.parse(p.timestamp))||Date.parse(p.timestamp)>Date.now()+60000||(p.speed!==null&&!number(p.speed,0,100)))throw Error('Laporan posisi tidak valid.');return {lat:p.lat,lon:p.lon,timestamp:p.timestamp,speed:p.speed};});
+  const clean=track.map((p:any)=>{if(!number(p.lat,-85,85)||!number(p.lon,-180,180)||!Number.isFinite(Date.parse(p.timestamp))||Date.parse(p.timestamp)>Date.now()+60000||(p.speed!==null&&!number(p.speed,0,100)))throw Error('Laporan posisi tidak valid.');return {lat:p.lat,lon:p.lon,timestamp:p.timestamp,speed:p.speed,cog:number(p.cog,0,360)?p.cog:null};});
   const latestTrackTime=clean.length?Math.max(...clean.map((p:any)=>Date.parse(p.timestamp))):0;
-  const needsAutoRecheck=v.progress.needsConfirmation||v.progress.status==='Perlu konfirmasi segmen';
-  if(action==='progress'&&v.progress.position&&latestTrackTime<=Date.parse(v.progress.position.timestamp)&&!needsAutoRecheck)return json({voyage:{...v,revision:rev}});
-  if(clean.length)v.progress=evaluate(v,clean);
+  if(clean.length){
+   const previous=v.progress,next=evaluate(v,clean);
+   if(action==='progress'&&previous.position&&latestTrackTime<=Date.parse(previous.position.timestamp)&&
+    previous.directionSamples?.length>=next.directionSamples?.length&&previous.nextIndex===next.nextIndex&&
+    previous.position.cog===next.position.cog&&!previous.needsConfirmation)return json({voyage:{...v,revision:rev}});
+   v.progress=next;
+  }
  }
  const payload=JSON.stringify(v);
  const write=rev===0?db.prepare('INSERT OR IGNORE INTO voyages(vessel_id,payload,revision,updated_at,updated_by) VALUES(?,?,1,?,?)').bind(id,payload,now,'public'):db.prepare('UPDATE voyages SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE vessel_id=? AND revision=?').bind(payload,now,'public',id,rev);

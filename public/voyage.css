@@ -10,3 +10,27 @@
 .weather-sim-button{font:600 11px system-ui;padding:6px 9px;border:1px solid #b9cbe9;background:#eef4ff;color:#193da0;border-radius:7px;cursor:pointer;align-self:start;width:fit-content;margin-top:5px}#simulation-dialog{position:absolute;top:160px;bottom:80px;left:10px;right:auto;margin:0;z-index:1100;width:min(460px,calc(100% - 20px));height:auto;max-height:650px;box-sizing:border-box}#simulation-dialog header{top:-12px}#simulation-dialog header>div{display:flex;gap:4px}#simulation-dialog.simulation-minimized{bottom:auto;height:auto;width:min(290px,calc(100% - 20px))}#simulation-dialog .voyage-grid>label:first-child,#simulation-dialog .voyage-grid>label:nth-child(2),#simulation-dialog .voyage-grid>label:nth-child(3){grid-column:1/-1}.simulation-coverage{color:#49617a}.simulation-inspector{border:1px solid #d8c8f4;border-radius:8px;padding:7px;margin:8px 0;background:#fbf8ff}.simulation-inspector>button{margin:3px 4px 3px 0}.simulation-marker{color:#9333ea;font-size:25px;text-shadow:0 0 3px white,0 0 5px white;background:transparent}.simulation-label{border:1px solid #a855f7!important;color:#6b21a8;font:600 10px system-ui;background:#fff!important}.simulation-inspector small{font-size:10px;color:#52657c}
 
 #simulation-dialog.simulation-expanded:not(.simulation-minimized){position:fixed;inset:12px;width:auto;max-width:none;height:auto;max-height:none;margin:0;z-index:10000} .simulation-expanded .voyage-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.simulation-summary{background:#edf5ff;border:1px solid #c4d9ea;border-radius:8px;padding:10px;margin:12px 0}.simulation-summary small{display:block;margin-top:6px}@media(max-width:650px){.simulation-expanded .voyage-grid{grid-template-columns:1fr 1fr}}
+
+.voyage-position-card {
+  padding: 10px;
+  border: 1px solid #c4d9ea;
+  border-radius: 9px;
+  background: #f8fbff;
+  color: #183650;
+  font: 14px/1.35 system-ui;
+}
+.voyage-position-card small { display: block; margin-top: 4px; color: #465f76; font-size: 12px; }
+.voyage-position-card .voyage-position-status { display: block; font-size: 15px; color: #075985; }
+.voyage-position-card dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 10px; margin: 8px 0; }
+.voyage-position-card dt { font-size: 12px; color: #465f76; }
+.voyage-position-card dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.voyage-position-card .voyage-actions { margin: 0; }
+.voyage-position-card .voyage-actions button { min-height: 36px !important; font-size: 12px !important; }
+.voyage-arrow { pointer-events: none; color: #075985; }
+.voyage-arrow-cog { color: #9a3412; }
+.voyage-arrow > span { display: flex; align-items: center; gap: 4px; }
+.voyage-arrow > span > span:first-child { flex: 0 0 20px; font: bold 20px/20px system-ui; text-align: center; text-shadow: 0 0 3px white, 0 0 4px white; }
+.voyage-arrow > span > span:last-child { padding: 1px 4px; border-radius: 4px; background: #fff; font: bold 11px/1.4 system-ui; white-space: nowrap; }
+@media (pointer: coarse) {
+  .voyage-position-card .voyage-actions button { min-height: 44px !important; }
+}

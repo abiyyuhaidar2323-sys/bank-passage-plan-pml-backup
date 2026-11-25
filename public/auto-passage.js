@@ -1,10 +1,9 @@
-import {coordinate, planPassage, readCoverage, routePosition} from './auto-passage-core.js';
-import {assessWeather} from './auto-passage-weather.js';
+import {coordinate, planPassage, routePosition} from './auto-passage-core.js?v=2';
+import {assessWeather} from './auto-passage-weather.js?v=2';
 
 const get = id => document.getElementById(id);
 const wib = new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'});
 const localTime = ms => wib.format(ms) + ' WIB';
-const inputTime = ms => new Date(ms + 7 * 3600000).toISOString().slice(0,16);
 const routeCoordinateKey = point => point.lat + ',' + point.lon;
 const reviewColor = '#a76200';
 
@@ -61,22 +60,108 @@ export function mountAutoPassage(adapter) {
   const dialog = get('auto-passage'), form = get('auto-passage-form'), fields = form.elements;
   const results = get('auto-results'), choice = get('auto-choice'), status = get('auto-status');
   const progress = get('auto-progress'), play = get('auto-play'), scrub = get('auto-scrub');
-  const save = get('auto-save'), saveStatus = get('auto-save-status'), chartFile = get('auto-chart-file');
-  let chart, ports = new Map(), controller, candidates = [], current, profile, mode;
-  let preview, layers, ship, drawFrame, playFrame, fileRevision = 0;
+  const save = get('auto-save'), saveStatus = get('auto-save-status');
+  const pickHint = get('auto-pick-hint'), pickMapElement = get('auto-pick-map');
+  const pickButtons = {from:get('auto-pick-from'),to:get('auto-pick-to')};
+  const pins = new Map();
+  let ports = new Map(), controller, candidates = [], current, profile;
+  let picker, pickMarkers, endpointMarkers, selecting, preview, layers, ship, drawFrame, playFrame;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  fields.departure.value = inputTime(Date.now());
 
   function refreshPorts() {
-    const locations = [...bankPorts(adapter.routes()),...(chart?.ports || []).map(p => ({...p,label:p.name}))];
+    const locations = bankPorts(adapter.routes());
     ports = new Map(locations.filter(p => p.label).map(p => [p.label + '|' + routeCoordinateKey(p),p]));
     const entries = [...ports.entries()].sort((a,b) => a[1].label.localeCompare(b[1].label,'id'));
-    for (const selector of [fields.from,fields.to]) {
+    for (const [name,selector] of [['from',fields.from],['to',fields.to]]) {
       const previous = selector.value;
-      selector.replaceChildren(new Option('Pilih lokasi',''),...entries.map(([key,p]) =>
+      selector.replaceChildren(new Option('Pilih pelabuhan atau jetty',''),...entries.map(([key,p]) =>
         new Option(p.label + ' · ' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4),key)));
-      if (ports.has(previous)) selector.value = previous;
+      if (pins.has(name)) {
+        const pin = pins.get(name);
+        selector.add(new Option(pin.label,pin.key));
+      }
+      if (ports.has(previous) || pins.get(name)?.key === previous) selector.value = previous;
     }
+  }
+
+  function activePoint(name) {
+    const key = fields[name].value, pin = pins.get(name);
+    return ports.get(key) || (pin?.key === key ? pin : null);
+  }
+
+  function setPicker(name) {
+    selecting = name;
+    pickMapElement.classList.toggle('is-picking',Boolean(name));
+    for (const [side,button] of Object.entries(pickButtons)) {
+      button.setAttribute('aria-pressed',String(side === name));
+    }
+    pickHint.textContent = name ? 'Klik titik ' + (name === 'from' ? 'awal' : 'akhir') +
+      ' di peta. Titik biru terhubung ke lokasi di Bank PML.' :
+      'Pilih pelabuhan dari daftar atau tentukan titik di peta.';
+  }
+
+  function showEndpoints(focus) {
+    endpointMarkers.clearLayers();
+    const locations = [];
+    for (const [side,label] of [['from','A'],['to','B']]) {
+      const point = activePoint(side);
+      if (!point) continue;
+      locations.push([point.lat,point.lon]);
+      L.marker([point.lat,point.lon],{interactive:false,
+        icon:L.divIcon({className:'auto-endpoint ' + side,html:label,iconSize:[23,23],iconAnchor:[11,11]})})
+        .addTo(endpointMarkers);
+    }
+    if (!focus || !locations.length) return;
+    if (locations.length === 1) picker.setView(locations[0],Math.max(picker.getZoom(),11));
+    else picker.fitBounds(locations,{padding:[24,24],maxZoom:12});
+  }
+
+  function pickPoint(point, key) {
+    if (!selecting || controller || !coordinate(point)) return;
+    const side = selecting;
+    if (!key) {
+      const label = 'Titik ' + (side === 'from' ? 'awal' : 'akhir') + ' · ' +
+        point.lat.toFixed(5) + ', ' + point.lon.toFixed(5);
+      key = 'pin-' + side;
+      fields[side].querySelector('option[value="' + key + '"]')?.remove();
+      fields[side].add(new Option(label,key));
+      pins.set(side,{...point,label,key});
+    }
+    fields[side].value = key;
+    invalidate();
+    showEndpoints(false);
+    setPicker(side === 'from' && !activePoint('to') ? 'to' : null);
+    if (!selecting) pickHint.textContent = activePoint(side).label + ' dipilih.';
+  }
+
+  function addBasemap(target) {
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(target);
+  }
+
+  function showPickerMap() {
+    if (!picker) {
+      picker = L.map(pickMapElement).setView([-3,117],5);
+      addBasemap(picker);
+      pickMarkers = L.layerGroup().addTo(picker);
+      endpointMarkers = L.layerGroup().addTo(picker);
+      picker.on('click',event => pickPoint({lat:event.latlng.lat,lon:event.latlng.lng}));
+    }
+    picker.invalidateSize(false);
+    pickMarkers.clearLayers();
+    const seen = new Set();
+    for (const [key,point] of ports) {
+      const coords = routeCoordinateKey(point);
+      if (seen.has(coords)) continue;
+      seen.add(coords);
+      const tip = document.createElement('span');
+      tip.textContent = point.label;
+      L.circleMarker([point.lat,point.lon],{radius:4,color:'#fff',weight:1,
+        fillColor:'#2457d6',fillOpacity:1,bubblingMouseEvents:false})
+        .bindTooltip(tip).on('click',() => pickPoint(point,key)).addTo(pickMarkers);
+    }
+    showEndpoints(false);
   }
 
   function stopPreview() {
@@ -97,7 +182,7 @@ export function mountAutoPassage(adapter) {
 
   function setBusy(busy) {
     for (const element of form.elements) {
-      if (element.matches('input, select, button[type=submit]')) element.disabled = busy;
+      if (element.matches('input, select, button[type=submit], #auto-pick-from, #auto-pick-to')) element.disabled = busy;
     }
     progress.hidden = !busy;
     get('auto-cancel').hidden = !busy;
@@ -106,9 +191,7 @@ export function mountAutoPassage(adapter) {
   function ensureMap() {
     if (!preview) {
       preview = L.map('auto-passage-map',{attributionControl:true});
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-        maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }).addTo(preview);
+      addBasemap(preview);
       layers = L.layerGroup().addTo(preview);
     }
     preview.invalidateSize(false);
@@ -170,6 +253,8 @@ export function mountAutoPassage(adapter) {
 
   function showResults() {
     results.hidden = false;
+    get('auto-eta-basis').textContent = 'ETA memakai pengaturan voyage PML · ' + profile.speed +
+      ' kn · berangkat ' + localTime(profile.departure) + '.';
     choice.replaceChildren(...candidates.map((candidate,index) =>
       new Option('Kandidat ' + (index+1) + ' · ' + resultStatus(candidate),index)));
     makeTable(get('auto-summary'),['Rute','Jarak','ETA','Angin maks.','Gelombang maks.','Arus maks.','Status'],
@@ -185,48 +270,32 @@ export function mountAutoPassage(adapter) {
   get('auto-passage-open').addEventListener('click',() => {
     refreshPorts();
     dialog.showModal();
+    showPickerMap();
     if (preview && current) preview.invalidateSize(false);
   });
   get('auto-passage-close').addEventListener('click',() => dialog.close());
   get('auto-cancel').addEventListener('click',() => controller?.abort());
   dialog.addEventListener('close',() => { controller?.abort(); stopPreview(); });
-  form.addEventListener('input',event => { if (event.target !== chartFile) invalidate(); });
-  fields.mode.addEventListener('change',() => {
-    fields.waterLevel.required = fields.mode.value === 'new';
-    if (fields.mode.value === 'new' && !chart?.index.size) get('auto-coverage').open = true;
-  });
-  chartFile.addEventListener('change',async () => {
+  form.addEventListener('input',event => {
     invalidate();
-    const id = ++fileRevision, file = chartFile.files[0], message = get('auto-chart-status');
-    chart = null;
-    refreshPorts();
-    if (!file) { message.textContent = 'Belum ada cakupan chart yang dimuat.'; return; }
-    get('auto-generate').disabled = true;
-    try {
-      if (file.size > 6 * 1024 * 1024) throw Error('Ukuran maksimum 6 MB.');
-      const imported = readCoverage(JSON.parse(await file.text()));
-      if (id !== fileRevision) return;
-      chart = imported;
-      message.textContent = [chart.source,chart.edition,chart.datum,chart.index.size + ' sel',
-        chart.verified.size + ' segmen Bank','berlaku hingga ' + chart.validThrough + ' UTC'].join(' · ');
-      refreshPorts();
-    } catch (error) {
-      if (id === fileRevision) message.textContent = 'File belum dapat dimuat. ' + error.message;
-    } finally {
-      if (id === fileRevision) get('auto-generate').disabled = false;
+    if (event.target === fields.from || event.target === fields.to) {
+      setPicker(null);
+      showEndpoints(true);
     }
   });
+  for (const [name,button] of Object.entries(pickButtons)) {
+    button.addEventListener('click',() => {
+      setPicker(selecting === name ? null : name);
+      if (selecting) pickMapElement.scrollIntoView({block:'nearest'});
+    });
+  }
 
   form.addEventListener('submit',async event => {
     event.preventDefault();
     if (controller) return;
     invalidate();
-    mode = fields.mode.value;
-    const number = name => fields[name].valueAsNumber;
-    profile = Object.fromEntries(['tug','barge','speed','speedLimit','minimumUKC','allowance',
-      'width','wind','wave','current'].map(name => [name,number(name)]));
-    profile.waterLevel = fields.waterLevel.value === '' ? null : number('waterLevel');
-    profile.departure = Date.parse(fields.departure.value + '+07:00');
+    setPicker(null);
+    profile = {...adapter.etaSettings(),tug:fields.tug.valueAsNumber,barge:fields.barge.valueAsNumber};
     controller = new AbortController();
     const {signal} = controller;
     setBusy(true);
@@ -235,8 +304,8 @@ export function mountAutoPassage(adapter) {
     try {
       await new Promise(resolve => setTimeout(resolve,0));
       signal.throwIfAborted();
-      const paths = planPassage({mode,profile,chart,routes:adapter.routes(),
-        from:ports.get(fields.from.value),to:ports.get(fields.to.value)});
+      const paths = planPassage({mode:'draft',profile,routes:adapter.routes(),
+        from:activePoint('from'),to:activePoint('to')});
       status.textContent = 'Memeriksa cuaca PML sepanjang kandidat…';
       candidates = await assessWeather(paths,profile,signal,(done,total) => {
         progress.max = total;
@@ -282,8 +351,8 @@ export function mountAutoPassage(adapter) {
   save.addEventListener('click',() => {
     if (!current || current.blocked) return;
     try {
-      const from = ports.get(fields.from.value).label, to = ports.get(fields.to.value).label;
-      adapter.save({from,to,candidate:current,profile,mode,chart});
+      const from = activePoint('from').label, to = activePoint('to').label;
+      adapter.save({from,to,candidate:current,profile,mode:'draft'});
       dialog.close();
     } catch (error) {
       saveStatus.textContent = error.message;

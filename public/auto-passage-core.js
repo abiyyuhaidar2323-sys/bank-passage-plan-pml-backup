@@ -203,7 +203,7 @@ function graphBuilder() {
   return {nodes,graph,add,link};
 }
 
-function bankGraph(routes, chart, profile) {
+function bankGraph(routes, chart, profile, draft = false) {
   const built = graphBuilder();
   for (const route of routes) {
     if (route.archived || route.autoPassage || route.local) continue;
@@ -213,8 +213,8 @@ function bankGraph(routes, chart, profile) {
       if (!coordinate(from) || !coordinate(to) || same(from,to) || Math.abs(from.lon-to.lon) >= 180) continue;
       const evidence = JSON.stringify([String(route.id),edgeKey(from,to)]);
       const verified = chart?.expires > profile.departure && chart.verified.has(evidence);
-      if ((!routeValidated && !verified) || assessLeg(chart,profile,from,to,profile.departure).blocked) continue;
-      built.link(built.add(pointKey(from),from),built.add(pointKey(to),to),routeValidated ? Infinity : chart.expires);
+      if ((!draft && !routeValidated && !verified) || assessLeg(chart,profile,from,to,profile.departure).blocked) continue;
+      built.link(built.add(pointKey(from),from),built.add(pointKey(to),to),routeValidated || draft ? Infinity : chart.expires);
     }
   }
   return built;
@@ -282,7 +282,10 @@ function describe(path, profile, chart, mode) {
 }
 
 export function planPassage({mode,routes,chart,profile,from,to}) {
-  if (!validProfile(profile)) throw Error('Periksa draft, UKC, speed, jam berangkat, dan batas operasi.');
+  const draft = mode === 'draft';
+  const basicProfile = positive(profile.tug) && positive(profile.barge) && positive(profile.speed) &&
+    profile.speed <= 60 && Number.isFinite(profile.departure);
+  if (draft ? !basicProfile : !validProfile(profile)) throw Error('Periksa draft dan pengaturan ETA.');
   if (!coordinate(from) || !coordinate(to) || same(from,to) || Math.abs(from.lon-to.lon) >= 180) {
     throw Error('Pilih asal dan tujuan berbeda dalam cakupan yang sama.');
   }
@@ -290,12 +293,12 @@ export function planPassage({mode,routes,chart,profile,from,to}) {
     throw Error('Muat cakupan chart resmi yang berlaku untuk Cari Rute Baru.');
   }
   if (mode === 'new' && profile.waterLevel === null) throw Error('Isi elevasi air minimum terhadap datum chart.');
-  const built = mode === 'bank' ? bankGraph(routes,chart,profile) : chartGraph(chart,profile,from,to);
+  const built = mode === 'new' ? chartGraph(chart,profile,from,to) : bankGraph(routes,chart,profile,draft);
   if (mode === 'bank' && !built.graph.size) {
     throw Error('Belum ada segmen Bank PML yang lolos validasi dan pemeriksaan chart. Muat referensi validasi yang sesuai.');
   }
   const candidates = [], seen = new Set(), penalty = new Map();
-  const start = mode === 'bank' ? pointKey(from) : 'from', destination = mode === 'bank' ? pointKey(to) : 'to';
+  const start = mode === 'new' ? 'from' : pointKey(from), destination = mode === 'new' ? 'to' : pointKey(to);
   for (let attempt = 0; attempt < 5 && candidates.length < 3; attempt++) {
     const keys = shortest(built.graph,start,destination,penalty);
     if (!keys) break;
@@ -315,9 +318,11 @@ export function planPassage({mode,routes,chart,profile,from,to}) {
     if (!plan) continue;
     if (mode === 'bank' && plan.legs.some((leg,index) => !built.graph.get(keys[index])?.some(
       edge => edge.to === keys[index+1] && edge.validUntil > leg.end))) continue;
+    if (draft) for (const leg of plan.legs) leg.unknown.push('UKC dan batas operasi perlu verifikasi');
     candidates.push(plan);
   }
   if (!candidates.length) {
+    if (draft) throw Error('Bank PML belum punya jalur yang menyambungkan titik ini. Pilih titik biru di peta atau pilih pelabuhan dari daftar.');
     throw Error(mode === 'bank' ? 'Tidak ada sambungan segmen tervalidasi yang memenuhi batas untuk asal dan tujuan ini.' :
       'Tidak ada jalur dalam cakupan chart yang memenuhi UKC, batas alur, dan batas operasi.');
   }

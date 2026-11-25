@@ -232,6 +232,11 @@ function autoLegStyle(index) {
 
 window.PMLAutoPassage = {
   routes:() => all,
+  etaSettings() {
+    const speed = Number($('#speed').value);
+    const departure = new Date($('#departure').value).getTime();
+    return {speed:speed >= 0.1 && speed <= 60 ? speed : 3,departure:Number.isFinite(departure) ? departure : Date.now()};
+  },
   save({from,to,candidate,profile,mode,chart}) {
     const {points:waypoints,legs,total} = candidate;
     const draft = {

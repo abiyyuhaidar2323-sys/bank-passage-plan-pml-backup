@@ -1,4 +1,4 @@
-import {positionOnLeg} from './auto-passage-core.js';
+import {positionOnLeg} from './auto-passage-core.js?v=2';
 
 const checks = [
   ['windSpeed','wind','Angin'],
@@ -43,7 +43,7 @@ function record(row, legs, profile) {
       if (!Number.isFinite(value)) leg.weatherMissing.add(label);
       else {
         leg.weather[key] = Math.max(leg.weather[key] ?? 0,value);
-        if (value > profile[limit]) leg.exceeded.add(label);
+        if (Number.isFinite(profile[limit]) && value > profile[limit]) leg.exceeded.add(label);
       }
     }
   }

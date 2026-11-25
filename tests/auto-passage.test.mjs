@@ -68,3 +68,12 @@ test('weather checks forecast times, rejects limits exceeded and flags missing f
   assert.deepEqual(candidates[0].legs[0].overLimit,['Angin']);
   assert.ok(candidates[0].legs[0].unknown.includes('Cuaca tidak lengkap (Gelombang)'));
 });
+
+test('simplified draft can reuse a transcribed route without inventing a connection or UKC',() => {
+  const routes = [{id:12,status:'TERTRANSKRIPSI',points:[from,to]}];
+  const simple = {tug:3,barge:4,speed:4,departure};
+  const [draft] = planPassage({mode:'draft',routes,profile:simple,from,to});
+  assert.equal(draft.legs[0].ukc,null);
+  assert.ok(draft.legs[0].unknown.some(reason => reason.includes('UKC')));
+  assert.throws(() => planPassage({mode:'draft',routes,profile:simple,from:{lat:-2.94,lon:110.05},to}),/belum punya jalur/);
+});

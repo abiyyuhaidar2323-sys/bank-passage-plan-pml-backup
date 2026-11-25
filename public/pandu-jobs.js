@@ -1,4 +1,4 @@
-import {playbackButton} from './pandu-playback.js?v=1';
+import {playbackButton} from './pandu-playback.js?v=2';
 import {workbook} from './pml-xlsx.js?v=1';
 import {actualSog} from './pml-passage-speed-loss.js?v=2';
 

@@ -9,6 +9,17 @@ const latLng = p => [p.lat,p.lon];
 const show = (value,unit) => Number.isFinite(value)
   ? value.toLocaleString('id-ID',{maximumFractionDigits:1})+' '+unit : '—';
 
+const normalizeBearing = value => ((Math.round(value)%360)+360)%360;
+const bearingLabel = value => String(normalizeBearing(value)).padStart(3,'0')+'°';
+
+export function weatherBearing(value,from=false) {
+  if (!Number.isFinite(value)) return null;
+  return {
+    label:(from?'Dari ':'Ke ')+bearingLabel(value),
+    rotation:normalizeBearing(value+(from?180:0)),
+  };
+}
+
 export function playbackSegments(output, ais=false) {
   const baseline = output?.profile?.baseline;
   if (ais) {
@@ -24,6 +35,7 @@ export function playbackSegments(output, ais=false) {
         label:'Laporan AIS '+(i+2),course:row.course,baseline:standard,speed,
         loss:row.metrics?.actualLossPct??row.actualLoss,projected:row.metrics?.weatherSog,
         delay:null,wind:w?.windSpeed,wave:w?.waveHeight,current:w?.currentSpeed,
+        windFrom:w?.windDirection,waveFrom:w?.waveDirection,currentTo:w?.currentDirection,
       }];
     });
   }
@@ -39,6 +51,7 @@ export function playbackSegments(output, ais=false) {
       course:row.course,baseline,speed:row.sog,loss:row.totalPct,
       delay:baseline>0&&Number.isFinite(row.dist)?(row.arrival-row.departure)/60000-row.dist/baseline*60:null,
       wind:row.weather?.wind,wave:row.weather?.wave,current:row.weather?.current,
+      windFrom:row.weather?.windFrom,waveFrom:row.weather?.waveFrom,currentTo:row.weather?.currentTo,
     }];
   });
 }
@@ -116,14 +129,24 @@ function openPlayback(segments,{ais,title}) {
   const summary=element('section',null,'pandu-playback-summary');
   const nowLabel=element('strong'), context=element('span');
   const weather=element('div',null,'pandu-playback-metrics');
+  const directions=[];
   const fields=(ais?['Angin','Gelombang','Arus','Rencana → SOG AIS','Speed loss observasi','SOG proyeksi']:
-    ['Angin','Gelombang','Arus','Rencana → SOG proyeksi','Speed loss','Tambahan waktu segmen']).map(label=>{
+    ['Angin','Gelombang','Arus','Rencana → SOG proyeksi','Speed loss','Tambahan waktu segmen']).map((label,index)=>{
     const item=element('div'),value=element('strong');
     item.append(element('span',label),value);
+    if(index<3) {
+      const direction=element('div',null,'pandu-weather-direction');
+      const arrow=element('span','↑','pandu-weather-arrow'),caption=element('span');
+      arrow.setAttribute('aria-hidden','true');
+      direction.append(arrow,caption);
+      item.append(direction);
+      directions.push({arrow,caption});
+    }
     weather.append(item);
     return value;
   });
-  summary.append(nowLabel,context,weather);
+  summary.append(nowLabel,context,weather,
+    element('small','Panah menunjukkan arah gerak · 000° = utara sejati'));
   const note=ais?'Penurunan SOG adalah observasi AIS. Penyebab dan tambahan waktu akibat cuaca belum terkonfirmasi.'
     : outputNote(segments);
   if(note) summary.append(element('small',note));
@@ -161,7 +184,15 @@ function openPlayback(segments,{ais,title}) {
     nowLabel.textContent=timestamp;
     if(active!==s) {
       active=s;
-      context.textContent=s.label;
+      context.textContent=s.label+' · '+(ais?'Arah track ':'Course ')+
+        (Number.isFinite(s.course)?bearingLabel(s.course):'—');
+      [weatherBearing(s.windFrom,true),weatherBearing(s.waveFrom,true),
+        weatherBearing(s.currentTo)].forEach((direction,index)=>{
+        const {arrow,caption}=directions[index];
+        arrow.hidden=!direction;
+        caption.textContent=direction?.label??'Arah —';
+        arrow.style.transform=direction?'rotate('+direction.rotation+'deg)':'';
+      });
       const values=[show(s.wind,'kn'),show(s.wave,'m'),show(s.current,'kn'),
         show(s.baseline,'kn')+' → '+show(s.speed,'kn'),show(s.loss,'%'),
         ais?show(s.projected,'kn'):Number.isFinite(s.delay)

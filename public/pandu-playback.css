@@ -21,3 +21,6 @@
 .pandu-playback-tow::after{content:'';position:absolute;top:17px;left:5px;height:6px;border-left:2px solid #f7faff}
 @media(max-width:560px){.pandu-playback{padding:8px}.pandu-playback-map{height:42dvh}.pandu-playback-controls{grid-template-columns:auto 1fr}.pandu-playback-controls button:last-child{grid-column:1/-1}.pandu-playback-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.pandu-playback-pulse{animation:none}}
+.pandu-weather-direction{display:flex;align-items:center;gap:6px;min-height:22px;font-variant-numeric:tabular-nums}
+.pandu-playback-metrics .pandu-weather-arrow{display:inline-grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#e5f1fa;color:#165987;font-size:1.1rem;line-height:1;font-weight:700;flex:none}
+.pandu-playback-metrics .pandu-weather-arrow[hidden]{display:none}

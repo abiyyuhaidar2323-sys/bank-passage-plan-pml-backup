@@ -1,4 +1,4 @@
-import {coordinate, planPassage, routePosition} from './auto-passage-core.js?v=2';
+import {coordinate, describe, planPassage, routePosition} from './auto-passage-core.js?v=3';
 import {assessWeather} from './auto-passage-weather.js?v=2';
 
 const get = id => document.getElementById(id);
@@ -6,6 +6,23 @@ const wib = new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'
 const localTime = ms => wib.format(ms) + ' WIB';
 const routeCoordinateKey = point => point.lat + ',' + point.lon;
 const reviewColor = '#a76200';
+
+function generateWaterPath(from,to,signal) {
+  return new Promise((resolve,reject)=>{
+    signal.throwIfAborted();
+    const worker=new Worker(new URL('./water-path-worker.js',import.meta.url),{type:'module'});
+    function finish(action,value) {
+      worker.terminate();
+      signal.removeEventListener('abort',abort);
+      action(value);
+    }
+    function abort() { finish(reject,signal.reason); }
+    signal.addEventListener('abort',abort,{once:true});
+    worker.onerror=()=>finish(reject,Error('Pencarian jalur air gagal dimuat.'));
+    worker.onmessage=({data})=>data.error?finish(reject,Error(data.error)):finish(resolve,data.points);
+    worker.postMessage({from,to});
+  });
+}
 
 function bankPorts(routes) {
   const locations = [];
@@ -52,7 +69,7 @@ function maxima(candidate, key, unit) {
 
 function resultStatus(candidate) {
   if (candidate.blocked) return 'Ditolak · batas cuaca terlampaui';
-  if (candidate.review) return 'Perlu verifikasi · ' + candidate.review + ' segmen';
+  if (candidate.review) return (candidate.generated ? 'Jalur otomatis · ' : '') + 'Perlu verifikasi · ' + candidate.review + ' segmen';
   return 'Draft · review Nakhoda';
 }
 
@@ -304,8 +321,21 @@ export function mountAutoPassage(adapter) {
     try {
       await new Promise(resolve => setTimeout(resolve,0));
       signal.throwIfAborted();
-      const paths = planPassage({mode:'draft',profile,routes:adapter.routes(),
-        from:activePoint('from'),to:activePoint('to')});
+      const from=activePoint('from'),to=activePoint('to');
+      if (!coordinate(from)||!coordinate(to)||(from.lat===to.lat && from.lon===to.lon))
+        throw Error('Pilih titik awal dan akhir yang berbeda.');
+      let paths;
+      try {
+        paths=planPassage({mode:'draft',profile,routes:adapter.routes(),from,to});
+      } catch(error) {
+        if (!error.message.includes('belum punya jalur')) throw error;
+        status.textContent='Membuat jalur air dan waypoint dari garis pantai…';
+        const geometry=await generateWaterPath(from,to,signal);
+        const candidate=describe(geometry,profile,null,'draft');
+        for(const leg of candidate.legs) leg.unknown.push('Jalur otomatis · garis pantai Natural Earth 1:50 juta. Periksa kedalaman, UKC, batas alur, dan area terlarang.');
+        candidate.generated=true;
+        paths=[candidate];
+      }
       status.textContent = 'Memeriksa cuaca PML sepanjang kandidat…';
       candidates = await assessWeather(paths,profile,signal,(done,total) => {
         progress.max = total;
@@ -352,7 +382,7 @@ export function mountAutoPassage(adapter) {
     if (!current || current.blocked) return;
     try {
       const from = activePoint('from').label, to = activePoint('to').label;
-      adapter.save({from,to,candidate:current,profile,mode:'draft'});
+      adapter.save({from,to,candidate:current,profile,mode:current.generated?'automatic':'draft'});
       dialog.close();
     } catch (error) {
       saveStatus.textContent = error.message;

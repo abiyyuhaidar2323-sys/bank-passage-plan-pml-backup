@@ -267,7 +267,7 @@ function simplify(path) {
   return output;
 }
 
-function describe(path, profile, chart, mode) {
+export function describe(path, profile, chart, mode) {
   let total = 0;
   const points = path.map((p,index) => ({lat:p.lat,lon:p.lon,name:p.name || 'WP ' + (index+1)}));
   const legs = points.slice(1).map((to,index) => {

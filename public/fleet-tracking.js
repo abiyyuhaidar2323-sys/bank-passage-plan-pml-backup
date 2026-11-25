@@ -382,7 +382,7 @@
       const provider=sourceSelect.value;sourceSelect.disabled=true;run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';
       try{
         const {profile,MODEL}=await import('./weather-eta-core.js?v=8');
-        const {runPanduJob}=await import('./pandu-jobs.js?v=2');
+        const [{runPanduJob},{playbackButton}]=await Promise.all([import('./pandu-jobs.js?v=playback-1'),import('./pandu-playback.js?v=1')]);
         const p=profile(condition.value,+baseline.value,category.value,method.value),points=vessel.track||[];
         const snapshot=points.map(({timestamp,lat,lon,speed,heading,rpm})=>({timestamp,lat,lon,speed,heading,rpm}));
         const data=await runPanduJob({kind:'ais',title:vessel.name,provider,profile:p,points:snapshot},null,
@@ -416,7 +416,7 @@
         ],'Pandu_Cuaca_AIS'));
         const skipped=document.createElement('p');
         skipped.textContent=`${rows.length-valid.length} titik dilewati dari perbandingan. Alasan per titik ada di kolom Status.`;
-        result.replaceChildren(summary,skipped,note,exportButton,tableScroll(table));
+        result.replaceChildren(summary,playbackButton({...data,profile:p},{ais:true,title:vessel.name}),skipped,note,exportButton,tableScroll(table));
         const disclosure=section.querySelector('.fleet-history-points');if(disclosure?.dataset.loaded){disclosure.dataset.loaded='';disclosure.querySelector('.fleet-history-scroll')?.remove();if(disclosure.open)disclosure.dispatchEvent(new Event('toggle'));}
       }catch(error){result.textContent=error.message||'Analisis Pandu Cuaca gagal.';}finally{run.disabled=false;sourceSelect.disabled=false;}
     });

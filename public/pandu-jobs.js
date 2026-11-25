@@ -1,3 +1,4 @@
+import {playbackButton} from './pandu-playback.js?v=1';
 import {workbook} from './pml-xlsx.js?v=1';
 import {actualSog} from './pml-passage-speed-loss.js?v=2';
 
@@ -192,7 +193,7 @@ export function mountPanduHistory(){
  function showResult(container,job,data){
   const summary=el('dl');
   for(const [key,value] of data[0][1])summary.append(el('dt',key),el('dd',value??'—'));
-  container.replaceChildren(summary,button('Unduh Excel (.xlsx)',()=>download(job,data)));
+  container.replaceChildren(summary,playbackButton(job.output,{ais:job.kind==='ais',title:job.title}),button('Unduh Excel (.xlsx)',()=>download(job,data)));
   if(job.kind==='ais'&&job.status!=='complete'){
    const reasons=[...new Set(job.output.rows.map(row=>row.reason).filter(Boolean))];
    const list=el('ul');for(const reason of reasons)list.append(el('li',reason));

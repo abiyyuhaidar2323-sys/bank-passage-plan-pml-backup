@@ -1,0 +1,23 @@
+.pandu-playback{box-sizing:border-box;width:min(920px,96vw);max-height:94dvh;padding:14px;border:1px solid #bccddd;border-radius:14px;background:#f8fbfe;color:#19344e}
+.pandu-playback::backdrop{background:#09213ab8}
+.pandu-playback-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 10px}
+.pandu-playback-header h2{margin:0;font-size:clamp(1rem,2.6vw,1.4rem)}
+.pandu-playback button{min-height:40px;padding:6px 10px;border:1px solid #9bb3ca;border-radius:7px;background:#fff;color:#173b59;cursor:pointer}
+.pandu-playback button:disabled{opacity:.55;cursor:default}
+.pandu-playback-map{height:clamp(220px,51dvh,560px);border:1px solid #c7d8e7;border-radius:9px;background:#dcecf5}
+.pandu-playback-controls{display:grid;grid-template-columns:auto minmax(65px,1fr) auto;align-items:center;gap:8px;margin:10px 0}
+.pandu-playback-controls input{width:100%;margin:0;accent-color:#165987}
+.pandu-playback-summary{padding:10px;background:#edf4fa;border-radius:9px;display:grid;gap:6px}
+.pandu-playback-summary small,.pandu-playback-summary>span{color:#405b72}
+.pandu-playback-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pandu-playback-metrics>div{padding:6px;background:white;border-radius:6px;display:grid;gap:3px;font-size:.81rem}
+.pandu-playback-metrics span{color:#47627a}
+.pandu-playback-pulse{animation:pandu-pulse 1.7s ease-in-out infinite}
+@keyframes pandu-pulse{0%,100%{opacity:.35}50%{opacity:.9}}
+.pandu-playback-tow{position:absolute;left:11px;top:2px;width:12px;height:40px;transform:rotate(var(--course,0deg));transform-origin:50% 11px;filter:drop-shadow(0 1px 2px #17324b)}
+.pandu-playback-tow i,.pandu-playback-tow b{display:block;position:absolute;left:1px;width:10px;border:1px solid #fff;box-sizing:border-box;background:#163f62}
+.pandu-playback-tow i{height:17px;border-radius:65% 65% 20% 20%}
+.pandu-playback-tow b{top:23px;height:15px;border-radius:2px;background:#3277a5}
+.pandu-playback-tow::after{content:'';position:absolute;top:17px;left:5px;height:6px;border-left:2px solid #f7faff}
+@media(max-width:560px){.pandu-playback{padding:8px}.pandu-playback-map{height:42dvh}.pandu-playback-controls{grid-template-columns:auto 1fr}.pandu-playback-controls button:last-child{grid-column:1/-1}.pandu-playback-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.pandu-playback-pulse{animation:none}}

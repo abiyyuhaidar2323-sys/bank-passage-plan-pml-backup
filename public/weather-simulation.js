@@ -1,9 +1,10 @@
+import {playbackButton} from './pandu-playback.js?v=1';
 import {actualSog} from './pml-passage-speed-loss.js?v=2';
 import {workbook} from './pml-xlsx.js?v=1';
 import {profile,segmentSpeed,MODEL} from './weather-eta-core.js?v=8';
 import {toSimulationWeather,describeWaveEstimate} from './weather-eta-api.js?v=20';
-import {renderForceBreakdown} from './weather-eta-ui.js?v=21';
-import {runServerSimulation} from './pml-simulation-client.js?v=5';
+import {renderForceBreakdown} from './weather-eta-ui.js?v=playback-1';
+import {runServerSimulation} from './pml-simulation-client.js?v=playback-1';
 import {orderedPoints,prepareSimulation,snapshotKey,inspectSimulation,toWibInput,parseWibInput} from './weather-simulation-core.js?v=1';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
@@ -75,6 +76,7 @@ function openSimulation(){
   output.append(el('p',source.title+' · mulai '+trip.points[0].name+' · '+date(start)+' · '+p.condition+' · '+p.vessel+' · KPI '+p.baseline+' kn · '+p.method),el('p','ETA KPI: '+date(result.standardEta)));
   output.append(el('p','Penyedia cuaca · '+providerLabel));
   if(forecastMetadata?.sources?.length)output.append(el('p','Sumber cuaca · '+forecastMetadata.sources.join(' · ')));
+  output.append(playbackButton({result,profile:p},{title:source.title}));
   const waveEstimates=[...result.rows,...result.hourly].map(row=>row.weather?.waveSource).filter(source=>source?.estimate);
   if(waveEstimates.length)output.append(el('p',describeWaveEstimate(waveEstimates.reduce((a,b)=>a.gridOffsetNm>=b.gridOffsetNm?a:b))+' (jarak maksimum dalam simulasi)'));
   if(result.complete)output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)));

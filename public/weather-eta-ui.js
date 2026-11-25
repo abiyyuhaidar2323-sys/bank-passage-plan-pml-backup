@@ -1,5 +1,6 @@
+import {playbackButton} from './pandu-playback.js?v=1';
 import {workbook} from './pml-xlsx.js?v=1';
-import {runServerSimulation} from './pml-simulation-client.js?v=5';
+import {runServerSimulation} from './pml-simulation-client.js?v=playback-1';
 import {describeWaveEstimate} from './weather-eta-api.js?v=20';
 import {profile,splitRoute,MODEL,speedBreakdown} from './weather-eta-core.js?v=8';
 import {evaluate} from './voyage-core.js';
@@ -61,6 +62,7 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
   if(token!==serial||signal.aborted)return;
   output.replaceChildren(el('h3',result.complete?'Hasil ETA Pandu Cuaca':result.code?.startsWith('UPSTREAM')?'Koneksi API cuaca gagal':result.code==='FORECAST_HORIZON'?'Batas waktu prakiraan tercapai':result.code?.startsWith('MODEL')?'Proyeksi laju belum dapat dilanjutkan':'Data prakiraan belum lengkap'));
   output.append(el('p','Acuan posisi: '+date(start)+' · '+Math.floor(age)+' menit lalu. Perhitungan mulai dari lokasi laporan, tanpa memproyeksikan posisi kapal ke saat ini.'),el('p','Kondisi '+p.condition+' · '+p.vessel+' · speed standar '+p.baseline+' kn · metode '+p.method),el('p','ETA Standar KPI: '+date(result.standardEta)));
+  output.append(playbackButton({result,profile:p},{title:v.route.title}));
   if(result.complete){const hours=(result.eta-result.standardEta)/3600000;output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)),el('p',Math.abs(hours)<1/120?'Setara dengan KPI (selisih kurang dari 30 detik)':(Math.abs(hours)<1?Math.round(Math.abs(hours)*60)+' menit ':Math.abs(hours).toFixed(1)+' jam ')+(hours>=0?'lebih lambat':'lebih cepat')+' dari KPI'));}
   else output.append(el('p','Segmen menuju '+(segments[result.failedIndex]?.waypoint??'—')+' · '+date(result.failedAt)+' · '+result.reason+' · Selesai dihitung '+result.covered.toFixed(1)+' dari '+result.total.toFixed(1)+' NM. ETA akhir tidak diterbitkan.'));
   if(progress.stopped)output.append(el('p','Laporan kapal 0 kn. Skenario ini mengasumsikan kapal melanjutkan pelayaran; waktu berhenti tidak dimodelkan.'));

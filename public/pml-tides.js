@@ -43,7 +43,7 @@
    card.append(heading);
    addDateControls(card,station);
    const link=document.createElement('a');
-   link.href=source;
+   link.href=station.source||source;
    link.target='_blank';
    link.rel='noopener noreferrer';
    link.textContent='Sumber BMKG Maritim';
@@ -69,7 +69,7 @@
    date.max=lastDay;
    controls.append(date);
    const metadata=document.createElement('p');
-   metadata.textContent=station.province+' · '+station.zone+' · Datum MSL';
+   metadata.textContent=station.province+' · '+station.zone+' · '+(station.source?'Datum tidak dicantumkan BMKG':'Datum MSL');
    metadata.style.margin='6px 0';
    const detail=document.createElement('div');
    const status=document.createElement('p');
@@ -148,7 +148,7 @@
     ctx.beginPath();ctx.moveTo(x(row.at),16);ctx.lineTo(x(row.at),176);ctx.stroke();
     ctx.fillStyle='#036a96';
     ctx.beginPath();ctx.arc(x(row.at),y(row.height),6,0,2*Math.PI);ctx.fill();
-    status.textContent=clock.format(row.at)+' '+zone+' · '+row.height.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+' m · Datum '+datum;
+    status.textContent=clock.format(row.at)+' '+zone+' · '+row.height.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+' m · '+(datum?'Datum '+datum:'Datum tidak dicantumkan BMKG');
    }
    graph.onclick=event=>{
     const rect=graph.getBoundingClientRect();
@@ -163,7 +163,7 @@
 
   function loadCatalog(){
    if(catalogRequest)return catalogRequest;
-   catalogRequest=fetch('pml-bmkg-tide-stations.json').then(response=>{
+   catalogRequest=fetch('pml-bmkg-tide-stations.json?v=2').then(response=>{
     if(!response.ok)throw Error('Katalog pasut gagal dimuat.');
     return response.json();
    }).then(stations=>{

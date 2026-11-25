@@ -1,3 +1,5 @@
+import { getBaritoTides } from "./barito";
+
 const source = "https://maritim.bmkg.go.id";
 const zones = new Set(["WIB", "WITA", "WIT"]);
 const unavailable = "Data pasut BMKG belum tersedia";
@@ -10,10 +12,15 @@ export async function GET(request: Request) {
   const date = query.get("date") ?? "";
   const zone = query.get("zone") ?? "";
 
-  if (!/^\d{10}$/.test(station) || !/^2026-(11|12)-\d{2}$/.test(date) ||
+  if (!(station === "XX003" || /^\d{10}$/.test(station)) || !/^2026-(11|12)-\d{2}$/.test(date) ||
       !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date ||
       !zones.has(zone)) {
     return Response.json({ message: "Parameter pasut tidak valid." }, { status: 400 });
+  }
+
+  if (station === "XX003") {
+    if (zone !== "WITA") return Response.json({ message: "Zona waktu Muara Barito harus WITA." }, { status: 400 });
+    return getBaritoTides(date);
   }
 
   const day = date.replaceAll("-", "");

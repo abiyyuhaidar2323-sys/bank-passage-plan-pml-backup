@@ -153,5 +153,6 @@
   {"id": 4000000036, "name": "Garongkong", "lat": -4.36658, "lon": 119.612, "province": "Sulawesi Selatan", "zone": "WITA"},
   {"id": 4000000024, "name": "Merauke", "lat": -8.479, "lon": 140.38, "province": "Papua Selatan", "zone": "WIT"},
   {"id": 4000000042, "name": "Saumlaki", "lat": -7.98191, "lon": 131.29059, "province": "Maluku", "zone": "WIT"},
-  {"id": 4000000033, "name": "Belangbelang", "lat": -2.47355, "lon": 119.13107, "province": "Sulawesi Barat", "zone": "WITA"}
+  {"id": 4000000033, "name": "Belangbelang", "lat": -2.47355, "lon": 119.13107, "province": "Sulawesi Barat", "zone": "WITA"},
+  {"id": "XX003", "name": "Muara Sungai Barito Banjarmasin", "lat": -3.49667778, "lon": 114.494689863, "province": "Kalimantan Selatan", "zone": "WITA", "source": "https://www.bmkg.go.id/cuaca/maritim/pelabuhan/XX003"}
 ]

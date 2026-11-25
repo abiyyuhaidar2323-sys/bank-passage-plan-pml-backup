@@ -57,29 +57,36 @@ function focusSegment(id){
  const [a,b]=v.route.points.slice(p.nextIndex-1,p.nextIndex+1);
  map.fitBounds([[a.lat,a.lon],[b.lat,b.lon],[p.position.lat,p.position.lon]],{padding:[35,45],maxZoom:14});
 }
-function positionCard(id,v,p){
+function positionCard(id,v,p,compact=false){
  const card=node('section');card.className='voyage-position-card';
  const tentative=p.needsConfirmation?' (tentatif)':'';
  const waypoint=v.route.points[p.nextIndex]?.name||'—';
+ const courseLabel=compact?(p.cogSource==='derived'?'Arah rute / COG jejak AIS':'Arah rute / COG AIS')
+  :'Arah rute / '+cogLabel(p);
  const status=node('strong',p.status);status.className='voyage-position-status';
  const metrics=node('dl');
  for(const [label,value] of [
-  ['Waypoint berikutnya'+tentative,waypoint],
-  ['Jarak langsung ke waypoint',nm(p.eta?.[0]?.distanceNm)],
+  [(compact?'Waypoint berikut':'Waypoint berikutnya')+tentative,waypoint],
+  [compact?'Jarak langsung':'Jarak langsung ke waypoint',nm(p.eta?.[0]?.distanceNm)],
   ['XTE'+tentative,nm(Number.isFinite(p.xteNm)?Math.abs(p.xteNm):null)],
-  ['Arah rute / '+cogLabel(p),degrees(p.routeCourse)+' / '+degrees(p.courseOverGround)],
+  [courseLabel,degrees(p.routeCourse)+' / '+degrees(p.courseOverGround)],
  ]){
   const entry=node('div');entry.append(node('dt',label),node('dd',value));metrics.append(entry);
  }
  card.append(status);
  if(p.directionReason)card.append(node('div',p.directionReason));
- card.append(node('small',p.routeStatus+' · Laporan AIS '+wib(p.position.timestamp)+' · '+Math.floor(p.ageMinutes)+' menit lalu'),metrics);
+ const routeStatus=compact&&p.routeStatus==='Sesuai rute'?'':p.routeStatus+' · ';
+ card.append(node('small',routeStatus+'AIS '+wib(p.position.timestamp)+' · '+Math.floor(p.ageMinutes)+' mnt lalu'),metrics);
  const actions=node('div');actions.className='voyage-actions';
  actions.append(button('Lihat Segmen',()=>focusSegment(id)));
  if(canEdit)actions.append(button('Koreksi Segmen',async()=>{
   if(!dialog.open||dialogId!==id)await open(id);
   if(dialog.open&&dialogId===id)correctSegment(id);
  }));
+ if(compact){
+  card.append(node('small','ETA aktual '+wib(p.eta?.[0]?.actual)));
+  actions.append(button('ETA semua WP',()=>open(id)));
+ }
  card.append(actions);return card;
 }
 function correctSegment(id){
@@ -106,9 +113,11 @@ function mini(){
  selectedDetail.querySelector('.voyage-mini')?.remove();
  const box=node('section');box.className='voyage-mini';const v=view(activeId),p=v?.progress;
  if(v&&p?.position){
-  box.append(positionCard(activeId,v,p),node('div','ETA aktual '+wib(p.eta?.[0]?.actual)));
- }else box.append(node('small',v?'Menunggu posisi CLS':'Belum ada voyage aktif'));
- box.append(button(v?'Voyage · ETA semua WP':'Voyage · riwayat',()=>open(activeId)));
+  box.append(positionCard(activeId,v,p,true));
+ }else{
+  box.append(node('small',v?'Menunggu posisi CLS':'Belum ada voyage aktif'),
+   button(v?'Voyage · ETA semua WP':'Voyage · riwayat',()=>open(activeId)));
+ }
  const heading=selectedDetail.querySelector('.fleet-detail-heading');if(heading)heading.after(box);else selectedDetail.append(box);
 }
 async function mutate(id,action,extra={}){

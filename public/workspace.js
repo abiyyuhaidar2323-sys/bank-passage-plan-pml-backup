@@ -16,11 +16,21 @@ function setupWorkspace(){
  const now=new Date();now.setMinutes(now.getMinutes()-now.getTimezoneOffset());departure.value=departureTime||now.toISOString().slice(0,16);
  document.querySelector('#timezone').textContent='Zona waktu perangkat: '+Intl.DateTimeFormat().resolvedOptions().timeZone;
  speed.addEventListener('input',()=>{if(route)updateVoyage()});departure.addEventListener('input',()=>{if(route)updateVoyage()});
- const resize=()=>requestAnimationFrame(()=>{map?.invalidateSize?.();});
+ let resizeTimer;
+ const resize=()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{
+   if(!map)return;
+   const container=map.getContainer(),size=map.getSize();
+   if(size.x!==container.clientWidth||size.y!==container.clientHeight){
+    map.invalidateSize({animate:false,debounceMoveend:true});
+   }
+  },150);
+ };
  wide.onclick=()=>{const on=document.querySelector('.workspace').classList.toggle('map-wide');wide.setAttribute('aria-pressed',String(on));wide.textContent=on?'↙ Tampilan normal':'⤢ Peta lebar';resize()};
  function syncFull(){const on=document.fullscreenElement===wrap||wrap.classList.contains('full-fallback');full.textContent=on?'↙ Keluar layar penuh':'⛶ Layar penuh';full.setAttribute('aria-pressed',String(on));resize()}
  full.onclick=async()=>{if(document.fullscreenElement){await document.exitFullscreen();}else if(wrap.classList.contains('full-fallback')){wrap.classList.remove('full-fallback')}else{try{if(!wrap.requestFullscreen)throw Error();await wrap.requestFullscreen()}catch{wrap.classList.add('full-fallback')}}syncFull()};
  document.addEventListener('fullscreenchange',syncFull);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wrap.classList.contains('full-fallback')){wrap.classList.remove('full-fallback');syncFull()}});
- new ResizeObserver(resize).observe(wrap);
+ new ResizeObserver(resize).observe(document.querySelector('#map'));
 }
 setupWorkspace();

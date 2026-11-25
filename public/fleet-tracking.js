@@ -377,6 +377,24 @@
     const category=field('Kategori kapal','select','Tug-Barge');['Tug-Barge','General Cargo/Bulk','Tanker','Container'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;category.append(o);});
     const method=field('Metode','select','BERBOBOT');[['BERBOBOT','Berbobot · Pandu Cuaca'],['ADITIF','Aditif']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;method.append(o);});
  const sourceSelect=field('Sumber Cuaca','select','');for(const [value,label] of [['pml','PML Weather'],['open-meteo','Open-Meteo']]){const option=new Option(label,value);sourceSelect.append(option);}
+    const draftKey = 'pml-ais-weather-draft:' + vessel.id;
+    const draftFields = { baseline, condition, category, method, source: sourceSelect };
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(draftKey));
+      for (const [name, input] of Object.entries(draftFields)) {
+        const value = draft?.[name];
+        if (typeof value !== 'string') continue;
+        if (!input.options || Array.from(input.options).some(option => option.value === value)) {
+          input.value = value;
+        }
+      }
+    } catch {}
+    const saveDraft = () => {
+      const draft = Object.fromEntries(Object.entries(draftFields).map(([name, input]) => [name, input.value]));
+      try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch {}
+    };
+    baseline.addEventListener('input', saveDraft);
+    controls.addEventListener('change', saveDraft);
     const run=button('Hitung Pandu Cuaca AIS',async()=>{
       if(!baseline.value||!Number.isFinite(+baseline.value)||+baseline.value<=0){result.textContent='Masukkan speed standar yang valid.';return;}
       const provider=sourceSelect.value;sourceSelect.disabled=true;run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';

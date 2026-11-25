@@ -63,7 +63,7 @@ function positionCard(id,v,p,compact=false){
  const waypoint=v.route.points[p.nextIndex]?.name||'—';
  const courseLabel=compact?(p.cogSource==='derived'?'Arah rute / COG jejak AIS':'Arah rute / COG AIS')
   :'Arah rute / '+cogLabel(p);
- const status=node('strong',p.status);status.className='voyage-position-status';
+ const status=node('strong',p.status==='Searah rute'?'Ke arah rute':p.status);status.className='voyage-position-status';
  const metrics=node('dl');
  for(const [label,value] of [
   [(compact?'Waypoint berikut':'Waypoint berikutnya')+tentative,waypoint],

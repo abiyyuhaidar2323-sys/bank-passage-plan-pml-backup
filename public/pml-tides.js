@@ -33,22 +33,37 @@
    card.style.width='100%';
    const heading=document.createElement('strong');
    heading.textContent=station.name;
-   const frame=document.createElement('iframe');
-   frame.src=provider+'/widget'+station.path+'?unit=m&clock=24';
-   frame.title='Grafik pasut '+station.name+' dari FreeTides';
-   frame.style.cssText='display:block;border:0;width:100%;height:250px;margin-top:8px';
-   const source=document.createElement('p');
-   source.style.cssText='font-size:12px;margin:6px 0 0;line-height:1.4';
-   source.append(station.model?'Estimasi EOT20 · acuan surut terendah model. ':'Prediksi harmonik · tanggal dan jam lokal stasiun. ');
-   const link=document.createElement('a');
-   link.href=provider+station.path;
-   link.target='_blank';
-   link.rel='noopener noreferrer';
-   link.textContent='Grafik lengkap di FreeTides';
-   source.append(link);
    card.append(heading);
-   addDateControls(card,station,frame,link);
-   card.append(source);
+   if(station.path){
+    const frame=document.createElement('iframe');
+    frame.src=provider+'/widget'+station.path+'?unit=m&clock=24';
+    frame.title='Grafik pasut '+station.name+' dari FreeTides';
+    frame.style.cssText='display:block;border:0;width:100%;height:250px;margin-top:8px';
+    const source=document.createElement('p');
+    source.style.cssText='font-size:12px;margin:6px 0 0;line-height:1.4';
+    source.append(station.model?'Estimasi EOT20 · acuan surut terendah model. ':'Prediksi harmonik · tanggal dan jam lokal stasiun. ');
+    const link=document.createElement('a');
+    link.href=provider+station.path;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.textContent='Grafik lengkap di FreeTides';
+    source.append(link);
+    addDateControls(card,station,frame,link);
+    card.append(source);
+   }
+   if(station.page){
+    const reference=document.createElement('p');
+    reference.textContent=station.path?'Tabel referensi Pushidrosal 2026':'Prediksi per jam · meter terhadap Chart Datum';
+    const table=document.createElement('a');
+    table.href='https://drive.google.com/file/d/1GWSIiv2neEovznDy2KMctCoChcJiiS2Z/view#page='+station.page;
+    table.target='_blank';
+    table.rel='noopener noreferrer';
+    table.textContent='Buka tabel Pushidrosal 2026';
+    if(station.id===46){
+     reference.textContent+=' · Zona waktu pada profil dan tabel berbeda.';
+    }
+    card.append(reference,table);
+   }
    const width=Math.max(180,Math.min(300,map.getSize().x-72));
    popup=L.popup({className:'pml-tide-popup',minWidth:width,maxWidth:width,
     maxHeight:Math.max(130,map.getSize().y-90),closeOnClick:false,autoClose:false,autoPanPadding:[18,18]})
@@ -173,10 +188,30 @@
 
   function loadCatalog(){
    if(catalogRequest)return catalogRequest;
-   catalogRequest=fetch('pml-tide-stations.json?v=1').then(response=>{
+   const load=async url=>{
+    const response=await fetch(url);
     if(!response.ok)throw Error('Katalog pasut gagal dimuat.');
     return response.json();
-   }).then(stations=>{
+   };
+   const interactiveStations=new Map([
+    [33,'/indonesia/java/jakarta-tanjung-priok'],
+    [38,'/indonesia/java/surabaya-tanjungperak-estimate'],
+    [48,'/indonesia/kalimantan/balikpapan-estimate'],
+    [54,'/indonesia/bali/benoa']
+   ]);
+   catalogRequest=Promise.all([
+    load('pml-pushidrosal-stations-2026.json'),
+    load('pml-tide-stations.json?v=1').catch(()=>[])
+   ]).then(([official,interactive])=>{
+    const merged=new Set();
+    const stations=official.map(station=>{
+     const path=interactiveStations.get(station.id);
+     const forecast=interactive.find(item=>item.path===path);
+     if(!forecast)return station;
+     merged.add(path);
+     return {...forecast,...station};
+    });
+    stations.push(...interactive.filter(item=>!merged.has(item.path)));
     for(const station of stations){
      const marker=L.marker([station.lat,station.lon],{
       pane:'pmlTideMarkers',bubblingMouseEvents:false,title:'Pasut '+station.name,

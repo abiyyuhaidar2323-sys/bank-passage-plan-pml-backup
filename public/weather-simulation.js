@@ -162,4 +162,3 @@ function openSimulation(){
  if(!dialog.open)dialog.show();map.getContainer().scrollIntoView({block:'center'});
 }
 const openButton=button('ETA Pandu Cuaca',openSimulation);openButton.id='weather-simulation-open';openButton.className='weather-sim-button';document.querySelector('.pandu-eta-actions').prepend(openButton);
-const mapButton=button('ETA Pandu Cuaca · Simulasi',openSimulation);document.querySelector('.maptools').append(mapButton);

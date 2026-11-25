@@ -1,9 +1,30 @@
 import handler from "vinext/server/fetch-handler";
-import { drainPanduJobs,jobKey,purgePanduJobs } from "../lib/weather/pandu-jobs";
+import { drainPanduJobs,jobKey,purgePanduJobs,queuedPanduAt } from "../lib/weather/pandu-jobs";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const pmlOrigin = "https://bank-passage-plan-pml-abi.abiyyuhaidar32.chatgpt.site";
+
+async function processPanduJob(db: D1Database, id: string) {
+  // After the response, a Worker invocation has a limited waitUntil window.
+  const deadline=Date.now()+22000;
+  const available=await queuedPanduAt(db,id);
+  if (available===null) return;
+  const delay=Math.max(0,Math.min(available-Date.now(),deadline-Date.now()-1000));
+  if (delay>0) await new Promise(resolve=>setTimeout(resolve,delay));
+  const budget=deadline-Date.now();
+  if (budget>5000 && Date.now()>=available) await drainPanduJobs(db,pmlOrigin,budget,id);
+  if (await queuedPanduAt(db,id)===null) return;
+  // Hand off the saved checkpoint to an independent request. The job key
+  // stays in the Authorization header and goes only to this Site.
+  const next=await fetch(pmlOrigin+"/api/pandu-jobs?continue=1",{
+    headers:{Authorization:"Bearer "+id},
+    redirect:"error",
+    signal:AbortSignal.timeout(5000),
+  });
+  await next.body?.cancel();
+  if (!next.ok) throw Error("Pandu Cuaca continuation returned HTTP "+next.status);
+}
 
 const worker = {
   async scheduled(event: ScheduledController, env: Cloudflare.Env) {
@@ -48,8 +69,9 @@ const worker = {
          (request.method === "GET" && !url.searchParams.has("result")))) {
       const copy = response.clone();
       ctx.waitUntil(copy.json().then(async (job: any) => {
-        if (!jobKey(job.id) || (request.method === "GET" && !job.resumable)) return;
-        await drainPanduJobs(env.DB!,url.origin,24_000,job.id);
+        if (!jobKey(job.id) || (request.method === "GET" && !job.resumable && !url.searchParams.has("continue"))) return;
+        if (import.meta.env.DEV) await drainPanduJobs(env.DB!,url.origin,24_000,job.id);
+        else await processPanduJob(env.DB!,job.id);
       }).catch((error: unknown)=>console.error("Pandu Cuaca queue",error)));
     }
     return response;

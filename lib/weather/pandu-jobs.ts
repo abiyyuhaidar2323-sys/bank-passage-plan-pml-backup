@@ -147,6 +147,13 @@ export async function drainPanduJobs(db: D1Database, origin: string, budgetMs: n
   }
 }
 
+// Read only unlocked work. Any competing runner must still claim the lease.
+export async function queuedPanduAt(db: D1Database,id: string) {
+  const job=await db.prepare("SELECT available FROM pandu_jobs WHERE id=? AND status IN ('queued','running') AND lease_until<=?")
+    .bind(id,Date.now()).first<{available:number}>();
+  return job?.available??null;
+}
+
 export async function purgePanduJobs(db: D1Database) {
   const now=Date.now();
   await db.prepare("DELETE FROM pandu_jobs WHERE created<? AND lease_until<?").bind(now-retentionMs,now).run();

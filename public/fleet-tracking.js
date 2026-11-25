@@ -377,6 +377,13 @@
     const category=field('Kategori kapal','select','Tug-Barge');['Tug-Barge','General Cargo/Bulk','Tanker','Container'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;category.append(o);});
     const method=field('Metode','select','BERBOBOT');[['BERBOBOT','Berbobot · Pandu Cuaca'],['ADITIF','Aditif']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;method.append(o);});
  const sourceSelect=field('Sumber Cuaca','select','');for(const [value,label] of [['pml','PML Weather'],['open-meteo','Open-Meteo']]){const option=new Option(label,value);sourceSelect.append(option);}
+    const baselineDisplay = document.createElement('span');
+    baselineDisplay.className = 'fleet-kpi-display';
+    baselineDisplay.setAttribute('aria-hidden', 'true');
+    baseline.classList.add('fleet-kpi-input');
+    baseline.parentElement.classList.add('fleet-kpi-label');
+    baseline.after(baselineDisplay);
+
     const draftKey = 'pml-ais-weather-draft:' + vessel.id;
     const draftFields = { baseline, condition, category, method, source: sourceSelect };
     try {
@@ -389,6 +396,9 @@
         }
       }
     } catch {}
+    const syncBaselineDisplay = () => { baselineDisplay.textContent = baseline.value; };
+    syncBaselineDisplay();
+    baseline.addEventListener('input', syncBaselineDisplay);
     const saveDraft = () => {
       const draft = Object.fromEntries(Object.entries(draftFields).map(([name, input]) => [name, input.value]));
       try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch {}
@@ -400,7 +410,7 @@
       const provider=sourceSelect.value;sourceSelect.disabled=true;run.disabled=true;result.replaceChildren();result.textContent='Mengambil cuaca historis dan menghitung speedloss…';
       try{
         const {profile,MODEL}=await import('./weather-eta-core.js?v=8');
-        const [{runPanduJob},{playbackButton}]=await Promise.all([import('./pandu-jobs.js?v=playback-2'),import('./pandu-playback.js?v=2')]);
+        const [{runPanduJob},{playbackButton,weatherBearing}]=await Promise.all([import('./pandu-jobs.js?v=playback-2'),import('./pandu-playback.js?v=2')]);
         const p=profile(condition.value,+baseline.value,category.value,method.value),points=vessel.track||[];
         const snapshot=points.map(({timestamp,lat,lon,speed,heading,rpm})=>({timestamp,lat,lon,speed,heading,rpm}));
         const data=await runPanduJob({kind:'ais',title:vessel.name,provider,profile:p,points:snapshot},null,
@@ -422,9 +432,36 @@
         });
         const table=document.createElement('table');table.className='fleet-history-table';
         const head=table.createTHead().insertRow();
-        for(const title of columns){const th=document.createElement('th');th.textContent=title;head.append(th);}
+        const directionColumn = columns.indexOf('Course (°)') + 1;
+        const displayColumns = columns.slice();
+        displayColumns.splice(directionColumn, 0, 'Angin · Arus · Gel.');
+        for(const title of displayColumns){const th=document.createElement('th');th.textContent=title;head.append(th);}
         const body=table.createTBody();
-        for(const fields of values){const row=body.insertRow();for(const value of fields)row.insertCell().textContent=typeof value==='number'?value.toLocaleString('id-ID',{maximumFractionDigits:5}):value||'—';}
+        values.forEach((fields, index) => {
+          const row = body.insertRow();
+          for (const value of fields) {
+            row.insertCell().textContent = typeof value === 'number'
+              ? value.toLocaleString('id-ID', {maximumFractionDigits:5}) : value || '—';
+          }
+          const cell = row.insertCell(directionColumn);
+          cell.className = 'fleet-weather-directions';
+          const weather = rows[index].item.weather;
+          const bearings = [
+            ['Angin', weatherBearing(weather.windDirection, true)],
+            ['Arus', weatherBearing(weather.currentDirection)],
+            ['Gelombang', weatherBearing(weather.waveDirection, true)],
+          ];
+          for (const [name, bearing] of bearings) {
+            const arrow = document.createElement('span');
+            arrow.className = 'fleet-weather-arrow';
+            arrow.textContent = bearing ? '↑' : '—';
+            arrow.title = name + ' · ' + (bearing?.label ?? 'Arah tidak tersedia');
+            arrow.setAttribute('role', 'img');
+            arrow.setAttribute('aria-label', arrow.title);
+            if (bearing) arrow.style.rotate = bearing.rotation + 'deg';
+            cell.append(arrow);
+          }
+        });
         const exportButton=button('Unduh Excel Pandu Cuaca AIS',()=>downloadHistoryWorkbook(vessel,[
           ['Ringkasan',[['Indikator','Nilai'],['Kapal',vessel.name],['Penyedia cuaca',data.source],['Model',MODEL.spreadsheet],['Kondisi',p.condition],
             ['Kategori',p.vessel],['Metode',p.method],['Speed standar (kn)',p.baseline],['Status',valid.length===rows.length?'Lengkap':'Parsial'],['Jumlah laporan',rows.length],

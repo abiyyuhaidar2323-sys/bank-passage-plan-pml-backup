@@ -80,35 +80,54 @@ export async function integrate(segments,p,start,sample,signal,onProgress=()=>{}
  const standardEta=start+total/p.baseline*3600000;
  const aborted=()=>{if(signal?.aborted)throw Error('Perhitungan dibatalkan.');};
  for(let i=0;i<segments.length;i++){
-  const s=segments[i];let within=0;
+  const s=segments[i];let within=0,recovering=false,previousEndpoint;
   while(within<s.dist-1e-8){
-   aborted();const remaining=s.dist-within,cap=nextHour-time;
-   let duration=Math.min(remaining/p.baseline*3600000,cap),result,w,converged=false,distance=0,endpointWeather,previousDuration=null,previousResidual=null;
+   aborted();const remaining=s.dist-within,hour=3600000;
+   let cap=nextHour-time;
+   const additive=p.method==='ADITIF';
+   // Forecast timestamps are on clock hours, even for AIS reports off the hour.
+   if(additive)cap=Math.min(cap,(Math.floor(time/hour)+1)*hour-time);
+   let duration=Math.min(remaining/p.baseline*hour,cap),result,w,weatherTime,converged=false,distance=0,endpointWeather;
    try{
-    for(let n=0;n<24;n++){
-     aborted();w=await sample(s,time+duration/2);aborted();result=segmentSpeed(p,w,s.course);
-     if(result.blocked)throw Object.assign(Error(result.reason),{code:'MODEL_BLOCKED'});
-     const target=Math.min(remaining/result.sog*3600000,cap),residual=duration-target;
-     if(Math.abs(residual)<100){converged=true;break;}
-     // Solve duration = distance / speed(weather at midpoint) with a
-     // safeguarded secant step. The weather timestamps and 100 ms tolerance
-     // stay exact; this only reduces repeated reads during convergence.
-     const low=Math.min(duration,target),high=Math.max(duration,target);
-     const denominator=previousResidual===null?0:residual-previousResidual;
-     let candidate=denominator?duration-residual*(duration-previousDuration)/denominator:NaN;
-     if(!Number.isFinite(candidate)||candidate<=low||candidate>=high)candidate=(duration+target)/2;
-     previousDuration=duration;previousResidual=residual;duration=candidate;
+    const readSpeed=async timestamp=>{
+     aborted();weatherTime=timestamp;
+     w=timestamp===time&&previousEndpoint ? previousEndpoint : await sample(s,timestamp);
+     aborted();
+     result=segmentSpeed(p,w,s.course);
+     if(result.blocked)throw Object.assign(Error(result.reason),{code:'MODEL_BLOCKED',sampleTime:timestamp});
+    };
+    if(!recovering){
+     let previousDuration=null,previousResidual=null;
+     for(let n=0;n<24;n++){
+      await readSpeed(time+duration/2);
+      const target=Math.min(remaining/result.sog*hour,cap),residual=duration-target;
+      if(Math.abs(residual)<100){converged=true;break;}
+      const low=Math.min(duration,target),high=Math.max(duration,target);
+      const denominator=previousResidual===null?0:residual-previousResidual;
+      let candidate=denominator?duration-residual*(duration-previousDuration)/denominator:NaN;
+      if(!Number.isFinite(candidate)||candidate<=low||candidate>=high)candidate=(duration+target)/2;
+      previousDuration=duration;previousResidual=residual;duration=candidate;
+     }
     }
-    if(!converged)throw Object.assign(Error('Perhitungan belum konvergen pada segmen ini.'),{code:'MODEL_CONVERGENCE'});
-    distance=Math.min(remaining,result.sog*duration/3600000);
+    if(!converged){
+     if(!additive)throw Object.assign(Error('Perhitungan belum konvergen pada segmen ini.'),{code:'MODEL_CONVERGENCE'});
+     // A jump in a loss band can leave the midpoint equation without a root.
+     // March forward in bounded steps using the additive speed at departure.
+     recovering=true;
+     await readSpeed(time);
+     duration=Math.min(remaining/result.sog*hour,cap,60000);
+    }
+    distance=Math.min(remaining,result.sog*duration/hour);
     // Verify coverage to the interval endpoint, not only its midpoint.
     endpointWeather=await sample(s,time+duration);aborted();
+    previousEndpoint=endpointWeather;
     if(!initialEmitted){const initial=await sample(s,start);hourly.push({time:start,...s.start,distance:0,remaining:total,weather:initial,sog:segmentSpeed(p,initial,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course});initialEmitted=true;}
    }catch(e){aborted();return {complete:false,code:e.code||'FORECAST_UNAVAILABLE',reason:e.message,failedIndex:progressOffset+i,failedAt:Number.isFinite(e.sampleTime)?e.sampleTime:time,covered,total,rows,waypoints,hourly,eta:null,standardEta,state:{time,nextHour,covered,initialEmitted}};}
    const depart=time;time+=duration;within+=distance;covered+=distance;
+   if(duration===cap)recovering=false;
    if(s.dist-within<1e-7)within=s.dist;
    const position=routePoint(s.start,s.endPoint,within/s.dist);
-   rows.push({...s,...result,dist:distance,weather:w,weatherTime:depart+duration/2,departure:depart,arrival:time,position});
+   rows.push({...s,...result,dist:distance,weather:w,weatherTime,departure:depart,arrival:time,position});
    const atHour=Math.abs(time-nextHour)<1,atEnd=finalChunk&&i===segments.length-1&&within===s.dist;
    if(atHour||atEnd){hourly.push({time,...position,distance:covered,remaining:Math.max(0,total-covered),weather:endpointWeather,sog:segmentSpeed(p,endpointWeather,s.course).sog??null,forecastLat:s.lat,forecastLon:s.lon,waypoint:s.waypoint,course:s.course,arrival:atEnd});if(atHour)nextHour+=3600000;}
   }

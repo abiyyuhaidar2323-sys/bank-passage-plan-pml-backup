@@ -48,3 +48,36 @@ test('force receipt zero-weather and blocked cases remain honest; hourly course 
  const r=await c.integrate(c.splitRoute([{name:'A',lat:0,lon:110},{name:'B',lat:.1,lon:110}]),p,Date.now(),async()=>calm);assert.ok(r.hourly.every(row=>Number.isFinite(row.course)));
 });
 test('interpolates a short internal marine gap but does not extrapolate',async()=>{const c=await load(),f=forecast(1.852);for(const q of [f.wind,f.marine]){q.hourly.time=[1000,4600,8200];for(const [k,v] of Object.entries(q.hourly)){if(k!=='time')q.hourly[k]=[v[0],v[0],v[0]];}}f.marine.hourly.ocean_current_velocity=[1.852,null,3.704];const w=c.weatherAt(f,4600000);assert.equal(w.gapInterpolated,true);assert.ok(Math.abs(w.current-1.5)<1e-6);f.marine.hourly.ocean_current_velocity=[1.852,null,null];assert.throws(()=>c.weatherAt(f,4600000),/arus kosong/);});
+
+test('Aditif advances through a forecast loss-band jump and Berbobot retains its ETA',async()=>{
+ const c=await load(),hour=3600000,start=Date.parse('2026-11-25T18:00:00+07:00');
+ const slotTime=start+hour,bandChange=slotTime+12*60000;
+ const points=[{name:'AIS',lat:0,lon:0},{name:'RANGKU',lat:0,lon:1/60}];
+ const segments=c.splitRoute(points);
+ const sample=async(_segment,time)=>{
+  if(time<slotTime)return {...calm,wind:24,windFrom:90};
+  const wind= time<bandChange ? 24 : 16;
+  return {...calm,wind,windFrom:90};
+ };
+ // Use the same segment after a one-hour resume, as the server queue does.
+ const resume={time:slotTime,nextHour:slotTime+hour,covered:0,initialEmitted:true};
+ const additive=c.profile('loaded',3.4,'Tug-Barge','ADITIF');
+ const result=await c.integrate(segments,additive,start,sample,undefined,undefined,resume);
+ assert.equal(result.complete,true,result.reason);
+ assert.ok(result.rows.length>1);
+ assert.equal(result.waypoints.at(-1).name,'RANGKU');
+ const slow=c.segmentSpeed(additive,await sample(null,slotTime),90).sog;
+ const fast=c.segmentSpeed(additive,await sample(null,bandChange),90).sog;
+ const expected=bandChange+(segments[0].dist-slow*.2)/fast*hour;
+ assert.ok(Math.abs(result.eta-expected)<60000,new Date(result.eta).toISOString());
+ assert.ok(Math.abs(result.covered-result.total)<1e-7);
+ for(const row of result.rows){
+  assert.equal(row.sog,c.segmentSpeed(additive,await sample(null,row.weatherTime),row.course).sog);
+ }
+
+ const weighted=c.profile('loaded',3.4,'Tug-Barge','BERBOBOT');
+ const weightedResult=await c.integrate(segments,weighted,start,sample,undefined,undefined,resume);
+ assert.equal(weightedResult.complete,true,weightedResult.reason);
+ const weightedSpeed=c.segmentSpeed(weighted,await sample(null,slotTime),90).sog;
+ assert.ok(Math.abs(weightedResult.eta-(slotTime+segments[0].dist/weightedSpeed*hour))<100);
+});

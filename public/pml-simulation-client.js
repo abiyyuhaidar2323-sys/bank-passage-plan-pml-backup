@@ -1,4 +1,4 @@
-import {runPanduJob} from './pandu-jobs.js?v=playback-2';
+import {runPanduJob} from './pandu-jobs.js?v=history-3';
 
 export function runServerSimulation(segments,p,start,signal,onProgress,mode,provider,title,comparison=[],routeKey){
  const {condition,baseline,vessel,method}=p;

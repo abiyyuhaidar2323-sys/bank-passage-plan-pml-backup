@@ -7,6 +7,8 @@ const endpoint='/api/pandu-jobs';
 const labels={queued:'Masuk antrean',running:'Sedang dihitung',partial:'Parsial',complete:'Selesai',failed:'Gagal',cancelled:'Dibatalkan'};
 const kinds={passage:'Passage Plan',voyage:'Penugasan Voyage',ais:'Riwayat AIS'};
 const ongoing=status=>status==='queued'||status==='running';
+const newestFirst=(a,b)=>b.created-a.created||a.id.localeCompare(b.id);
+const activeFirst=(a,b)=>Number(ongoing(b.status))-Number(ongoing(a.status))||newestFirst(a,b);
 const duration=ms=>(ms/1000).toLocaleString('id-ID',{maximumFractionDigits:1})+' dtk';
 const date=value=>{
  const time=value instanceof Date?value:new Date(value);
@@ -22,7 +24,7 @@ function history(){
  return memory;
 }
 function remember(job){
- memory=[job,...history().filter(item=>item.id!==job.id)].slice(0,50);
+ memory=[job,...history().filter(item=>item.id!==job.id)].sort(activeFirst).slice(0,50);
  try{localStorage.setItem(storageKey,JSON.stringify(memory));}catch{}
 }
 function forget(...ids){
@@ -126,14 +128,27 @@ export function mountPanduHistory(){
    catch(error){return {...item,lookup:error.message,missing:error.status===404};}
   }));
   if(current!==revision)return;
-  for(const job of jobs)if(!job.lookup)remember(job);
+  const updates=new Map(jobs.filter(job=>!job.lookup).map(job=>[job.id,job]));
+  // Merge updates into current storage so polling cannot restore deleted runs.
+  const currentJobs=history().map(item=>ongoing(item.status)?updates.get(item.id)??item:item).sort(activeFirst);
+  memory=currentJobs.slice(0,50);
+  try{localStorage.setItem(storageKey,JSON.stringify(memory));}catch{}
+  const lookups=new Map(jobs.filter(job=>job.lookup).map(job=>[job.id,job]));
+  const visibleJobs=currentJobs.map(job=>ongoing(job.status)?lookups.get(job.id)??job:job);
   updateBadge();
-  if(!dialog.open){if(jobs.some(job=>ongoing(job.status)&&!job.missing))timer=setTimeout(refresh,10000);return;}
-  content.replaceChildren();
-  if(!jobs.length)content.append(el('p','Belum ada perhitungan di browser ini.'));
+  if(!dialog.open){if(visibleJobs.some(job=>ongoing(job.status)&&!job.missing))timer=setTimeout(refresh,10000);return;}
+  const visibleTop=dialog.getBoundingClientRect().top;
+  const anchor=dialog.scrollTop>0&&Array.from(content.children).find(card=>
+   card.dataset.jobId&&card.getBoundingClientRect().bottom>visibleTop);
+  const anchorTop=anchor&&anchor.getBoundingClientRect().top;
+  const scrollTop=dialog.scrollTop;
+  const cards=document.createDocumentFragment();
+  if(!visibleJobs.length)cards.append(el('p','Belum ada perhitungan di browser ini.'));
   const shown=new Set();
-  for(const job of jobs){
-   const card=el('article');card.className='pandu-history-card';
+  let nextAnchor;
+  for(const job of visibleJobs){
+   const card=el('article');card.className='pandu-history-card';card.dataset.jobId=job.id;
+   if(anchor&&anchor.dataset.jobId===job.id)nextAnchor=card;
    card.append(el('strong',job.title),el('small',kinds[job.kind]+' · '+providerName(job.provider)+' · '+date(job.created)));
    card.append(el('p',job.lookup||[labels[job.status],job.total?job.done+'/'+job.total+(job.kind==='ais'?' laporan':' segmen'):'',job.reason].filter(Boolean).join(' · ')));
    if(ongoing(job.status)&&!job.lookup){
@@ -186,9 +201,12 @@ export function mountPanduHistory(){
     const cached=details.get(job.id);
     if(cached)showResult(result,cached.full,cached.data);
    }
-   content.append(card);
+   cards.append(card);
   }
-  if(jobs.some(job=>ongoing(job.status)&&!job.missing))timer=setTimeout(refresh,5000);
+  content.replaceChildren(cards);
+  dialog.scrollTop=scrollTop;
+  if(nextAnchor)dialog.scrollTop+=nextAnchor.getBoundingClientRect().top-anchorTop;
+  if(visibleJobs.some(job=>ongoing(job.status)&&!job.missing))timer=setTimeout(refresh,5000);
  }
  function showResult(container,job,data){
   const summary=el('dl');
@@ -200,7 +218,7 @@ export function mountPanduHistory(){
    if(reasons.length)container.append(list);
   }
  }
- toggle.onclick=()=>{dialog.showModal();refresh();};
+ toggle.onclick=()=>{dialog.showModal();dialog.scrollTop=0;refresh();};
  document.getElementById('pandu-history-close').onclick=()=>dialog.close();
  dialog.onclose=()=>{++revision;clearTimeout(timer);};
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});

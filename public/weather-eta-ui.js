@@ -55,12 +55,16 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
   const start=Date.parse(progress.position.timestamp),age=(Date.now()-start)/60000;
   if(age>v.staleMinutes||age< -1)throw Error('Posisi kapal kedaluwarsa atau waktu laporan tidak valid. Muat posisi terbaru.');
   if(progress.needsConfirmation||progress.reverse)throw Error('Konfirmasi segmen dan arah voyage sebelum menghitung ETA cuaca.');
-  if(progress.requiresRejoin)throw Error('Kapal keluar rute. Konfirmasi jalur kembali sebelum memakai ETA cuaca.');
   const points=[{...progress.position,name:'Posisi laporan'},...v.route.points.slice(progress.nextIndex)],segments=splitRoute(points);
   if(!segments.length)throw Error('Kapal sudah berada di waypoint akhir.');
+  const scenario=progress.requiresRejoin
+   ? 'Skenario keluar rute · posisi AIS terakhir → '+(points[1].name||'waypoint berikutnya')+
+     ' → sisa passage plan. Segmen pertama memakai garis langsung dan perlu verifikasi untuk navigasi.'
+   : null;
   const {result,metadata}=await runServerSimulation(segments,p,start,signal,(done,total,status)=>{if(token===serial)output.textContent=status+' · '+done+'/'+total+' segmen';},undefined,provider,v.route.title,[],String(v.route.id));
   if(token!==serial||signal.aborted)return;
   output.replaceChildren(el('h3',result.complete?'Hasil ETA Pandu Cuaca':result.code?.startsWith('UPSTREAM')?'Koneksi API cuaca gagal':result.code==='FORECAST_HORIZON'?'Batas waktu prakiraan tercapai':result.code?.startsWith('MODEL')?'Proyeksi laju belum dapat dilanjutkan':'Data prakiraan belum lengkap'));
+  if(scenario)output.append(el('p',scenario));
   output.append(el('p','Acuan posisi: '+date(start)+' · '+Math.floor(age)+' menit lalu. Perhitungan mulai dari lokasi laporan, tanpa memproyeksikan posisi kapal ke saat ini.'),el('p','Kondisi '+p.condition+' · '+p.vessel+' · speed standar '+p.baseline+' kn · metode '+p.method),el('p','ETA Standar KPI: '+date(result.standardEta)));
   output.append(playbackButton({result,profile:p},{title:v.route.title}));
   if(result.complete){const hours=(result.eta-result.standardEta)/3600000;output.append(el('strong','ETA Pandu Cuaca: '+date(result.eta)),el('p',Math.abs(hours)<1/120?'Setara dengan KPI (selisih kurang dari 30 detik)':(Math.abs(hours)<1?Math.round(Math.abs(hours)*60)+' menit ':Math.abs(hours).toFixed(1)+' jam ')+(hours>=0?'lebih lambat':'lebih cepat')+' dari KPI'));}
@@ -69,7 +73,7 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
   output.append(el('p','Penyedia cuaca · '+providerLabel),el('p','Cuaca diambil '+date(metadata.fetchedAt)+' · '+(metadata.sources.join(', ')||providerLabel)+' · model '+MODEL.version));
   output.append(button('Unduh Excel (.xlsx)',()=>{
    const data=workbook([
-    ['Ringkasan',[['Penyedia cuaca',providerLabel],['Rute',v.route.title],['Status',result.complete?'Lengkap':'Parsial'],['Alasan',result.reason],['ETA KPI (WIB)',date(result.standardEta)],['ETA Pandu Cuaca (WIB)',date(result.eta)]]],
+    ['Ringkasan',[['Penyedia cuaca',providerLabel],['Rute',v.route.title],...(scenario?[['Skenario',scenario]]:[]),['Status',result.complete?'Lengkap':'Parsial'],['Alasan',result.reason],['ETA KPI (WIB)',date(result.standardEta)],['ETA Pandu Cuaca (WIB)',date(result.eta)]]],
     ['Detail Segmen',[['Waktu sampel (WIB)','Latitude','Longitude','Angin (kn)','Gelombang (m)','Arus (kn)','SOG (kn)','Speed loss (%)','Sumber angin','Sumber gelombang','Sumber arus'],
      ...result.rows.map(r=>[date(r.weatherTime),r.lat,r.lon,r.weather.wind,r.weather.wave,r.weather.current,r.sog,r.totalPct,r.weather.windSource,r.weather.waveSource?.source,r.weather.currentSource])]],
    ]);

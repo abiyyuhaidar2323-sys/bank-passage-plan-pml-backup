@@ -1,4 +1,4 @@
-import {mountWeatherETA} from './weather-eta-ui.js?v=playback-2';
+import {mountWeatherETA} from './weather-eta-ui.js?v=off-route-1';
 import {evaluate} from './voyage-core.js?v=3';
 const records=new Map(),fleet=new Map();
 let canEdit=false,canAssign=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
@@ -163,7 +163,7 @@ function render(id){
    node('p','Kecepatan rencana '+v.plannedSpeed+' kn · Aktual '+(p.speed==null?'Tidak tersedia (perlu ≥2 laporan bergerak dalam 3 jam)':p.speed.toFixed(2)+' kn · '+p.speedSamples+' laporan')));
   const table=node('table');const h=node('tr');['Waypoint','Sisa NM','ETA rencana','ETA aktual'].forEach(t=>h.append(node('th',t)));table.append(h);
   for(const x of p.eta||[]){const tr=node('tr');[x.name,x.distanceNm.toFixed(2),wib(x.planned),wib(x.actual)].forEach(t=>tr.append(node('td',t)));table.append(tr);}body.append(table);
-  if(p.requiresRejoin)body.append(node('p','ETA bersyarat: konfirmasi jalur kembali ke passage plan diperlukan.'));
+  if(p.requiresRejoin)body.append(node('p','Kapal keluar rute. ETA Pandu Cuaca memakai skenario dari posisi AIS terakhir langsung ke waypoint berikutnya.'));
   if(p.stopped&&p.eta?.[0]?.planned)body.append(node('p','ETA rencana mengasumsikan kapal kembali bergerak dengan kecepatan rencana.'));
  }else body.append(node('p','Belum ada posisi. Muat posisi kapal melalui Fleet Tracking.'));
  body.append(button('Riwayat penugasan',()=>showHistory(id)));

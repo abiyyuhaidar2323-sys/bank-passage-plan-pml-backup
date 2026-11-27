@@ -26,11 +26,6 @@
 .voyage-position-card dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .voyage-position-card .voyage-actions { margin: 0; }
 .voyage-position-card .voyage-actions button { min-height: 32px; }
-.voyage-arrow { pointer-events: none; color: #075985; }
-.voyage-arrow-cog { color: #9a3412; }
-.voyage-arrow > span { display: flex; align-items: center; gap: 4px; }
-.voyage-arrow > span > span:first-child { flex: 0 0 20px; font: bold 20px/20px system-ui; text-align: center; text-shadow: 0 0 3px white, 0 0 4px white; }
-.voyage-arrow > span > span:last-child { padding: 1px 4px; border-radius: 4px; background: #fff; font: bold 11px/1.4 system-ui; white-space: nowrap; }
 .voyage-mini {
   border-bottom: 1px solid #dbeafe;
   margin-bottom: 4px;

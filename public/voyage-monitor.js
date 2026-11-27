@@ -37,16 +37,6 @@ function draw(){
  line([from,to],{color:p.needsConfirmation?'#a16207':'#0369a1',dashArray:p.needsConfirmation?'7 4':null,weight:5});
  if(!p.needsConfirmation)line([p.position,to],{color:p.routeStatus==='Keluar rute'?'#dc2626':'#0891b2',dashArray:'5 7',weight:2});
  L.circleMarker([to.lat,to.lon],{radius:6,color:'#0891b2',fillOpacity:0.7,interactive:false}).addTo(group);
- const arrow=(at,course,label,type)=>{
-  if(!Number.isFinite(course))return;
-  const icon=node('span'),pointer=node('span','▲'),caption=node('span',label+' '+degrees(course));
-  pointer.style.transform='rotate('+course+'deg)';icon.append(pointer,caption);
-  L.marker(at,{interactive:false,keyboard:false,icon:L.divIcon({className:'voyage-arrow voyage-arrow-'+type,
-   html:icon,iconSize:[20,20],iconAnchor:[10,10]})}).addTo(group);
- };
- const midpoint=map.unproject(map.project([from.lat,from.lon]).add(map.project([to.lat,to.lon])).divideBy(2));
- arrow(midpoint,p.routeCourse,p.needsConfirmation?'Rute tentatif':'Rute','route');
- arrow([p.position.lat,p.position.lon],p.courseOverGround,cogLabel(p),'cog');
 }
 function focusSegment(id){
  const v=view(id),p=v?.progress;

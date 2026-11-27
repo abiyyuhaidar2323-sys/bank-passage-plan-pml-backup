@@ -15,6 +15,7 @@ export async function POST(req:Request){
  for(const key of ['title','from','to','vessel'])if(typeof r[key]!=='string'||!r[key].trim()||r[key].length>300)throw Error('Lengkapi identitas rute.');
  const data={id:r.id,title:r.title,from:r.from,to:r.to,vessel:r.vessel,distance:String(r.distance).slice(0,30),status:'PERLU VERIFIKASI',note:String(r.note||'').slice(0,2000),points:r.points.map((p:any)=>({name:p.name,lat:p.lat,lon:p.lon})),manual:!!r.manual,photoKey:/^[a-f0-9-]+\.(jpg|png|webp)$/.test(r.photoKey||'')?r.photoKey:null};
  if(r.photoReview){if(r.photoReview.version!==3||!Array.isArray(r.photoReview.rows)||r.photoReview.rows.length>300||JSON.stringify(r.photoReview).length>180000)throw Error('Bukti review foto tidak valid / terlalu besar.');Object.assign(data,{photoReview:r.photoReview});}
+ if(typeof r.routeName==='string'&&r.routeName.trim()&&r.routeName.length<=300)Object.assign(data,{routeName:r.routeName.trim()});
  const payload=JSON.stringify(data),id=String(r.id),now=new Date().toISOString(),db=env.DB!;
  const current=await db.prepare('SELECT payload FROM shared_routes WHERE id=?').bind(id).first<{payload:string}>();
  if(current&&JSON.parse(current.payload).archived)return json({ok:false,message:'Rute sudah dihapus dari bank rute.'},409);
@@ -47,14 +48,28 @@ export async function DELETE(req:Request){
 export async function PATCH(req:Request){
  if(req.headers.get('origin')!==new URL(req.url).origin)return json({ok:false,message:'Origin tidak diizinkan.'},403);
  try{
- const raw=await req.text();if(raw.length>500)return json({ok:false},413);
- const {id,revision}=JSON.parse(raw);if(!/^[a-zA-Z0-9-]{1,100}$/.test(String(id))||!Number.isInteger(revision))throw Error();
+ const raw=await req.text();if(raw.length>5000)return json({ok:false,message:'Permintaan terlalu besar.'},413);
+ const {id,revision,names}=JSON.parse(raw);if(!/^[a-zA-Z0-9-]{1,100}$/.test(String(id))||!Number.isInteger(revision))throw Error('Identitas rute tidak valid.');
+ const rename=names!==undefined;
+ if(rename&&![names?.routeName,names?.vessel].every(value=>typeof value==='string'&&value.trim()&&value.length<=300)){
+  return json({ok:false,message:'Isi nama rute dan nama kapal, masing-masing maksimal 300 karakter.'},400);
+ }
+ const conflict=rename?'Rute berubah. Muat ulang halaman dan coba lagi.':'Arsip berubah. Muat ulang daftar arsip.';
  const db=env.DB!,row=await db.prepare('SELECT payload,revision FROM shared_routes WHERE id=?').bind(String(id)).first<{payload:string,revision:number}>();
- if(!row||row.revision!==revision)return json({ok:false,message:'Arsip berubah. Muat ulang daftar arsip.'},409);
- const data=JSON.parse(row.payload);if(!data.archived)return json({ok:false,message:'Rute sudah aktif.'},409);
- delete data.archived;delete data.archivedAt;const now=new Date().toISOString();
+ if(!row||row.revision!==revision)return json({ok:false,message:conflict},409);
+ const data=JSON.parse(row.payload);
+ if(rename){
+  if(data.archived)return json({ok:false,message:'Rute sudah diarsipkan.'},409);
+  data.routeName=names.routeName.trim();
+  data.vessel=names.vessel.trim();
+ }else{
+  if(!data.archived)return json({ok:false,message:'Rute sudah aktif.'},409);
+  delete data.archived;
+  delete data.archivedAt;
+ }
+ const now=new Date().toISOString();
  const result=await db.batch([db.prepare('UPDATE shared_routes SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?').bind(JSON.stringify(data),now,'public',String(id),revision),db.prepare('INSERT INTO route_versions(id,route_id,payload,revision,saved_at,saved_by) SELECT ?,id,payload,revision,updated_at,updated_by FROM shared_routes WHERE id=? AND changes()=1').bind(crypto.randomUUID(),String(id))]);
- if(!result[0].meta.changes)return json({ok:false,message:'Arsip berubah. Muat ulang.'},409);
+ if(!result[0].meta.changes)return json({ok:false,message:conflict},409);
  return json({ok:true,route:{...data,shared:true,revision:revision+1,updatedAt:now}});
- }catch{return json({ok:false,message:'Pemulihan gagal. Coba lagi.'},400);}
+ }catch(e){return json({ok:false,message:e instanceof Error?e.message:'Perubahan gagal disimpan.'},400);}
 }

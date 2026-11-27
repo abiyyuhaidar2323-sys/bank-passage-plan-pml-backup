@@ -44,8 +44,71 @@ function setupSharedBank(){
   catch(e){toast(e.message);document.querySelector('#savehint').textContent=e.message;}
   finally{button.disabled=false;}
  };
- const oldLoad=load;load=function(id){oldLoad(id);document.querySelector('#save').textContent=route?.autoPassage?'Simpan perubahan draft lokal':'Simpan ke bank bersama';if(route?.autoPassage)document.querySelector('#savehint').textContent='Draft Auto Passage Plan untuk review Nakhoda · penyimpanan di browser ini.';else if(!route?.shared)document.querySelector('#savehint').textContent='Klik Simpan ke bank bersama untuk membagikan perubahan ke semua pengguna.';if(route?.shared){document.querySelector('#vessel').textContent=route.vessel+' · Bank bersama · versi '+route.revision;document.querySelector('#savehint').textContent='Tersimpan bersama · '+new Date(route.updatedAt).toLocaleString('id-ID');}const prev=document.querySelector('#source-photo');prev?.remove();if(route?.photoKey){const a=document.createElement('a');a.id='source-photo';a.textContent='Lihat foto passage plan ↗';a.href='/api/passage-photo?key='+encodeURIComponent(route.photoKey);a.target='_blank';a.rel='noopener';document.querySelector('#savehint').after(a);}};
+ const oldLoad=load;load=function(id){oldLoad(id);document.querySelector('#route-rename').hidden=!route?.shared;document.querySelector('#save').textContent=route?.autoPassage?'Simpan perubahan draft lokal':'Simpan ke bank bersama';if(route?.autoPassage)document.querySelector('#savehint').textContent='Draft Auto Passage Plan untuk review Nakhoda · penyimpanan di browser ini.';else if(!route?.shared)document.querySelector('#savehint').textContent='Klik Simpan ke bank bersama untuk membagikan perubahan ke semua pengguna.';if(route?.shared){document.querySelector('#vessel').textContent=route.vessel+' · Bank bersama · versi '+route.revision;document.querySelector('#savehint').textContent='Tersimpan bersama · '+new Date(route.updatedAt).toLocaleString('id-ID');}const prev=document.querySelector('#source-photo');prev?.remove();if(route?.photoKey){const a=document.createElement('a');a.id='source-photo';a.textContent='Lihat foto passage plan ↗';a.href='/api/passage-photo?key='+encodeURIComponent(route.photoKey);a.target='_blank';a.rel='noopener';document.querySelector('#savehint').after(a);}};
  setupRouteDeletion();
+ setupRouteRename();
+}
+function setupRouteRename(){
+ const dialog=document.querySelector('#route-rename-dialog');
+ const form=document.querySelector('#route-rename-form');
+ const status=document.querySelector('#route-rename-status');
+ const submit=form.querySelector('[type="submit"]');
+ const cancel=form.querySelector('[data-close]');
+ const nameInput=form.elements.namedItem('routeName');
+ const vesselInput=form.elements.namedItem('vessel');
+ let target;
+ document.querySelector('#route-rename').onclick=()=>{
+  if(!route?.shared)return;
+  target=route;
+  nameInput.value=routeName(route);
+  vesselInput.value=route.vessel;
+  status.hidden=true;
+  dialog.showModal();
+ };
+ dialog.addEventListener('cancel',event=>{
+  if(submit.disabled)event.preventDefault();
+ });
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(submit.disabled)return;
+  const names={routeName:nameInput.value.trim(),vessel:vesselInput.value.trim()};
+  if(!names.routeName||!names.vessel){
+   status.textContent='Isi nama rute dan nama kapal.';
+   status.hidden=false;
+   return;
+  }
+  if(names.routeName===routeName(target)&&names.vessel===target.vessel){
+   dialog.close();
+   return;
+  }
+  for(const input of [submit,cancel,nameInput,vesselInput])input.disabled=true;
+  status.textContent='Menyimpan…';
+  status.hidden=false;
+  try{
+   const response=await fetch('/api/shared-routes',{
+    method:'PATCH',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:target.id,revision:target.revision,names}),
+    signal:AbortSignal.timeout(20000)
+   });
+   const data=await response.json();
+   if(!response.ok||!data.ok)throw Error(data.message||'Nama belum tersimpan.');
+   const saved=data.route;
+   sharedBank.set(String(saved.id),saved);
+   mergeSharedBank();
+   if(route?.id===saved.id){
+    route=saved;
+    document.querySelector('#routetitle').textContent=routeName(saved);
+    document.querySelector('#vessel').textContent=saved.vessel+' · Bank bersama · versi '+saved.revision;
+    if(window.PMLIntegrity)PMLIntegrity.update();
+    window.dispatchEvent(new Event('pml:route-view-change'));
+   }
+   listing();
+   dialog.close();
+   toast('Nama rute dan kapal tersimpan di Bank Bersama.');
+  }catch(error){status.textContent=error.message||'Nama belum tersimpan. Coba lagi.';}
+  finally{for(const input of [submit,cancel,nameInput,vesselInput])input.disabled=false;}
+ };
 }
 function setupRouteDeletion(){
  const dialog=document.querySelector('#route-delete-dialog'),yes=document.querySelector('#route-delete-confirm');let target=null,busy=false;
@@ -62,7 +125,7 @@ function setupRouteDeletion(){
    return;
   }
   target=JSON.parse(JSON.stringify(route));
-  document.querySelector('#route-delete-name').textContent=route.from+' → '+route.to;
+  document.querySelector('#route-delete-name').textContent=routeName(route);
   document.querySelector('#route-delete-description').textContent='Hapus rute ini dari bank rute untuk semua pengguna? Riwayat dan snapshot voyage tetap disimpan.';
   yes.textContent='Ya';dialog.showModal();
  };
@@ -91,7 +154,7 @@ function setupRouteArchive(){
  async function renderArchive(){
  body.replaceChildren();const rows=[...sharedBank.values()].filter(r=>r.archived);
  if(!rows.length){body.textContent='Belum ada rute yang diarsipkan.';return;}
- for(const r of rows){const item=document.createElement('div');item.style.cssText='display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #dce5ef';const label=document.createElement('span');label.style.flex='1';label.textContent=r.from+' → '+r.to;const restore=document.createElement('button');restore.textContent='Pulihkan';restore.onclick=async()=>{restore.disabled=true;try{const res=await fetch('/api/shared-routes',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id,revision:r.revision})});const data=await res.json();if(!res.ok)throw Error(data.message);sharedBank.set(String(r.id),data.route);mergeSharedBank();persistCustomRoutes();load(data.route.id);await renderArchive();toast('Rute dipulihkan ke bank rute.');}catch(e){toast(e.message);restore.disabled=false;}};item.append(label,restore);body.append(item);}
+ for(const r of rows){const item=document.createElement('div');item.style.cssText='display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #dce5ef';const label=document.createElement('span');label.style.flex='1';label.textContent=routeName(r);const restore=document.createElement('button');restore.textContent='Pulihkan';restore.onclick=async()=>{restore.disabled=true;try{const res=await fetch('/api/shared-routes',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id,revision:r.revision})});const data=await res.json();if(!res.ok)throw Error(data.message);sharedBank.set(String(r.id),data.route);mergeSharedBank();persistCustomRoutes();load(data.route.id);await renderArchive();toast('Rute dipulihkan ke bank rute.');}catch(e){toast(e.message);restore.disabled=false;}};item.append(label,restore);body.append(item);}
  }
  open.onclick=async()=>{dialog.showModal();body.textContent='Memuat arsip…';await refreshSharedBank(true);await renderArchive();};
 }

@@ -33,6 +33,21 @@ test('shared bank persists across users, accepts public writes and rejects stale
  assert.equal((await restore(2)).status,409);assert.equal((await restore(4)).status,200);
  data=await(await a.GET()).json();assert.equal(data.routes.find(r=>r.id===route.id).archived,undefined);assert.equal(data.routes.find(r=>r.id===route.id).revision,5);
  assert.equal((await restore(4)).status,409);
+ const rename=(revision,names)=>a.PATCH(new Request('https://pml.test/api/shared-routes',{method:'PATCH',headers:{origin:'https://pml.test'},body:JSON.stringify({id:route.id,revision,names})}));
+ const names={routeName:' Rute baru → tujuan ',vessel:' TB PML 31 '};
+ assert.equal((await rename(5,{...names,vessel:' '})).status,400);
+ assert.equal((await rename(4,names)).status,409);
+ const renamed=await (await rename(5,names)).json();
+ assert.equal(renamed.route.routeName,'Rute baru → tujuan');
+ assert.equal(renamed.route.vessel,'TB PML 31');
+ assert.equal(renamed.route.title,'Public edit');
+ assert.deepEqual(renamed.route.points,route.points);
+ assert.deepEqual(renamed.route.photoReview,route.photoReview);
+ assert.equal((await rename(5,names)).status,409);
+ assert.equal((await post(6,renamed.route)).status,200);
+ data=await(await a.GET()).json();
+ assert.equal(data.routes.find(r=>r.id===route.id).routeName,'Rute baru → tujuan');
+
 
 
  }finally{await mf.dispose();}

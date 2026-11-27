@@ -23,6 +23,37 @@ const minSog=0.5;
 const minMovement=0.03;
 const validIndex=(index,points)=>Number.isInteger(index)&&index>=1&&index<points.length;
 
+export function summarizePosition(v, track, now=Date.now()){
+ const points=v.route.points;
+ if(points.length<2)return null;
+ const reports=[...new Map([...(v.progress?.directionSamples||[]),v.progress?.position,...track]
+  .filter(p=>p&&Number.isFinite(p.lat)&&Math.abs(p.lat)<=85&&Number.isFinite(p.lon)&&
+   Math.abs(p.lon)<=180&&Number.isFinite(Date.parse(p.timestamp))&&Date.parse(p.timestamp)<=now)
+  .map(p=>[Date.parse(p.timestamp),p])).values()].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
+ const position=reports.at(-1);
+ if(!position)return null;
+
+ const segments=points.slice(1).map((end,i)=>{
+  const match=project(position,points[i],end);
+  const limit=v.legLimits?.[i]??v.corridorNm;
+  return {index:i+1,dist:leg(points[i],end).dist,...match,inside:match.distance<=limit};
+ });
+ const nearest=segments.reduce((best,current)=>{
+  if(current.inside!==best.inside)return current.inside?current:best;
+  return current.distance<best.distance?current:best;
+ });
+ const destination=points[nearest.index];
+ const firstLeg=nearest.inside&&nearest.t>=1?0:leg(nearest.inside?nearest.foot:position,destination).dist;
+ const remainingNm=firstLeg+segments.slice(nearest.index).reduce((total,segment)=>total+segment.dist,0);
+ const lastThree=reports.slice(-3);
+ const averageSog=lastThree.length===3&&lastThree.every(p=>Number.isFinite(p.speed)&&p.speed>=0)
+  ?lastThree.reduce((total,p)=>total+p.speed,0)/3:null;
+ const time=Date.parse(position.timestamp);
+ const etaTime=averageSog>0?new Date(time+remainingNm/averageSog*3600000):null;
+ return {position,ageMinutes:(now-time)/60000,routeStatus:nearest.inside?'Sesuai rute':'Keluar rute',
+  remainingNm,averageSog,eta:Number.isFinite(etaTime?.getTime())?etaTime.toISOString():null};
+}
+
 export function evaluate(v,track,now=Date.now()){
  const pts=v.route.points,old=v.progress||{},radius=v.radiusNm??0.15;
  const valid=[...new Map([...(old.directionSamples||[]),old.position,...track].filter(p=>p&&

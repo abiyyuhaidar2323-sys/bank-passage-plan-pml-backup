@@ -1,5 +1,5 @@
 import {mountWeatherETA} from './weather-eta-ui.js?v=off-route-1';
-import {evaluate} from './voyage-core.js?v=3';
+import {evaluate,summarizePosition} from './voyage-core.js?v=4';
 const records=new Map(),fleet=new Map();
 let canEdit=false,canAssign=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
 const $=s=>document.querySelector(s),node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -47,17 +47,16 @@ function focusSegment(id){
  const [a,b]=v.route.points.slice(p.nextIndex-1,p.nextIndex+1);
  map.fitBounds([[a.lat,a.lon],[b.lat,b.lon],[p.position.lat,p.position.lon]],{padding:[35,45],maxZoom:14});
 }
-function positionCard(id,v,p,compact=false){
+function positionCard(id,v,p){
  const card=node('section');card.className='voyage-position-card';
  const tentative=p.needsConfirmation?' (tentatif)':'';
  const waypoint=v.route.points[p.nextIndex]?.name||'—';
- const courseLabel=compact?(p.cogSource==='derived'?'Arah rute / COG jejak AIS':'Arah rute / COG AIS')
-  :'Arah rute / '+cogLabel(p);
+ const courseLabel='Arah rute / '+cogLabel(p);
  const status=node('strong',p.status==='Searah rute'?'Ke arah rute':p.status);status.className='voyage-position-status';
  const metrics=node('dl');
  for(const [label,value] of [
-  [(compact?'Waypoint berikut':'Waypoint berikutnya')+tentative,waypoint],
-  [compact?'Jarak langsung':'Jarak langsung ke waypoint',nm(p.eta?.[0]?.distanceNm)],
+  ['Waypoint berikutnya'+tentative,waypoint],
+  ['Jarak langsung ke waypoint',nm(p.eta?.[0]?.distanceNm)],
   ['XTE'+tentative,nm(Number.isFinite(p.xteNm)?Math.abs(p.xteNm):null)],
   [courseLabel,degrees(p.routeCourse)+' / '+degrees(p.courseOverGround)],
  ]){
@@ -65,7 +64,7 @@ function positionCard(id,v,p,compact=false){
  }
  card.append(status);
  if(p.directionReason)card.append(node('div',p.directionReason));
- const routeStatus=compact&&p.routeStatus==='Sesuai rute'?'':p.routeStatus+' · ';
+ const routeStatus=p.routeStatus+' · ';
  card.append(node('small',routeStatus+'AIS '+wib(p.position.timestamp)+' · '+Math.floor(p.ageMinutes)+' mnt lalu'),metrics);
  const actions=node('div');actions.className='voyage-actions';
  actions.append(button('Lihat Segmen',()=>focusSegment(id)));
@@ -73,10 +72,6 @@ function positionCard(id,v,p,compact=false){
   if(!dialog.open||dialogId!==id)await open(id);
   if(dialog.open&&dialogId===id)correctSegment(id);
  }));
- if(compact){
-  card.append(node('small','ETA aktual '+wib(p.eta?.[0]?.actual)));
-  actions.append(button('ETA semua WP',()=>open(id)));
- }
  card.append(actions);return card;
 }
 function correctSegment(id){
@@ -98,15 +93,33 @@ function correctSegment(id){
  }catch{}};
  body.append(form);
 }
+function summaryCard(id,summary){
+ const card=node('section');card.className='voyage-position-card';
+ const status=node('strong',summary.routeStatus);status.className='voyage-position-status';
+ const metrics=node('dl');
+ for(const [label,value] of [['Sisa jarak passage plan',nm(summary.remainingNm)],['ETA aktual',wib(summary.eta)]]){
+  const entry=node('div');entry.append(node('dt',label),node('dd',value));metrics.append(entry);
+ }
+ const speed=summary.averageSog;
+ const basis=speed===null?'ETA memerlukan SOG dari 3 laporan AIS terakhir'
+  :speed===0?'Rata-rata SOG 3 AIS terakhir 0 kn'
+  :'Rata-rata SOG 3 AIS terakhir '+distanceFormat.format(speed)+' kn';
+ const actions=node('div');actions.className='voyage-actions';
+ actions.append(button('Detail Voyage',()=>open(id)));
+ card.append(status,node('small','AIS '+wib(summary.position.timestamp)+' · '+Math.floor(summary.ageMinutes)+' mnt lalu'),
+  metrics,node('small',basis),actions);
+ return card;
+}
 function mini(){
  if(!selectedDetail||selectedDetail.hidden)return;
  selectedDetail.querySelector('.voyage-mini')?.remove();
- const box=node('section');box.className='voyage-mini';const v=view(activeId),p=v?.progress;
- if(v&&p?.position){
-  box.append(positionCard(activeId,v,p,true));
+ const box=node('section');box.className='voyage-mini';const v=records.get(activeId),active=v?.state==='active';
+ const summary=active?summarizePosition(v,reports(activeId)):null;
+ if(summary){
+  box.append(summaryCard(activeId,summary));
  }else{
-  box.append(node('small',v?'Menunggu posisi CLS':'Belum ada voyage aktif'),
-   button(v?'Voyage · ETA semua WP':'Voyage · riwayat',()=>open(activeId)));
+  box.append(node('small',active?'Menunggu posisi CLS':'Belum ada voyage aktif'),
+   button(active?'Voyage · ETA semua WP':'Voyage · riwayat',()=>open(activeId)));
  }
  const heading=selectedDetail.querySelector('.fleet-detail-heading');if(heading)heading.after(box);else selectedDetail.append(box);
 }

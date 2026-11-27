@@ -1,4 +1,5 @@
 /* Geographic objects only: no inferred fairways, buoy numbers or anchorage buffers. */
+const osmAreaMinZoom = 10;
 function chartObjectType(p){return String(p['seamark:type']||p.subtype||p.type||'');}
 function chartObjectGroup(type){return /anchorage|anchor_berth/.test(type)?'anchorage':/buoy|beacon|light/.test(type)?'marks':'areas';}
 function chartFeatureGeoJSON(f,z,x,y){
@@ -44,10 +45,12 @@ function createChartObjects(map,getFlags){
  const visible = new Set();
  function draw(){
   const flags=getFlags(), viewport=map.getBounds(), wanted=new Set(), labelBoxes=[];
+  const showOsmAreas=map.getZoom()>=osmAreaMinZoom;
   let shown=0;
   for(const f of flags.active?[...source,...internal.features]:[]){
    const local=internalFeatures.has(f);
    const p=f.properties,type=chartObjectType(p),category=chartObjectGroup(type);if(!flags[category])continue;
+   if(!local&&category==='areas'&&!showOsmAreas)continue;
    if(!local&&f.geometry.type==='Point')continue; // native point renderer owns OSM symbols
    let layer=layers.get(f);
    if(!layer){

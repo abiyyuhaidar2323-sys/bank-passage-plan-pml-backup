@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { getBaritoTides } from "./barito";
 
 const source = "https://maritim.bmkg.go.id";
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
 
   if (station === "XX003") {
     if (zone !== "WITA") return Response.json({ message: "Zona waktu Muara Barito harus WITA." }, { status: 400 });
-    return getBaritoTides(date);
+    return getBaritoTides(env.DB!, date);
   }
 
   const day = date.replaceAll("-", "");

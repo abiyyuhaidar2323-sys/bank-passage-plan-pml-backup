@@ -1,3 +1,4 @@
+import { refreshBaritoTides } from "../app/api/tides/barito";
 import handler from "vinext/server/fetch-handler";
 import { drainPanduJobs,jobKey,purgePanduJobs,queuedPanduAt } from "../lib/weather/pandu-jobs";
 import { runWithConnectorBinding } from "../lib/connector-context";
@@ -27,10 +28,15 @@ async function processPanduJob(db: D1Database, id: string) {
 }
 
 const worker = {
-  async scheduled(event: ScheduledController, env: Cloudflare.Env) {
+  async scheduled(event: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
     if (event.cron === "* * * * *") {
+      const minute = new Date(event.scheduledTime).getUTCMinutes();
+      if (minute % 15 === 0) {
+        ctx.waitUntil(refreshBaritoTides(env.DB!).catch(error =>
+          console.warn("Pasut Barito scheduled refresh", String(error))));
+      }
       try {
-        if (new Date(event.scheduledTime).getUTCMinutes() === 0) await purgePanduJobs(env.DB!);
+        if (minute === 0) await purgePanduJobs(env.DB!);
         await drainPanduJobs(env.DB!,pmlOrigin,240_000);
       } catch(error) {
         console.error("Pandu Cuaca scheduler",error);

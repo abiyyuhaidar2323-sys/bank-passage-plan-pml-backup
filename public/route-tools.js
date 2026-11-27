@@ -9,18 +9,13 @@ function openInsert(){
  document.querySelector('#insert-name').value='WP BARU';document.querySelector('#insert-lat').value='';document.querySelector('#insert-lon').value='';document.querySelector('#insert-error').textContent='';document.querySelector('#insert-dialog').showModal();
 }
 function insertAt(lat,lon){remember();const index=Math.min(Math.max(0,insertionIndex),points.length);points.splice(index,0,{name:insertionName||'WP BARU',lat,lon});selected=index;adding=false;editing=true;render(true);toast('Waypoint disisipkan pada urutan '+(index+1)+'. Simpan draft atau ekspor GPX.');}
-function restoreRouteBank(base){
- let local=[];try{local=JSON.parse(localStorage.getItem('pml-custom-routes'))||[]}catch{}
- let cached;try{cached=JSON.parse(localStorage.getItem('pml-sheet-cache'))}catch{}
- // Route yang sudah dihapus dari Master Route tidak boleh hidup kembali dari cache lama.
- // ID ini berasal dari Master Route aktif yang sudah diverifikasi ulang.
- const archived=new Set([800024,800029,800033,36871583,...pmlArchivedIds()]);
- const source=Array.isArray(cached?.routes)?cached.routes:base;
- return [...source.filter(r=>!archived.has(Number(r.id))),...(Array.isArray(local)?local:[])];
+function restoreRouteBank(){
+ try{
+  const drafts=JSON.parse(localStorage.getItem('pml-custom-routes')||'[]');
+  return Array.isArray(drafts)?drafts.filter(route=>route&&!route.shared):[];
+ }catch{return [];}
 }
-function pmlArchivedIds(){try{return (JSON.parse(localStorage.getItem('pml-archived-route-ids'))||[]).filter(x=>Number.isInteger(x)&&x>0)}catch{return []}}
-function pmlRememberArchive(id){const ids=new Set(pmlArchivedIds());ids.add(Number(id));localStorage.setItem('pml-archived-route-ids',JSON.stringify([...ids]));}
-function persistCustomRoutes(){try{localStorage.setItem('pml-custom-routes',JSON.stringify(all.filter(r=>typeof r.id==='string')))}catch{toast('Penyimpanan browser penuh; ekspor GPX untuk menyimpan rute.')}}
+function persistCustomRoutes(){try{localStorage.setItem('pml-custom-routes',JSON.stringify(all.filter(r=>typeof r.id==='string'&&!r.shared)))}catch{toast('Penyimpanan browser penuh; ekspor GPX untuk menyimpan rute.')}}
 function mountRouteTools(){
  document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).close());
  document.querySelector('#insert-save').onclick=()=>{const lat=axisCoordinate(document.querySelector('#insert-lat').value,true),lon=axisCoordinate(document.querySelector('#insert-lon').value,false),name=document.querySelector('#insert-name').value.trim();if(lat===null||lon===null||!name)return document.querySelector('#insert-error').textContent='Isi nama dan koordinat yang valid. Periksa menit/detik <60 serta arah S/N/E/W.';insertionIndex=Number(document.querySelector('#insert-position').value);insertionName=name;document.querySelector('#insert-dialog').close();insertAt(lat,lon)};
@@ -28,4 +23,4 @@ function mountRouteTools(){
 }
 mountRouteTools();
 
-function showEmptyBank(){stopMapTool();document.querySelector('#manual-sheets').hidden=true;route=null;points=[];listing();markers.forEach(m=>m.remove());lines.forEach(l=>l.remove());markers=[];lines=[];document.querySelector('#routetitle').textContent='Belum ada rute aktif';document.querySelector('#vessel').textContent='Upload foto untuk membuat draft lokal.';document.querySelector('#wplist').innerHTML='';for(const id of ['delete-route','export','add','edit','apply','delete','save','undo','prev','next','reset'])document.getElementById(id).disabled=true;for(const id of ['distance','wpcount','eta','arrival','course','dtg'])document.getElementById(id).textContent='—';document.querySelector('#notice').textContent='Daftar aktif kosong. Upload foto atau muat ulang data Sheets.';}
+function showEmptyBank(){stopMapTool();route=null;points=[];listing();markers.forEach(m=>m.remove());lines.forEach(l=>l.remove());markers=[];lines=[];document.querySelector('#routetitle').textContent='Belum ada rute aktif';document.querySelector('#vessel').textContent='Upload foto untuk membuat draft lokal.';document.querySelector('#wplist').innerHTML='';for(const id of ['delete-route','export','add','edit','apply','delete','save','undo','prev','next','reset'])document.getElementById(id).disabled=true;for(const id of ['distance','wpcount','eta','arrival','course','dtg'])document.getElementById(id).textContent='—';document.querySelector('#notice').textContent='Daftar aktif kosong. Upload foto atau muat ulang Bank Bersama.';}

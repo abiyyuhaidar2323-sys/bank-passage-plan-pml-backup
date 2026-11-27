@@ -54,7 +54,7 @@ function setupRouteDeletion(){
   if(route.autoPassage){
    if(!confirm('Hapus draft Auto Passage Plan dari browser ini?'))return;
    try{
-    localStorage.setItem('pml-custom-routes',JSON.stringify(all.filter(r=>typeof r.id==='string'&&r.id!==route.id)));
+    localStorage.setItem('pml-custom-routes',JSON.stringify(all.filter(r=>typeof r.id==='string'&&!r.shared&&r.id!==route.id)));
     all=all.filter(r=>r.id!==route.id);
     if(all.length)load(all[0].id);else showEmptyBank();
     toast('Draft lokal dihapus.');

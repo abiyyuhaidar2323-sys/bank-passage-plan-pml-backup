@@ -53,3 +53,18 @@ test('an outdated segment recovers only with ordered matches on later legs',asyn
  assert.equal(core.evaluate(v,track.slice(1),now).nextIndex,1);
  assert.equal(core.evaluate({...v,progress:{...v.progress,manualPending:true}},track,now).nextIndex,1);
 });
+test('off-track AIS progression advances across the next waypoint and keeps residual voyage usable',async()=>{
+ await ready();
+ const track=[pos(.02,110.98,2,60),pos(.02,111.02,2)];
+ const v=voyage({progress:{nextIndex:1,position:track[0]}});
+ const progress=core.evaluate(v,track,now);
+ assert.equal(progress.nextIndex,2);
+ assert.equal(progress.routeStatus,'Keluar rute');
+ assert.equal(progress.eta[0].name,'C');
+ assert(progress.eta[0].planned);
+ const summary=core.summarizePosition(v,track,now);
+ assert.equal(summary.nextIndex,progress.nextIndex);
+ assert.equal(summary.remainingNm,progress.eta.at(-1).distanceNm);
+ const reversed=[pos(.02,111.02,2,60),pos(.02,110.98,2)];
+ assert.equal(core.evaluate({...v,progress:{nextIndex:1}},reversed,now).nextIndex,1);
+});

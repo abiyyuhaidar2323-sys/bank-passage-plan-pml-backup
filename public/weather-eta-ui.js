@@ -3,7 +3,7 @@ import {workbook} from './pml-xlsx.js?v=1';
 import {runServerSimulation} from './pml-simulation-client.js?v=playback-2';
 import {describeWaveEstimate} from './weather-eta-api.js?v=20';
 import {profile,splitRoute,MODEL,speedBreakdown} from './weather-eta-core.js?v=8';
-import {evaluate} from './voyage-core.js';
+import {evaluate} from './voyage-core.js?v=off-route-2';
 const fmt=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const date=x=>x==null?'Tidak tersedia':fmt.format(new Date(x))+' WIB';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -50,16 +50,16 @@ export function mountWeatherETA(container,{voyage,track=[],canEdit=false,onSave,
  form.onsubmit=async event=>{
  event.preventDefault();controller?.abort();controller=new AbortController();const {signal}=controller,token=++serial;run.disabled=true;sourceSelect.disabled=true;const provider=sourceSelect.value,providerLabel=sourceSelect.selectedOptions[0].text;output.textContent='Menyiapkan sisa passage plan…';
  try{
-  const p=profile(condition.value,+baseline.value,vessel.value,method.value),v={...voyage,progress:track.length?evaluate(voyage,track):voyage.progress},progress=v.progress;
-  if(!progress?.position)throw Error('Muat posisi kapal melalui Fleet Tracking terlebih dahulu.');
+  const p=profile(condition.value,+baseline.value,vessel.value,method.value),v={...voyage,progress:evaluate(voyage,track)},progress=v.progress;
+  if(!progress?.position||!Number.isInteger(progress.nextIndex))throw Error('Muat posisi kapal melalui Fleet Tracking terlebih dahulu.');
   const start=Date.parse(progress.position.timestamp),age=(Date.now()-start)/60000;
   if(age>v.staleMinutes||age< -1)throw Error('Posisi kapal kedaluwarsa atau waktu laporan tidak valid. Muat posisi terbaru.');
-  if(progress.needsConfirmation||progress.reverse)throw Error('Konfirmasi segmen dan arah voyage sebelum menghitung ETA cuaca.');
+  if(!progress.requiresRejoin&&(progress.needsConfirmation||progress.reverse))throw Error('Konfirmasi segmen dan arah voyage sebelum menghitung ETA cuaca.');
   const points=[{...progress.position,name:'Posisi laporan'},...v.route.points.slice(progress.nextIndex)],segments=splitRoute(points);
   if(!segments.length)throw Error('Kapal sudah berada di waypoint akhir.');
   const scenario=progress.requiresRejoin
    ? 'Skenario keluar rute · posisi AIS terakhir → '+(points[1].name||'waypoint berikutnya')+
-     ' → sisa passage plan. Segmen pertama memakai garis langsung dan perlu verifikasi untuk navigasi.'
+     ' → sisa passage plan.'+(progress.needsConfirmation?' Waypoint awal masih tentatif.':'')+' Segmen pertama memakai garis langsung dan perlu verifikasi untuk navigasi.'
    : null;
   const {result,metadata}=await runServerSimulation(segments,p,start,signal,(done,total,status)=>{if(token===serial)output.textContent=status+' · '+done+'/'+total+' segmen';},undefined,provider,v.route.title,[],String(v.route.id));
   if(token!==serial||signal.aborted)return;

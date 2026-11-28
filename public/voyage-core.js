@@ -42,15 +42,16 @@ export function summarizePosition(v, track, now=Date.now()){
   if(current.inside!==best.inside)return current.inside?current:best;
   return current.distance<best.distance?current:best;
  });
- const destination=points[nearest.index];
+ const nextIndex=nearest.inside?nearest.index:evaluate(v,track,now).nextIndex;
+ const destination=points[nextIndex];
  const firstLeg=nearest.inside&&nearest.t>=1?0:leg(nearest.inside?nearest.foot:position,destination).dist;
- const remainingNm=firstLeg+segments.slice(nearest.index).reduce((total,segment)=>total+segment.dist,0);
+ const remainingNm=firstLeg+segments.slice(nextIndex).reduce((total,segment)=>total+segment.dist,0);
  const lastThree=reports.slice(-3);
  const averageSog=lastThree.length===3&&lastThree.every(p=>Number.isFinite(p.speed)&&p.speed>=0)
   ?lastThree.reduce((total,p)=>total+p.speed,0)/3:null;
  const time=Date.parse(position.timestamp);
  const etaTime=averageSog>0?new Date(time+remainingNm/averageSog*3600000):null;
- return {position,ageMinutes:(now-time)/60000,routeStatus:nearest.inside?'Sesuai rute':'Keluar rute',
+ return {position,nextIndex,ageMinutes:(now-time)/60000,routeStatus:nearest.inside?'Sesuai rute':'Keluar rute',
   remainingNm,averageSog,eta:Number.isFinite(etaTime?.getTime())?etaTime.toISOString():null};
 }
 
@@ -85,6 +86,22 @@ export function evaluate(v,track,now=Date.now()){
   return matches.slice(1).every((m,i)=>m.next>=matches[i].next&&
    m.next-matches[i].next<=1&&m.progress-matches[i].progress>=minMovement)?matches.at(-1).next:null;
  };
+ // Outside the corridor, a continuous AIS crossing can still confirm that
+ // the current waypoint is behind the vessel and the adjacent leg is ahead.
+ const passedOffRoute=(prior,point,next)=>{
+  if(!prior||next>=legs.length)return false;
+  const gap=Date.parse(point.timestamp)-Date.parse(prior.timestamp);
+  if(gap<=0||gap>maxGapMs)return false;
+  const incoming=geometry(point,next),before=geometry(prior,next);
+  const limit=v.legLimits?.[next-1]??v.corridorNm;
+  if(incoming.distance<=limit||before.t>=1||incoming.t<1)return false;
+  const outgoing=geometry(point,next+1),previousOutgoing=geometry(prior,next+1);
+  const motion=leg(prior,point);
+  return outgoing.t>0&&outgoing.t<=1&&outgoing.t>previousOutgoing.t&&
+   outgoing.distance+radius<incoming.distance&&motion.dist>=minMovement&&
+   leg(prior,pts[next]).dist<=motion.dist+Math.max(limit,radius)&&
+   Math.abs(wrap(motion.course-legs[next].course))<45;
+ };
  let next=validIndex(old.nextIndex,pts)?old.nextIndex:null;
  let segmentReason=old.manualPending?null:old.segmentReason||null;
  const observations=next===null?valid.filter(q=>time-Date.parse(q.timestamp)<=maxGapMs)
@@ -104,6 +121,9 @@ export function evaluate(v,track,now=Date.now()){
    continue;
   }
   const seg=geometry(point,next),limit=v.legLimits?.[next-1]??v.corridorNm;
+  if(!stale&&(!old.manualPending||stamp>oldTime)&&passedOffRoute(prior,point,next)){
+   next++;segmentReason=null;continue;
+  }
   if(!old.manualPending&&seg.distance>limit){
    const recovered=matchForward(valid.slice(Math.max(0,i-2),i+1)
     .filter(q=>stamp-Date.parse(q.timestamp)<=freshWindow),next);
@@ -126,6 +146,9 @@ export function evaluate(v,track,now=Date.now()){
    (outgoing.distance+minMovement<seg.distance||seg.t>=1)&&followsNext&&
    geometry(prior,next).distance<=limit;
   if(reached||passed||onOutgoing)next++;
+ }
+ if(!stale&&!old.manualPending&&next===old.nextIndex&&passedOffRoute(recent.at(-2),p,next)){
+  next++;segmentReason=null;
  }
  if(!stale&&!old.manualPending&&geometry(p,next).distance>(v.legLimits?.[next-1]??v.corridorNm)){
   const recovered=matchForward(lastThree,next);
@@ -166,7 +189,7 @@ export function evaluate(v,track,now=Date.now()){
  let distance=leg(p,pts[next]).dist;
  const eta=pts.slice(next).map((wp,i)=>{
   if(i)distance+=legs[next+i-1].dist;
-  const usable=!stale&&!reverse&&!segmentReason;
+  const usable=!stale&&(routeStatus==='Keluar rute'||(!reverse&&!segmentReason));
   return {name:wp.name,index:next+i,distanceNm:distance,planned:usable?new Date(time+distance/v.plannedSpeed*3600000).toISOString():null,actual:usable&&speed?new Date(time+distance/speed*3600000).toISOString():null};
  });
  return {nextIndex:next,position:p,ageMinutes,stale,needsConfirmation:!!segmentReason,segmentReason,

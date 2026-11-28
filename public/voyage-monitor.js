@@ -1,5 +1,5 @@
-import {mountWeatherETA} from './weather-eta-ui.js?v=off-route-1';
-import {evaluate,summarizePosition} from './voyage-core.js?v=4';
+import {mountWeatherETA} from './weather-eta-ui.js?v=off-route-2';
+import {evaluate,summarizePosition} from './voyage-core.js?v=off-route-2';
 const records=new Map(),fleet=new Map();
 let canEdit=false,canAssign=false,activeId=null,group,loaded=false,fetching,selectedDetail=null,busy=false;
 const $=s=>document.querySelector(s),node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};

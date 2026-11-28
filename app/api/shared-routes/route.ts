@@ -1,5 +1,11 @@
 import { env } from 'cloudflare:workers';
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+function setVoyageNo(route: Record<string, unknown>, value: unknown) {
+ if(value===undefined)return;
+ if(typeof value!=='string'||value.trim().length>80)throw Error('No Voyage maksimal 80 karakter.');
+ if(value.trim())route.voyageNo=value.trim();
+ else delete route.voyageNo;
+}
 export async function GET(){
  try {const rows=await env.DB!.prepare('SELECT payload, revision, updated_at FROM shared_routes ORDER BY updated_at').all<{payload:string,revision:number,updated_at:string}>();
  return json({ok:true,routes:rows.results.map(x=>({...JSON.parse(x.payload),shared:true,revision:x.revision,updatedAt:x.updated_at}))});
@@ -16,9 +22,12 @@ export async function POST(req:Request){
  const data={id:r.id,title:r.title,from:r.from,to:r.to,vessel:r.vessel,distance:String(r.distance).slice(0,30),status:'PERLU VERIFIKASI',note:String(r.note||'').slice(0,2000),points:r.points.map((p:any)=>({name:p.name,lat:p.lat,lon:p.lon})),manual:!!r.manual,photoKey:/^[a-f0-9-]+\.(jpg|png|webp)$/.test(r.photoKey||'')?r.photoKey:null};
  if(r.photoReview){if(r.photoReview.version!==3||!Array.isArray(r.photoReview.rows)||r.photoReview.rows.length>300||JSON.stringify(r.photoReview).length>180000)throw Error('Bukti review foto tidak valid / terlalu besar.');Object.assign(data,{photoReview:r.photoReview});}
  if(typeof r.routeName==='string'&&r.routeName.trim()&&r.routeName.length<=300)Object.assign(data,{routeName:r.routeName.trim()});
- const payload=JSON.stringify(data),id=String(r.id),now=new Date().toISOString(),db=env.DB!;
+ const id=String(r.id),now=new Date().toISOString(),db=env.DB!;
  const current=await db.prepare('SELECT payload FROM shared_routes WHERE id=?').bind(id).first<{payload:string}>();
- if(current&&JSON.parse(current.payload).archived)return json({ok:false,message:'Rute sudah dihapus dari bank rute.'},409);
+ const previous=current?JSON.parse(current.payload):null;
+ setVoyageNo(data,r.voyageNo===undefined?previous?.voyageNo:r.voyageNo);
+ const payload=JSON.stringify(data);
+ if(previous?.archived)return json({ok:false,message:'Rute sudah dihapus dari bank rute.'},409);
  const write=rev===0?db.prepare('INSERT OR IGNORE INTO shared_routes(id,payload,revision,updated_at,updated_by) VALUES(?,?,1,?,?)').bind(id,payload,now,'public'):db.prepare('UPDATE shared_routes SET payload=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?').bind(payload,now,'public',id,rev);
  // The history insert follows the conditional write inside the same atomic batch.
  const result=await db.batch([write,db.prepare('INSERT INTO route_versions(id,route_id,payload,revision,saved_at,saved_by) SELECT ?,id,payload,revision,updated_at,updated_by FROM shared_routes WHERE id=? AND changes()=1').bind(crypto.randomUUID(),id)]);
@@ -62,6 +71,7 @@ export async function PATCH(req:Request){
   if(data.archived)return json({ok:false,message:'Rute sudah diarsipkan.'},409);
   data.routeName=names.routeName.trim();
   data.vessel=names.vessel.trim();
+  setVoyageNo(data,names.voyageNo);
  }else{
   if(!data.archived)return json({ok:false,message:'Rute sudah aktif.'},409);
   delete data.archived;

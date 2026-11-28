@@ -44,7 +44,7 @@ function setupSharedBank(){
   catch(e){toast(e.message);document.querySelector('#savehint').textContent=e.message;}
   finally{button.disabled=false;}
  };
- const oldLoad=load;load=function(id){oldLoad(id);document.querySelector('#route-rename').hidden=!route?.shared;document.querySelector('#save').textContent=route?.autoPassage?'Simpan perubahan draft lokal':'Simpan ke bank bersama';if(route?.autoPassage)document.querySelector('#savehint').textContent='Draft Auto Passage Plan untuk review Nakhoda · penyimpanan di browser ini.';else if(!route?.shared)document.querySelector('#savehint').textContent='Klik Simpan ke bank bersama untuk membagikan perubahan ke semua pengguna.';if(route?.shared){document.querySelector('#vessel').textContent=route.vessel+' · Bank bersama · versi '+route.revision;document.querySelector('#savehint').textContent='Tersimpan bersama · '+new Date(route.updatedAt).toLocaleString('id-ID');}const prev=document.querySelector('#source-photo');prev?.remove();if(route?.photoKey){const a=document.createElement('a');a.id='source-photo';a.textContent='Lihat foto passage plan ↗';a.href='/api/passage-photo?key='+encodeURIComponent(route.photoKey);a.target='_blank';a.rel='noopener';document.querySelector('#savehint').after(a);}};
+ const oldLoad=load;load=function(id){oldLoad(id);document.querySelector('#route-rename').hidden=!route?.shared;document.querySelector('#save').textContent=route?.autoPassage?'Simpan perubahan draft lokal':'Simpan ke bank bersama';if(route?.autoPassage)document.querySelector('#savehint').textContent='Draft Auto Passage Plan untuk review Nakhoda · penyimpanan di browser ini.';else if(!route?.shared)document.querySelector('#savehint').textContent='Klik Simpan ke bank bersama untuk membagikan perubahan ke semua pengguna.';if(route?.shared){document.querySelector('#vessel').textContent=routeVesselLabel(route)+' · Bank bersama · versi '+route.revision;document.querySelector('#savehint').textContent='Tersimpan bersama · '+new Date(route.updatedAt).toLocaleString('id-ID');}const prev=document.querySelector('#source-photo');prev?.remove();if(route?.photoKey){const a=document.createElement('a');a.id='source-photo';a.textContent='Lihat foto passage plan ↗';a.href='/api/passage-photo?key='+encodeURIComponent(route.photoKey);a.target='_blank';a.rel='noopener';document.querySelector('#savehint').after(a);}};
  setupRouteDeletion();
  setupRouteRename();
 }
@@ -56,12 +56,14 @@ function setupRouteRename(){
  const cancel=form.querySelector('[data-close]');
  const nameInput=form.elements.namedItem('routeName');
  const vesselInput=form.elements.namedItem('vessel');
+ const voyageInput=form.elements.namedItem('voyageNo');
  let target;
  document.querySelector('#route-rename').onclick=()=>{
   if(!route?.shared)return;
   target=route;
   nameInput.value=routeName(route);
   vesselInput.value=route.vessel;
+  voyageInput.value=route.voyageNo||'';
   status.hidden=true;
   dialog.showModal();
  };
@@ -71,17 +73,17 @@ function setupRouteRename(){
  form.onsubmit=async event=>{
   event.preventDefault();
   if(submit.disabled)return;
-  const names={routeName:nameInput.value.trim(),vessel:vesselInput.value.trim()};
+  const names={routeName:nameInput.value.trim(),vessel:vesselInput.value.trim(),voyageNo:voyageInput.value.trim()};
   if(!names.routeName||!names.vessel){
    status.textContent='Isi nama rute dan nama kapal.';
    status.hidden=false;
    return;
   }
-  if(names.routeName===routeName(target)&&names.vessel===target.vessel){
+  if(names.routeName===routeName(target)&&names.vessel===target.vessel&&names.voyageNo===(target.voyageNo||'')){
    dialog.close();
    return;
   }
-  for(const input of [submit,cancel,nameInput,vesselInput])input.disabled=true;
+  for(const input of [submit,cancel,nameInput,vesselInput,voyageInput])input.disabled=true;
   status.textContent='Menyimpan…';
   status.hidden=false;
   try{
@@ -99,15 +101,15 @@ function setupRouteRename(){
    if(route?.id===saved.id){
     route=saved;
     document.querySelector('#routetitle').textContent=routeName(saved);
-    document.querySelector('#vessel').textContent=saved.vessel+' · Bank bersama · versi '+saved.revision;
+    document.querySelector('#vessel').textContent=routeVesselLabel(saved)+' · Bank bersama · versi '+saved.revision;
     if(window.PMLIntegrity)PMLIntegrity.update();
     window.dispatchEvent(new Event('pml:route-view-change'));
    }
    listing();
    dialog.close();
-   toast('Nama rute dan kapal tersimpan di Bank Bersama.');
+   toast('Identitas rute tersimpan di Bank Bersama.');
   }catch(error){status.textContent=error.message||'Nama belum tersimpan. Coba lagi.';}
-  finally{for(const input of [submit,cancel,nameInput,vesselInput])input.disabled=false;}
+  finally{for(const input of [submit,cancel,nameInput,vesselInput,voyageInput])input.disabled=false;}
  };
 }
 function setupRouteDeletion(){

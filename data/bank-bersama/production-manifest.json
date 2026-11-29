@@ -1,0 +1,32 @@
+{
+  "capturedAt": "2026-11-29T12:54:58+07:00",
+  "source": "Bank Passage Plan PML production GET /api/shared-routes",
+  "d1Table": "shared_routes",
+  "file": "production-shared-routes.json",
+  "sha256": "f194be96e316b5c44488fc6559d17edff7eb071ea74b74b7c264a28fed14486d",
+  "counts": {
+    "activeRoutes": 62,
+    "archivedRoutes": 8,
+    "routes": 70,
+    "activeWaypointRows": 848,
+    "archivedWaypointRows": 132,
+    "waypointRows": 980
+  },
+  "sourceDataQuality": {
+    "active": {
+      "waypointRowsWithIncompleteOrInvalidCoordinates": 0,
+      "routesWithIncompleteOrInvalidCoordinates": 0,
+      "routesWithoutWaypointRows": 0
+    },
+    "archived": {
+      "waypointRowsWithIncompleteOrInvalidCoordinates": 15,
+      "routesWithIncompleteOrInvalidCoordinates": 2,
+      "routesWithoutWaypointRows": 1
+    }
+  },
+  "scope": "Current route records, revisions, and waypoint data. Referenced R2 objects, route history, and other D1 tables require independent backups.",
+  "verification": {
+    "d1IdsRevisionsAndTimestampsMatched": 70,
+    "completeD1PayloadsCompared": 49
+  }
+}

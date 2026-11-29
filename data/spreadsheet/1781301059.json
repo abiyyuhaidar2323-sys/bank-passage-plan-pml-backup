@@ -1,0 +1,114 @@
+{
+  "source": "1eQPn2Daknkxauw-XNrh6ovVEHYLg53ksOfWDwFusrDQ",
+  "sheet": "Arsip Route",
+  "values": [
+    [
+      "Waktu arsip",
+      "Sheet ID",
+      "Nama sheet awal",
+      "Backup Master",
+      "Baris Master awal",
+      "Data Master (JSON)",
+      "Status"
+    ],
+    [
+      46322.58138040509,
+      800029,
+      "R30 Benete - Morowali",
+      "BAK_MASTER_20261027_135709_032184",
+      8,
+      "[[5,\"Benete\",\"Morowali\",626.58,\"BUKA PASSAGE PLAN\",\"TB.PATRIA 6\",\"9/30/2026 12:39:00\",\"https://drive.google.com/open?id=1zPAk9e9xY-_475ulCCiYU3ONjLEs89iF\",\"PERLU VERIFIKASI\",\"Form Benete–Morowali, tetapi PDF Morowali–Benete. Longitude PANJANG1 tertulis 188° dan tidak valid. Jangan gunakan arah form sebagai arah PDF. 1 WP dengan koordinat tidak valid/ambigu.\",\"TERTUNDA • 1 WP perlu koreksi\"]]",
+      "BERHASIL"
+    ],
+    [
+      46322.58481783565,
+      800024,
+      "R25 Lameruru - OB NNI - Morowali",
+      "BAK_MASTER_20261027_140207_a55a2f",
+      22,
+      "[[20,\"Lameruru\",\"OB NNI - Morowali\",143,\"BUKA PASSAGE PLAN\",\"TB PATRIA 40\",\"9/28/2026 16:09:09\",\"https://drive.google.com/open?id=1V2Qa-7V2Y7Uyy1lrG4PfFtVAEE-BZZOp\",\"PERLU VERIFIKASI\",\"Form tujuan NNI; PDF tujuan GNI. WP12–14 memiliki koordinat sama; ada leg OB GNI–jetty 3 NM tanpa koordinat. 6 perbedaan course/jarak terhadap koordinat; lihat catatan WP. Jumlah leg tertulis 140.00 NM; total PDF 143 NM. DTG hanya sampai WP terakhir berkoordinat; leg jetty 3 NM terpisah.\",\"BUKA GPX • DRAFT\"]]",
+      "BERHASIL"
+    ],
+    [
+      46322.604349305555,
+      36871583,
+      "Bunati - Rembang",
+      "BAK_MASTER_20261027_143014_a085c4",
+      14,
+      "[[12,\"Bunati - BIB\",\"Rembang - PLTU\",322,\"BUKA PASSAGE PLAN\",\"TB PATRIA 46\",\"9/9/2026 17:23:24\",\"https://drive.google.com/open?id=1WJlC8v2DhG5uT2bktHSFOncWhj3Dj9SX\",\"PERLU VERIFIKASI\",\"Versi 09 Sep: koordinat OB Rembang di PDF tidak sesuai lokasi tujuan. Ada revisi 13 Sep (R08). 3 perbedaan course/jarak terhadap koordinat; lihat catatan WP.\",\"BUKA GPX • DRAFT\"]]",
+      "BERHASIL"
+    ],
+    [
+      46322.605355810185,
+      800033,
+      "R34 Grogot - TMCT - Tg Kasem - Batam",
+      "BAK_MASTER_20261027_143142_677cf6",
+      18,
+      "[[17,\"Grogot - TMCT\",\"Tg Kasem - Batam\",\"1.068\",\"BUKA PASSAGE PLAN\",\"PATRIA 31\",\"10/2/2026 11:46:05\",\"https://drive.google.com/open?id=1vNl9ErtbSIXCNBWDM9F5BMJIUd6SpPHN\",\"PERLU VERIFIKASI\",\"Form 1.068 NM ambigu; PDF 1.063 NM (1,063 NM), lewat Kendawangan. 5 perbedaan course/jarak terhadap koordinat; lihat catatan WP. Jumlah leg tertulis 1032.00 NM; total PDF 1063 NM.\",\"BUKA GPX • DRAFT\"]]",
+      "BERHASIL"
+    ],
+    [
+      46322.61224732639,
+      800001,
+      "R02 Sungai Puting - TCT - Bayah",
+      "BAK_MASTER_20261027_144135_a1031f",
+      47,
+      "[[48,\"Sungai Puting - TCT\",\"Bayah\",700,\"BUKA PASSAGE PLAN\",\"PATRIA 4\",\"9/9/2026 16:30:12\",\"https://drive.google.com/open?id=1Hsw8fk3uHyqqli1afwrTTOp-lq-h6DSN\",\"PERLU VERIFIKASI\",\"Form mulai Sungai Puting; PDF mulai Taboneo. Hemisfer lintang beberapa WP kosong. DTG akhir PDF 16 NM; DTG bank dihitung dari leg.\",\"BUKA GPX • DRAFT\"]]",
+      "BERHASIL"
+    ],
+    [
+      46322.619418622686,
+      800009,
+      "R10 Weda - EOS - Lameruru - Stargate",
+      "BAK_MASTER_20261027_145156_8c9e55",
+      52,
+      "[[54,\"Weda - EOS\",\"Lameruru - Stargate\",535,\"BUKA PASSAGE PLAN\",\"TB. PATRIA 40\",\"9/15/2026 13:04:43\",\"https://drive.google.com/open?id=1pnDgjtxqzqImZaxxaZ_zOy3hFTL1aE52\",\"PERLU VERIFIKASI\",\"Longitude P.DAMAR 128°240.023 tidak valid. Perlu konfirmasi titik dan arah beberapa leg. 1 WP dengan koordinat tidak valid/ambigu. 3 perbedaan course/jarak terhadap koordinat; lihat catatan WP.\",\"TERTUNDA • 1 WP perlu koreksi\"]]",
+      "BERHASIL"
+    ],
+    [
+      46322.68026679398,
+      800035,
+      "R36 Grogot - TMCT - Tg Kasem - Batam",
+      "BAK_MASTER_20261027_161932_9e3b90",
+      18,
+      "[[18,\"Grogot - TMCT\",\"Tg Kasem - Batam\",1055,\"BUKA PASSAGE PLAN\",\"PATRIA 31\",\"10/2/2026 12:22:09\",\"https://drive.google.com/open?id=1xtebZGijrXcPfP4FcPfdougdAvQy0dsW\",\"PERLU VERIFIKASI\",\"5 perbedaan course/jarak terhadap koordinat; lihat catatan WP. Jumlah leg tertulis 1032.00 NM; total PDF 1055 NM.\",\"BUKA GPX • DRAFT\"]]",
+      "BERHASIL"
+    ],
+    [
+      46323.64678408565,
+      800036,
+      "R37 Bojonegara - SGM - Palembang",
+      "BAK_MASTER_20261028_153119_58e248",
+      10,
+      "[[8,\"Bojonegara - SGM\",\"Palembang\",310,\"BUKA PASSAGE PLAN\",\"PATRIA 4\",\"10/3/2026 11:17:57\",\"https://drive.google.com/open?id=1RdsJ5Mb7iG0fT4Of2K4fIoAEQrD0X4lO\",\"PERLU VERIFIKASI\",\"4 perbedaan course/jarak terhadap koordinat; lihat catatan WP.\",\"BUKA GPX • DRAFT\"]]",
+      "BERHASIL"
+    ],
+    [
+      46323.64788895834,
+      800017,
+      "R18 Kintap - OB Taboneo",
+      "BAK_MASTER_20261028_153256_8bdd12",
+      17,
+      "[[19,\"Kintap\",\"OB Taboneo\",84,\"BUKA PASSAGE PLAN\",\"PATRIA 43\",\"9/22/2026 18:49:18\",\"https://drive.google.com/open?id=1QnUsH7XBXBu5sJaXqiaFspRyneZ7lkaR\",\"PERLU VERIFIKASI\",\"3 perbedaan course/jarak terhadap koordinat; lihat catatan WP.\",\"BUKA GPX • DRAFT\"]]",
+      "BERHASIL"
+    ],
+    [
+      46323.649197465274,
+      800010,
+      "R11 Morombo - Morosi - PMS",
+      "BAK_MASTER_20261028_153449_c82ba9",
+      23,
+      "[[27,\"Morombo\",\"Morosi - PMS\",30.9,\"BUKA PASSAGE PLAN\",\"TB.PATRIA  37\",\"9/15/2026 19:45:06\",\"https://drive.google.com/open?id=1buuETiXsnPlkk1TYtmUNNjYTSQojAVYO\",\"TERTRANSKRIPSI\",\"Transkripsi selesai; konfirmasi Master sebelum dipakai.\",\"BUKA GPX • DRAFT\"]]",
+      "BERHASIL"
+    ],
+    [
+      46324.564939131946,
+      800045,
+      "R46 Obi - Persada - Kolonodale - PBY",
+      "BAK_MASTER_20261029_133328_3f2115",
+      32,
+      "[[37,\"Obi - Persada\",\"Kolonodale - PBY\",370,\"BUKA PASSAGE PLAN\",\"TB.PATRRIA 37\",\"10/18/2026 10:40:00\",\"https://drive.google.com/open?id=1yob2XsZXOc8xIZb6d5Sd1gtSrA7QqIB1\",\"PERLU VERIFIKASI\",\"Form 370 NM; PDF 374 NM. Banyak longitude memakai S, beberapa koordinat menyimpang; perlu konfirmasi kapal. 7 WP dengan koordinat tidak valid/ambigu. 1 perbedaan course/jarak terhadap koordinat; lihat catatan WP.\",\"TERTUNDA • 7 WP perlu koreksi\"]]",
+      "BERHASIL"
+    ]
+  ]
+}

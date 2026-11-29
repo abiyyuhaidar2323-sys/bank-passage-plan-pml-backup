@@ -1,0 +1,182 @@
+{
+  "source": "1eQPn2Daknkxauw-XNrh6ovVEHYLg53ksOfWDwFusrDQ",
+  "sheet": "Bunati - Lontar",
+  "values": [
+    [
+      "← MASTER ROUTE",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "BUKA PDF SUMBER"
+    ],
+    [
+      "PASSAGE PLAN | Bunati - BIB → Lontar - PLTU"
+    ],
+    [
+      "R51 | BRAHMA 2 | Kiriman 10/21/2026 7:53:32 | Total PDF 580 NM"
+    ],
+    [
+      "No",
+      "Waypoint",
+      "Latitude",
+      "Longitude",
+      "Course masuk (°)",
+      "DTG (NM)",
+      "Leg masuk (NM)",
+      "Catatan pemeriksaan",
+      "Lat desimal",
+      "Lon desimal"
+    ],
+    [
+      1,
+      "JETTY BIB",
+      "03° 45.159' S",
+      "115° 38.943' E",
+      null,
+      579.65,
+      null,
+      "Sesuai transkripsi PDF",
+      -3.75265,
+      115.64905
+    ],
+    [
+      2,
+      "OB BUNATI",
+      "03° 53.200' S",
+      "115° 37.800' E",
+      99,
+      575.65,
+      4,
+      "PERLU VERIFIKASI: course sumber berbeda >30° dari koordinat; PERLU VERIFIKASI: leg sumber 4 NM; koordinat ≈8.12 NM",
+      -3.8866666666666667,
+      115.63
+    ],
+    [
+      3,
+      "SANIPA",
+      "04° 16.500' S",
+      "114° 50.000' E",
+      243,
+      522.4499999999999,
+      53.2,
+      "Sesuai transkripsi PDF",
+      -4.275,
+      114.83333333333333
+    ],
+    [
+      4,
+      "KARIMUN",
+      "05° 40.000' S",
+      "110° 30.000' E",
+      251,
+      249.45000000000002,
+      273,
+      "Sesuai transkripsi PDF",
+      -5.666666666666667,
+      110.5
+    ],
+    [
+      5,
+      "KRAWANG",
+      "05° 43.000' S",
+      "107° 00.000' E",
+      269,
+      40.449999999999996,
+      209,
+      "Sesuai transkripsi PDF",
+      -5.716666666666667,
+      107
+    ],
+    [
+      6,
+      "PAYUNG",
+      "05° 50.300' S",
+      "106° 34.000' E",
+      55,
+      13.55,
+      26.9,
+      "PERLU VERIFIKASI: course sumber berbeda >30° dari koordinat",
+      -5.838333333333333,
+      106.56666666666666
+    ],
+    [
+      7,
+      "T.NAGA (OB)",
+      "05° 59.500' S",
+      "106° 27.750' E",
+      18,
+      2.45,
+      11.1,
+      "PERLU VERIFIKASI: course sumber berbeda >30° dari koordinat",
+      -5.991666666666667,
+      106.4625
+    ],
+    [
+      8,
+      "DROP ANCHOR T.NAGA",
+      "06° 01.032' S",
+      "106° 27.939' E",
+      352,
+      0.9,
+      1.55,
+      "PERLU VERIFIKASI: course sumber berbeda >30° dari koordinat",
+      -6.0172,
+      106.46565
+    ],
+    [
+      9,
+      "PLTU TELUK NAGA",
+      "06° 02.020' S",
+      "106° 28.000' E",
+      358,
+      0,
+      0.9,
+      "PERLU VERIFIKASI: course sumber berbeda >30° dari koordinat",
+      -6.033666666666667,
+      106.46666666666667
+    ],
+    [
+      "TOTAL LEG BANK",
+      null,
+      null,
+      null,
+      null,
+      579.65,
+      null,
+      "DTG = sisa jumlah leg setelah waypoint ini; WP akhir = 0."
+    ],
+    [
+      "TOTAL PDF",
+      null,
+      null,
+      null,
+      null,
+      580,
+      null,
+      "PERLU VERIFIKASI"
+    ],
+    [
+      "CATATAN RUTE",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "Tab template Bunati - Paiton diganti Bunati - Lontar sesuai isi sebenarnya. 6 perbedaan course/jarak terhadap koordinat; lihat catatan WP."
+    ],
+    [
+      "METODE",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "Course dan leg masuk berada di baris waypoint tujuan leg. Nilai sumber dipertahankan. Course kosong dihitung rhumb bila koordinat valid. DTG memakai leg bank, bukan jarak lurus ke pelabuhan."
+    ]
+  ]
+}

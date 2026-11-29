@@ -11,5 +11,6 @@ declare namespace Cloudflare {
     PML_FLEET_MAPPING?: string;
     PML_FLEET_MAX_HOURS?: string;
     PML_FLEET_BATCH_SIZE?: string;
+    SITE_ORIGIN?: string;
   }
 }

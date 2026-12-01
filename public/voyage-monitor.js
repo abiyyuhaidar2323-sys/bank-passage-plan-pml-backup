@@ -93,9 +93,15 @@ function correctSegment(id){
  }catch{}};
  body.append(form);
 }
-function summaryCard(id,summary){
+function summaryCard(id,summary,voyageNo){
  const card=node('section');card.className='voyage-position-card';
  const status=node('strong',summary.routeStatus);status.className='voyage-position-status';
+ const header=node('div');header.className='voyage-summary-header';header.append(status);
+ if(voyageNo){
+  const number=node('span',voyageNo);number.className='voyage-summary-number';
+  number.title='No Voyage '+voyageNo;
+  header.append(number);
+ }
  const metrics=node('dl');
  for(const [label,value] of [['Sisa jarak passage plan',nm(summary.remainingNm)],['ETA aktual',wib(summary.eta)]]){
   const entry=node('div');entry.append(node('dt',label),node('dd',value));metrics.append(entry);
@@ -106,7 +112,7 @@ function summaryCard(id,summary){
   :'Rata-rata SOG 3 AIS terakhir '+distanceFormat.format(speed)+' kn';
  const actions=node('div');actions.className='voyage-actions';
  actions.append(button('Detail Voyage',()=>open(id)));
- card.append(status,node('small','AIS '+wib(summary.position.timestamp)+' · '+Math.floor(summary.ageMinutes)+' mnt lalu'),
+ card.append(header,node('small','AIS '+wib(summary.position.timestamp)+' · '+Math.floor(summary.ageMinutes)+' mnt lalu'),
   metrics,node('small',basis),actions);
  return card;
 }
@@ -116,7 +122,9 @@ function mini(){
  const box=node('section');box.className='voyage-mini';const v=records.get(activeId),active=v?.state==='active';
  const summary=active?summarizePosition(v,reports(activeId)):null;
  if(summary){
-  box.append(summaryCard(activeId,summary));
+  const bankRoute=typeof sharedBank==='undefined'?undefined:sharedBank.get(String(v.route.id));
+  const voyageNo=bankRoute?bankRoute.voyageNo:v.route.voyageNo;
+  box.append(summaryCard(activeId,summary,voyageNo));
  }else{
   box.append(node('small',active?'Menunggu posisi CLS':'Belum ada voyage aktif'),
    button(active?'Voyage · ETA semua WP':'Voyage · riwayat',()=>open(activeId)));

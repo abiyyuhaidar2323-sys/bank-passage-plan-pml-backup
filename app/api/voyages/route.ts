@@ -36,7 +36,8 @@ export async function POST(req:Request){
   let pts=r.points.map((p:any)=>{if(typeof p.name!=='string'||!p.name.trim()||!number(p.lat,-85,85)||!number(p.lon,-180,180))throw Error('Waypoint tidak valid atau di luar cakupan Mercator.');return {name:p.name.slice(0,200),lat:p.lat,lon:p.lon};});
   if(c.direction==='reverse')pts.reverse();
   const originalCount=pts.length;pts=pts.filter((p:any,i:number)=>!i||p.lat!==pts[i-1].lat||p.lon!==pts[i-1].lon);if(pts.length<2)throw Error('Rute memerlukan minimal dua posisi waypoint berbeda.');const duplicatesRemoved=originalCount-pts.length;
-  v={id:crypto.randomUUID(),vesselId:id,state:'active',startedAt:now,direction:c.direction,plannedSpeed:c.plannedSpeed,corridorNm:c.corridorNm,radiusNm:c.radiusNm,staleMinutes:c.staleMinutes,departure:c.departure,targetArrival:c.targetArrival||null,duplicatesRemoved,route:{id:String(r.id).slice(0,100),title:r.title.slice(0,300),sourceRevision:typeof r.revision==='number'?r.revision:typeof r.revision==='string'?r.revision.slice(0,100):null,snapshotAt:now,points:pts},progress:{}};
+  const voyageNo=typeof r.voyageNo==='string'?r.voyageNo.trim().slice(0,80):'';
+  v={id:crypto.randomUUID(),vesselId:id,state:'active',startedAt:now,direction:c.direction,plannedSpeed:c.plannedSpeed,corridorNm:c.corridorNm,radiusNm:c.radiusNm,staleMinutes:c.staleMinutes,departure:c.departure,targetArrival:c.targetArrival||null,duplicatesRemoved,route:{id:String(r.id).slice(0,100),title:r.title.slice(0,300),sourceRevision:typeof r.revision==='number'?r.revision:typeof r.revision==='string'?r.revision.slice(0,100):null,snapshotAt:now,points:pts,...(voyageNo?{voyageNo}:{})},progress:{}};
  }else{
   if(!v||v.state!=='active')throw Error('Tidak ada voyage aktif.');
   if(action==='finish'||action==='cancel'){v.state=action==='finish'?'completed':'cancelled';v.endedAt=now;}

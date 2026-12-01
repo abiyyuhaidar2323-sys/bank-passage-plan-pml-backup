@@ -47,3 +47,8 @@
 .voyage-mini .voyage-position-card dl { gap: 3px 8px; margin: 4px 0; }
 .voyage-mini .voyage-actions { gap: 2px; }
 .voyage-mini .voyage-actions button { min-height: 23px; }
+
+.voyage-summary-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.voyage-summary-header .voyage-position-status { flex-shrink: 0; }
+.voyage-summary-number { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; font-weight: 600; color: #465f76; }
+.voyage-mini .voyage-summary-number { font-size: inherit; }

@@ -15,7 +15,19 @@ const { d1, r2 } = hostingConfig;
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 const managedLinux = readExecutionProfile() === "managed-linux";
 
+const workerName =
+  process.env.CLOUDFLARE_WORKER_NAME?.trim() || "bank-passage-plan-pml";
+const d1DatabaseName =
+  process.env.CLOUDFLARE_D1_DATABASE_NAME?.trim() || "bank-passage-plan-pml-db";
+const d1DatabaseId =
+  process.env.CLOUDFLARE_D1_DATABASE_ID?.trim() ||
+  SITE_CREATOR_PLACEHOLDER_DATABASE_ID;
+const r2BucketName =
+  process.env.CLOUDFLARE_R2_BUCKET_NAME?.trim() ||
+  "bank-passage-plan-pml-bucket";
+
 const localBindingConfig = {
+  name: workerName,
   main: "./worker/index.ts",
   triggers: { crons: ["15 * * * *", "* * * * *"] },
   compatibility_flags: ["nodejs_compat", "global_fetch_strictly_public"],
@@ -23,8 +35,9 @@ const localBindingConfig = {
     ? [
         {
           binding: d1,
-          database_name: "site-creator-d1",
-          database_id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+          database_name: d1DatabaseName,
+          database_id: d1DatabaseId,
+          migrations_dir: "drizzle",
         },
       ]
     : [],
@@ -32,7 +45,7 @@ const localBindingConfig = {
     ? [
         {
           binding: r2,
-          bucket_name: "site-creator-r2",
+          bucket_name: r2BucketName,
         },
       ]
     : [],

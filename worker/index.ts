@@ -4,9 +4,13 @@ import { drainPanduJobs,jobKey,purgePanduJobs,queuedPanduAt } from "../lib/weath
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
-const pmlOrigin = "https://bank-passage-plan-pml-abi.abiyyuhaidar32.chatgpt.site";
+const DEFAULT_ORIGIN = "https://bank-passage-plan-pml.workers.dev";
 
-async function processPanduJob(db: D1Database, id: string) {
+function resolveOrigin(env: Cloudflare.Env, fallback?: string) {
+  return (env.SITE_ORIGIN?.trim() || fallback || DEFAULT_ORIGIN).replace(/\/+$/, "");
+}
+
+async function processPanduJob(db: D1Database, id: string, origin: string) {
   // After the response, a Worker invocation has a limited waitUntil window.
   const deadline=Date.now()+22000;
   const available=await queuedPanduAt(db,id);
@@ -14,11 +18,11 @@ async function processPanduJob(db: D1Database, id: string) {
   const delay=Math.max(0,Math.min(available-Date.now(),deadline-Date.now()-1000));
   if (delay>0) await new Promise(resolve=>setTimeout(resolve,delay));
   const budget=deadline-Date.now();
-  if (budget>5000 && Date.now()>=available) await drainPanduJobs(db,pmlOrigin,budget,id);
+  if (budget>5000 && Date.now()>=available) await drainPanduJobs(db,origin,budget,id);
   if (await queuedPanduAt(db,id)===null) return;
   // Hand off the saved checkpoint to an independent request. The job key
   // stays in the Authorization header and goes only to this Site.
-  const next=await fetch(pmlOrigin+"/api/pandu-jobs?continue=1",{
+  const next=await fetch(origin+"/api/pandu-jobs?continue=1",{
     headers:{Authorization:"Bearer "+id},
     redirect:"manual",
     signal:AbortSignal.timeout(6000),
@@ -29,6 +33,7 @@ async function processPanduJob(db: D1Database, id: string) {
 
 const worker = {
   async scheduled(event: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
+    const origin = resolveOrigin(env);
     if (event.cron === "* * * * *") {
       const minute = new Date(event.scheduledTime).getUTCMinutes();
       if (minute % 15 === 0) {
@@ -37,7 +42,7 @@ const worker = {
       }
       try {
         if (minute === 0) await purgePanduJobs(env.DB!);
-        await drainPanduJobs(env.DB!,pmlOrigin,240_000);
+        await drainPanduJobs(env.DB!,origin,240_000);
       } catch(error) {
         console.error("Pandu Cuaca scheduler",error);
         throw error;
@@ -45,7 +50,7 @@ const worker = {
       return;
     }
     const {warmWeather} = await import("../app/api/weather/route");
-    const results = await warmWeather(pmlOrigin);
+    const results = await warmWeather(origin);
     console.info("PML Weather scheduled refresh", results.map(result => result.status));
   },
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
@@ -77,7 +82,7 @@ const worker = {
       ctx.waitUntil(copy.json().then(async (job: any) => {
         if (!jobKey(job.id) || (request.method === "GET" && !job.resumable && !url.searchParams.has("continue"))) return;
         if (import.meta.env.DEV) await drainPanduJobs(env.DB!,url.origin,24_000,job.id);
-        else await processPanduJob(env.DB!,job.id);
+        else await processPanduJob(env.DB!,job.id,resolveOrigin(env,url.origin));
       }).catch((error: unknown)=>console.error("Pandu Cuaca queue",String(error))));
     }
     return response;

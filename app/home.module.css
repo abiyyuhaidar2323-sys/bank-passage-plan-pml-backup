@@ -1,0 +1,19 @@
+.home { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; background:white; color:#10294c; font-family:var(--sparta-font); }
+.header { flex:none; display:flex; align-items:center; justify-content:space-between; padding:.5rem clamp(1rem,4vw,4rem); min-height:4rem; background:#fff; border-bottom:1px solid #dfe8ee; }
+.hero { flex:1; display:grid; place-items:center; position:relative; isolation:isolate; overflow:hidden; min-height:26rem; }
+.media { position:absolute; inset:0; z-index:-1; background:#f3f9fc; overflow:hidden; }
+.media video { width:100%; height:100%; object-fit:cover; display:block; transition:transform .44s cubic-bezier(.4,0,.4,1); }
+.media::after { content:""; position:absolute; inset:0; background:radial-gradient(ellipse at center,#ffffffea 0%,#ffffffba 21%,transparent 68%); }
+.intro { text-align:center; width:min(94%,40rem); padding:2rem .75rem; transition:opacity .24s, transform .32s; }
+.intro h1 {margin:0;}
+.intro h1 img {display:block;width:clamp(12rem,28vw,21rem);height:auto;margin:auto;}
+.expansion {font-size:clamp(1.3rem,2.15vw,2rem);max-width:21ch;margin:1rem auto 0;line-height:1.18;letter-spacing:-.035em;font-weight:590;}
+.actions {display:flex;justify-content:center;gap:.7rem;margin:1.8rem auto 0;}
+.actions a {display:grid;place-items:center;text-decoration:none;border:1px solid #a4b7cd;border-radius:3rem;background:#f4faffdb;backdrop-filter:blur(8px);color:#112c50;min-height:3rem;padding:.65rem 1.5rem;font-weight:620;box-shadow:0 3px 12px #123e6519;}
+.actions a.primary {background:linear-gradient(155deg,#224778,#0e254a);color:#fff;border-color:#17365b;}
+.actions a:hover {box-shadow:0 4px 16px #123e6539;}
+.actions a:focus-visible {outline:3px solid #3684c5;outline-offset:3px;}
+.home[data-entering] .intro {opacity:0;transform:translateY(-8px);}
+.home[data-entering] video {transform:scale(1.18);}
+@media(max-width:40rem){.actions{display:grid;max-width:16.5rem;}.hero{min-height:24rem;}.header{min-height:3.65rem;}.expansion{max-width:18ch;}}
+@media(prefers-reduced-motion:reduce){.intro,.media video{transition:none;}}

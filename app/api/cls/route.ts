@@ -27,6 +27,28 @@ const finite = (value: unknown, min: number, max: number): number | null => {
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 };
 
+function readEngineRpm(row: Record<string, unknown>) {
+  const rpm = [1, 2, 3].map(n => finite(row[`RPM_ME${n}`], 0, 100000));
+  const fields = new Set<string>();
+  const readFields = (record: Record<string, unknown>) => {
+    for (const [key, raw] of Object.entries(record)) {
+      const name = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (!name.includes("rpm")) continue;
+      fields.add(key);
+      const match = /^(?:rpmme|merpm)([123])$/.exec(name);
+      if (!match) continue;
+      const value = raw && typeof raw === "object" ? (raw as { value?: unknown; v?: unknown }).value ?? (raw as { v?: unknown }).v : raw;
+      rpm[Number(match[1]) - 1] ??= finite(value, 0, 100000);
+    }
+  };
+  readFields(row);
+  for (const key of ["sensor", "sensors"]) {
+    const sensors = row[key];
+    if (sensors && typeof sensors === "object" && !Array.isArray(sensors)) readFields(sensors as Record<string, unknown>);
+  }
+  return { rpm, rpmStatus: rpm.some(n => n !== null) ? "available" : fields.size ? "unreadable" : "missing" };
+}
+
 function parsePosition(value: unknown): Position | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
@@ -44,7 +66,7 @@ function parsePosition(value: unknown): Position | null {
     port: row.port ? String(row.port).trim().slice(0, 100) : null,
     barge: row.Barge ? String(row.Barge).trim().slice(0, 100) : null,
     fuel: finite(row.fuel_cons, 0, Number.MAX_SAFE_INTEGER),
-    rpm: [1, 2, 3].map(n => finite(row[`RPM_ME${n}`], 0, 100000)),
+    ...readEngineRpm(row),
     weather: Object.fromEntries(Object.entries((row.weather || {}) as Record<string, { v?: unknown; d?: unknown }>)
       .filter(([key]) => /^(ws|swh|wmp|psh|psp|wsh|wsp|csd_0|st_0|s_0)$/.test(key))
       .map(([key, datum]) => [key, { value: finite(datum?.v, -1000, 1000), direction: finite(datum?.d, 0, 360) }])),

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kalkulator Muatan | SPARTA</title>
+  <link rel="stylesheet" href="src/style.css">
+  <link rel="stylesheet" href="/sparta.css?v=glass-2">
+  <script defer src="src/cargo-model.js"></script>
+  <script defer src="src/barge-map.js"></script>
+  <script defer src="src/draft-map.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body class="sparta-cargo">
+  <header class="sparta-masthead">
+    <div class="shell masthead">
+      <a class="sparta-brand header-brand" href="/" aria-label="Beranda SPARTA">
+        <img class="header-pml" src="/pml-logo.png" alt="Patria Maritime Lines" width="600" height="297"><img class="header-beyond" src="/beyond-logo.webp" alt="Beyond Maritime Solution" width="600" height="157">
+      </a>
+      <img class="header-sparta" src="/sparta-wordmark.svg" alt="SPARTA" width="144" height="20">
+      <nav class="sparta-nav" aria-label="Navigasi SPARTA">
+        <a href="/dashboard-monitoring.html">Dashboard Monitoring</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <h1>Kalkulator Muatan</h1>
+    <div class="overview">
+      <section class="card selector" aria-label="Pilihan tongkang">
+        <label for="vessel">Tongkang</label>
+        <select id="vessel"></select>
+        <div class="metadata"><span id="vessel-range"></span><span id="rho-ref"></span><a id="booklet" target="_blank" rel="noopener">Stability booklet</a><span id="source-flag" hidden></span></div>
+      </section>
+      <section class="card cargo-card" aria-label="Total muatan">
+        <p>Total muatan</p>
+        <div><output id="cargo" aria-label="Total muatan dalam MT">—</output> <span>MT</span></div>
+        <p>Trim tabel +0,000 m</p>
+      </section>
+    </div>
+    <div class="work">
+      <section class="card" aria-labelledby="survey-title">
+        <h2 id="survey-title">Survei draft</h2>
+        <form id="survey">
+          <div class="table-scroll">
+            <table class="survey-table">
+              <thead><tr><th scope="col">Titik ukur</th><th scope="col">Sebelum muat</th><th scope="col">Sesudah muat</th><th scope="col">Setelah bongkar</th></tr></thead>
+              <tbody id="readings"></tbody>
+              <tfoot id="stage-results"></tfoot>
+            </table>
+          </div>
+          <div class="actions">
+            <p id="save-status" role="status">Simpan lokal di browser</p>
+            <button type="button" class="secondary" id="export">Ekspor JSON</button>
+            <button type="submit" id="save">Simpan lokal</button>
+          </div>
+        </form>
+      </section>
+      <section class="card" aria-labelledby="map-title">
+        <h2 id="map-title">Peta draft tongkang</h2>
+        <div id="map-phases" class="segmented" role="group" aria-label="Tahap peta"></div>
+        <div id="draft-controls" class="draft-controls">
+          <label>Skala warna
+            <select id="draft-scale">
+              <option value="phase">Tahap aktif</option>
+              <option value="all">Semua tahap</option>
+              <option value="booklet" selected>Rentang booklet</option>
+            </select>
+          </label>
+          <button type="button" class="secondary" id="draft-download">Unduh SVG</button>
+        </div>
+        <div id="draft-depth-map"></div>
+        <div id="barge-map" hidden></div>
+        <div id="map-legend" class="legend" aria-label="Skala warna draft"></div>
+        <div id="point-detail" class="point-detail" aria-live="polite"></div>
+      </section>
+    </div>
+    <section class="card comparison" aria-labelledby="compare-title">
+      <h2 id="compare-title">Perbandingan setelah bongkar</h2>
+      <div class="compare-grid">
+        <div class="screen-panel">
+          <p class="screening" id="screening" role="status"></p>
+          <dl class="metrics">
+            <div><dt>Selisih draft rata-rata</dt><dd id="mean-change">—</dd></div>
+            <div><dt>Perubahan draft</dt><dd id="percent-change">—</dd></div>
+            <div><dt>Perubahan displacement</dt><dd id="weight-change">—</dd></div>
+            <div><dt>Selisih berat setelah koreksi</dt><dd id="unexplained">—</dd></div>
+          </dl>
+          <details>
+            <summary>Toleransi &amp; perubahan berat</summary>
+            <div class="checks">
+              <label for="tolerance">Toleransi draft (m)<input id="tolerance" inputmode="decimal" form="survey" autocomplete="off"></label>
+              <label for="known">Perubahan berat diketahui (MT)<input id="known" inputmode="decimal" form="survey" autocomplete="off"></label>
+            </div>
+            <p class="subdued">Toleransi berat <strong id="weight-tolerance">—</strong></p>
+          </details>
+        </div>
+        <div class="table-scroll">
+          <table class="compare-table">
+            <thead><tr><th scope="col">Titik ukur</th><th scope="col">Sebelum (m)</th><th scope="col">Setelah (m)</th><th scope="col">Selisih (m)</th></tr></thead>
+            <tbody id="comparison"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <footer>Data hidrostatik <span id="snapshot"></span></footer>
+  </main>
+</body>
+</html>

@@ -25,7 +25,7 @@ async function request(query, signal) {
   let job = pending.get(url);
   if (!job) {
     job = (async () => {
-      const disk = await globalThis.caches?.open('pml-weather-v2').catch(()=>null);
+      const disk = await globalThis.caches?.open('pml-weather-v3').catch(()=>null);
       const saved = await disk?.match(url);
       if (saved && Date.now()-Number(saved.headers.get('X-Browser-Stored')) < ttl) {
         const headers=new Headers(saved.headers);

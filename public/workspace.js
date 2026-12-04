@@ -29,6 +29,12 @@ function setupWorkspace(){
  };
  wide.onclick=()=>{const on=document.querySelector('.workspace').classList.toggle('map-wide');wide.setAttribute('aria-pressed',String(on));wide.textContent=on?'↙ Tampilan normal':'⤢ Peta lebar';resize()};
  function syncFull(){const on=document.fullscreenElement===wrap||wrap.classList.contains('full-fallback');full.textContent=on?'↙ Keluar layar penuh':'⛶ Layar penuh';full.setAttribute('aria-pressed',String(on));resize()}
+ if(location.hash==='#peta'){
+   wrap.classList.add('full-fallback','portal-arrival');
+   history.replaceState(history.state,'',location.pathname+location.search);
+   syncFull();
+   setTimeout(()=>wrap.classList.remove('portal-arrival'),650);
+ }
  full.onclick=async()=>{if(document.fullscreenElement){await document.exitFullscreen();}else if(wrap.classList.contains('full-fallback')){wrap.classList.remove('full-fallback')}else{try{if(!wrap.requestFullscreen)throw Error();await wrap.requestFullscreen()}catch{wrap.classList.add('full-fallback')}}syncFull()};
  document.addEventListener('fullscreenchange',syncFull);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wrap.classList.contains('full-fallback')){wrap.classList.remove('full-fallback');syncFull()}});
  new ResizeObserver(resize).observe(document.querySelector('#map'));

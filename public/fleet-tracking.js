@@ -575,6 +575,7 @@
     event.preventDefault();
     if (loading || !configured || !selected.size || !map) return;
     loading = true;
+    const rfmsOnly = el('rfms').checked;
     const q = params(), ids = q.get('ids').split(',');
     results.clear();
     vessels ||= L.layerGroup().addTo(map);
@@ -588,6 +589,20 @@
     try {
       const data = await requestPositions(q, ids);
       for (const id of ids) results.set(id, { state: data.failedIds.includes(id) ? 'Gagal dimuat' : 'Tidak ada posisi' });
+      const matched = [];
+      for (const v of data.vessels) {
+        if (rfmsOnly) {
+          const sensorTrack = v.track.filter(point => Number.isFinite(point.fuel) || point.rpm?.some(Number.isFinite));
+          if (!sensorTrack.length) {
+            results.set(v.id, { state: 'Data RFMS belum tersedia pada hasil CLS' });
+            continue;
+          }
+          matched.push({ ...v, track: sensorTrack });
+        } else {
+          matched.push(v);
+        }
+      }
+      data.vessels = matched;
       for (const v of data.vessels) {
         if(roster.find(r=>r.id===v.id)?.archived)continue;
         results.set(v.id, v);
@@ -604,7 +619,7 @@
       window.dispatchEvent(new CustomEvent('pml:fleet-update', {detail:data}));
       if (data.vessels.length) map.fitBounds(data.vessels.map(v => { const p = v.track.at(-1); return [p.lat, p.lon]; }), { maxZoom: 11, padding: [30, 30] });
       const range = q.has('d1') ? ` · ${q.get('d1')} – ${q.get('d2')} WIB` : q.has('h') ? ` · ${q.get('h')} jam terakhir` : ' · Posisi terakhir';
-      status.textContent = `${data.vessels.length}/${ids.length} kapal · ${data.failedIds.length} gagal${range} · Diambil ${wib(data.fetchedAt)}`;
+      status.textContent = `${data.vessels.length}/${ids.length} kapal · ${data.failedIds.length} gagal${range}${rfmsOnly ? ' · Filter RFMS' : ''} · Diambil ${wib(data.fetchedAt)}`;
     } catch (error) {
       ids.forEach(id => results.set(id, { state: 'Gagal dimuat' }));
       status.textContent = error.message;

@@ -1,5 +1,8 @@
 const source = 'https://www.bmkg.go.id/cuaca/maritim/pelabuhan/XX003';
-const months = 'Jan Feb Mar Apr Mei Jun Jul Agu Sep Okt Nov Des'.split(' ');
+const monthNumbers: Record<string, number> = {
+ jan:1, feb:2, mar:3, apr:4, mei:5, may:5, jun:6, jul:7,
+ agu:8, ags:8, aug:8, sep:9, okt:10, oct:10, nov:11, des:12, dec:12,
+};
 const cells = (html: string, tag: string) => [...html.matchAll(new RegExp('<'+tag+'\\b([^>]*)>([\\s\\S]*?)<\\/'+tag+'>','gi'))];
 const plain = (html: string) => html.replace(/<[^>]*>/g,'').replace(/&nbsp;|&#160;/g,' ').replace(/&minus;|−/g,'-').trim();
 
@@ -17,7 +20,7 @@ async function fetchBaritoSamples(): Promise<TideSample[]> {
    const dates=cells(rows[0][2],'th').flatMap(cell=>{
     const match=plain(cell[2]).match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
     const count=Number(cell[1].match(/colspan=["']?(\d+)/i)?.[1]||1);
-    const month=match?months.indexOf(match[2])+1:0;
+    const month=match?monthNumbers[match[2].toLowerCase()]:0;
     if(!match||!month||count>100)throw Error('Tanggal BMKG tidak valid');
     return Array<string>(count).fill(match[3]+'-'+String(month).padStart(2,'0')+'-'+match[1].padStart(2,'0'));
    });

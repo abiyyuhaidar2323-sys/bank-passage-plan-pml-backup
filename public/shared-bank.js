@@ -19,7 +19,8 @@ async function saveSharedRoute(r,photo){
  if(sharedSaving)throw Error('Tunggu proses simpan yang sedang berjalan.');
  sharedSaving=true;
  try{
-  if(!sharedReady)throw Error('Bank bersama belum terhubung. Klik Muat bank bersama, lalu coba lagi.');
+  if (!sharedReady) await refreshSharedBank(true);
+  if (!sharedReady) throw Error('Bank bersama belum terhubung. Coba simpan kembali.');
   let photoKey=r.photoKey;
   if(photo){const res=await fetch('/api/passage-photo',{method:'POST',headers:{'Content-Type':photo.type},body:photo});const p=await res.json();if(!res.ok)throw Error(p.message||'Upload foto gagal.');photoKey=p.key;}
   const res=await fetch('/api/shared-routes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:{...r,photoKey},revision:r.revision||0})});
@@ -30,9 +31,6 @@ async function saveSharedRoute(r,photo){
  }finally{sharedSaving=false;}
 }
 function setupSharedBank(){
- const actions=document.querySelector('.sideactions')||document.querySelector('.sidehead');
- const bar=document.createElement('div');bar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;padding:8px;font-size:11px';
- const refresh=document.createElement('button');refresh.textContent='Muat bank bersama';refresh.onclick=()=>refreshSharedBank();bar.append(refresh);actions.append(bar);
  document.querySelector('#save').textContent='Simpan ke bank bersama';
  document.querySelector('#save').onclick=async()=>{
   if(!route||points.length<2||!stats().complete)return;

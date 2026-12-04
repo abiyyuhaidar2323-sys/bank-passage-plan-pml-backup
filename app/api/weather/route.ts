@@ -7,6 +7,7 @@ import {marineGrid} from '../../../lib/weather/marine.mjs';
 import {windGrid} from '../../../lib/weather/wind.mjs';
 
 const hour = 3600000;
+const historyWindow = 31 * 24 * hour;
 const codec = new Blosc();
 const products = ['wind','wave','current'];
 const edge = () => (globalThis.caches as (CacheStorage & {default?: Cache}) | undefined)?.default;
@@ -26,7 +27,7 @@ function marineRange(meta: any) {
   const start = c.type === 'explicit' ? c.values[0] : c.min;
   const from = Math.max(start, Date.parse(dim.validStartDate) || start);
   const to = c.type === 'explicit' ? c.values.at(-1) : c.max;
-  const floor = Math.max(from,Date.now()-48*hour);
+  const floor = Math.max(from,Date.now()-historyWindow);
   const first = c.type === 'explicit' ? null : start+Math.ceil((floor-start)/c.step)*c.step;
   const slots = c.type === 'explicit' ? c.values.filter((t: number) => t >= floor)
     : Array.from({length: Math.max(0,Math.floor((to-Number(first))/c.step)+1)}, (_,i) => Number(first)+i*c.step);
@@ -36,7 +37,7 @@ function call(origin: string, path: string, params: Record<string,string>) {
   return new Request(origin + path + '?' + new URLSearchParams(params));
 }
 async function catalog(origin: string, kind: string, refresh = false, history = false) {
-  return cached(origin+'/api/weather?meta='+kind+(history?'&history=1':''), 10*60000, 12*hour, async () => {
+  return cached(origin+'/api/weather?v=2&meta='+kind+(history?'&history=1':''), 10*60000, 12*hour, async () => {
     if (kind === 'wind' && !history) {
       try {
         const m = await fromProvider('ecmwf-wind', async () => required(await ecmwf(call(origin,'/api/ecmwf-wind',{}))).json());

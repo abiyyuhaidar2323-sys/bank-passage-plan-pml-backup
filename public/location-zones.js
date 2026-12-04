@@ -47,6 +47,8 @@
   const zoneLabelZoom = 10;
   let records = [], pending, mapLayers, draftLayer, selected, draft, mode, saving = false;
 
+  let visible = true, focusedPopup;
+
   function options(select, items, empty) {
     const previous = select.value;
     select.replaceChildren(...(empty ? [new Option(empty, '')] : []), ...items.map(value => new Option(value, value)));
@@ -118,6 +120,7 @@
   function paint() {
     const zoom = map.getZoom();
     mapLayers.clearLayers();
+    if (!visible) return;
     for (const location of records) {
       const color = categories[location.category] || categories.Lainnya;
       const focused = selected === location.id;
@@ -148,7 +151,7 @@
     if (location.zone.length) map.fitBounds(L.latLngBounds(location.zone), {maxZoom:17, padding:[36,36]});
     else map.setView(location.pin, 16);
     paint();
-    L.popup().setLatLng(center(location)).setContent(detail(location)).openOn(map);
+    if (visible) focusedPopup = L.popup().setLatLng(center(location)).setContent(detail(location)).openOn(map);
   }
 
   async function load() {
@@ -289,6 +292,14 @@
   };
   window.PMLLocationZones = {
     load,
+    setVisible(next) {
+      visible = next;
+      if (!visible && focusedPopup) {
+        focusedPopup.remove();
+        focusedPopup = undefined;
+      }
+      if (mapLayers) paint();
+    },
     entries: () => records.map(location => {
       const p = L.latLng(center(location));
       return {...location, lat:p.lat, lon:p.lng, source:'Penanda internal PML', context:'', savedLocation:location};

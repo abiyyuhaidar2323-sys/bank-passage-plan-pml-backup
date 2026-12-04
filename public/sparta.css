@@ -1,0 +1,723 @@
+:root {
+  --sparta-ink: #13284b;
+  --sparta-muted: #465b79;
+  --sparta-blue: #3031ff;
+  --sparta-link: #2529c4;
+  --sparta-edge: #cbdaf0;
+  --sparta-surface: #f4f8ff;
+  --sparta-bg: linear-gradient(145deg, #f7fbff 12%, #eaf2ff 51%, #dbe7ff 100%);
+  --sparta-font: system-ui, "Segoe UI", sans-serif;
+  --sparta-glass-tint: #eaf3ff9e;
+  --sparta-glass-blur: blur(10px) saturate(125%);
+  --sparta-control-blur: blur(4px);
+  --sparta-glass:
+    linear-gradient(155deg, #ffffffbc, #f1f7ff38 53%, #bdd5ff52),
+    var(--sparta-glass-tint);
+  --sparta-glass-edge: #ffffffee;
+  --sparta-glass-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px #6585c321,
+    0 0 0 1px #7d9ac22e, 0 8px 24px #243e7a1a;
+  --sparta-button: linear-gradient(165deg, #ffffffe0, #edf5ff9e 53%, #d6e5ffad);
+  --sparta-button-edge: #a6bde1;
+  --sparta-button-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px #6283c132,
+    0 2px 5px #243e7a17;
+  --sparta-blue-glass:
+    radial-gradient(ellipse at 22% 0%, #a4bbff75, transparent 68%),
+    linear-gradient(155deg, #354facf2, #253689ed 62%, #1d286be8);
+  --sparta-blue-shadow: inset 0 1px 1px #e4edff9c, inset 0 -1px 3px #152265a8,
+    0 4px 10px #22358735;
+}
+
+.sparta-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  align-items: center;
+}
+
+.sparta-nav a {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  padding: .35rem .65rem;
+  border-radius: .5rem;
+  color: var(--sparta-link);
+  font-size: .875rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.sparta-nav a:hover,
+.sparta-nav a[aria-current="page"] {
+  background: #e8eeff;
+}
+
+.sparta-nav a:focus-visible {
+  outline: 2px solid var(--sparta-blue);
+  outline-offset: 2px;
+}
+
+.sparta-masthead {
+  background: #fff;
+  border-bottom: 1px solid var(--sparta-edge);
+}
+
+.sparta-wordmark {
+  color: var(--sparta-ink);
+  font-size: 1.25rem;
+  font-weight: 820;
+  line-height: 1;
+  letter-spacing: -.045em;
+}
+
+.sparta-cargo {
+  background:
+    radial-gradient(ellipse at 86% 12%, #bed0fd, transparent 56%),
+    radial-gradient(ellipse at 0% 61%, #c1e7fb, transparent 56%),
+    var(--sparta-bg);
+}
+
+.sparta-dashboard,
+.sparta-cargo {
+  min-height: 100vh;
+  font-family: var(--sparta-font);
+  --ink: var(--sparta-ink);
+  --muted: var(--sparta-muted);
+  --line: var(--sparta-edge);
+}
+
+.sparta-dashboard {
+  background: #fff;
+  --sparta-edge: #dce3eb;
+  --sparta-surface: #f5f7fb;
+  --sparta-glass-tint: #f3f5f8b3;
+  --sparta-dialog-tint: #f7f9fbc2;
+  --sparta-glass-highlight: linear-gradient(155deg, #ffffffcc, #ffffff24 58%, #dce4ee38);
+  --sparta-glass: var(--sparta-glass-highlight), var(--sparta-glass-tint);
+  --sparta-glass-edge: #fffffff0;
+  --sparta-glass-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px #52647e16,
+    0 0 0 1px #273f621e, 0 5px 18px #20344f0d;
+  --sparta-button: #fff;
+  --sparta-button-edge: #d2dbe7;
+  --sparta-button-shadow: 0 1px 2px #182d4b0d;
+  --sparta-field: #ffffffc9;
+  --sparta-dialog-blur: blur(15px) saturate(110%);
+  --blue: var(--sparta-link);
+  --navy: var(--sparta-ink);
+}
+
+body.sparta-dashboard > .sparta-masthead {
+  min-height: 4rem;
+  height: auto;
+  padding: .5rem clamp(.75rem, 2vw, 1.5rem);
+  flex-wrap: wrap;
+}
+
+.sparta-dashboard .brand img,
+.sparta-cargo .sparta-brand img {
+  display: block;
+  width: clamp(7rem, 10vw, 9rem);
+  height: auto;
+}
+
+body.sparta-dashboard > .sparta-masthead h1 {
+  margin: .2rem 0 0;
+  color: var(--sparta-muted);
+  font-size: .875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.sparta-dashboard .sparta-nav button {
+  min-height: 2.5rem;
+  font-weight: 650;
+}
+
+.sparta-dashboard .workspace {
+  gap: .75rem;
+  padding: .75rem;
+}
+
+.sparta-dashboard .workspace > :is(.sidebar, .editor) {
+  border: 1px solid #fff;
+  border-radius: .875rem;
+}
+
+.sparta-dashboard .center .breadcrumb,
+.sparta-dashboard .center .subtitle {
+  color: var(--sparta-muted);
+  font-size: .8125rem;
+}
+
+.sparta-dashboard .center .routeheading h2 {
+  font-size: clamp(1.25rem, 1.8vw, 1.625rem);
+  letter-spacing: -.03em;
+}
+
+.sparta-dashboard .center :is(.metric, .voyage),
+.sparta-dashboard .editor .calc div {
+  border: 1px solid var(--sparta-edge);
+  background: var(--sparta-surface);
+}
+
+.sparta-dashboard .center .metric b {
+  color: var(--sparta-ink);
+}
+
+.sparta-dashboard .route:hover {
+  background: var(--sparta-surface);
+}
+
+.sparta-dashboard .mapwrap {
+  border-color: #a8bcde;
+  box-shadow: 0 8px 24px #163d7d15;
+}
+
+.sparta-dashboard > footer {
+  background: #fff;
+}
+
+.sparta-cargo {
+  --accent: var(--sparta-link);
+  --teal: #e9f0ff;
+}
+
+.sparta-cargo .masthead {
+  min-height: 4rem;
+  padding-block: .5rem;
+  flex-wrap: wrap;
+}
+
+.sparta-cargo .sparta-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .875rem;
+  text-decoration: none;
+}
+
+.sparta-cargo main {
+  padding-block: clamp(1.5rem, 4vw, 3rem) 1.5rem;
+}
+
+.sparta-cargo h1 {
+  margin-bottom: 1.25rem;
+}
+
+.sparta-cargo .cargo-card {
+  border-color: #253a83;
+}
+
+.sparta-cargo .cargo-card :is(p, div span) {
+  color: #ebf1ff;
+}
+
+.sparta-cargo :is(thead, .point-detail) {
+  background: var(--sparta-surface);
+}
+
+@media (max-width: 700px) {
+  .sparta-dashboard .workspace {
+    gap: .5rem;
+    padding: .5rem;
+  }
+
+  .sparta-dashboard .workspace > .center {
+    padding-inline: .25rem;
+  }
+}
+
+@keyframes sparta-arrive {
+  from { opacity: 0; translate: 0 .625rem; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+.sparta-dashboard > .sparta-masthead,
+.sparta-cargo > .sparta-masthead {
+  animation: sparta-arrive .4s backwards;
+}
+
+.sparta-cargo > .sparta-masthead {
+  background: var(--sparta-glass);
+  border-color: var(--sparta-glass-edge);
+  box-shadow: var(--sparta-glass-shadow);
+  -webkit-backdrop-filter: var(--sparta-glass-blur);
+  backdrop-filter: var(--sparta-glass-blur);
+}
+
+.sparta-dashboard .workspace > :is(.sidebar, .editor),
+.sparta-cargo .card {
+  background: var(--sparta-glass);
+  border-color: var(--sparta-glass-edge);
+  box-shadow: var(--sparta-glass-shadow);
+}
+
+.sparta-dashboard .workspace > :is(.sidebar, .editor) {
+  animation: sparta-arrive .48s .055s backwards;
+}
+
+.sparta-dashboard .workspace > .center,
+.sparta-cargo main {
+  animation: sparta-arrive .52s .09s backwards;
+}
+
+.sparta-dashboard .center :is(.metric, .voyage),
+.sparta-dashboard .editor .calc div {
+  background: var(--sparta-glass);
+  border-color: var(--sparta-glass-edge);
+  box-shadow: var(--sparta-glass-shadow);
+}
+
+.sparta-cargo .cargo-card {
+  background: var(--sparta-blue-glass);
+  box-shadow: var(--sparta-blue-shadow);
+}
+
+.sparta-nav a,
+.sparta-dashboard .sparta-nav button,
+.sparta-dashboard .side-actions button,
+.sparta-cargo .actions button,
+.sparta-cargo .segmented button {
+  transition: background-color .18s, box-shadow .18s, transform .18s;
+}
+
+.sparta-nav a:hover,
+.sparta-dashboard .sparta-nav button:hover,
+.sparta-dashboard .side-actions button:hover:not(:disabled),
+.sparta-cargo .actions button:hover,
+.sparta-cargo .segmented button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px #294a851b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .sparta-dashboard > .sparta-masthead,
+  .sparta-cargo > .sparta-masthead,
+  .sparta-dashboard .workspace > :is(.sidebar, .editor, .center),
+  .sparta-cargo main { animation: none; }
+
+  .sparta-nav a,
+  .sparta-dashboard .sparta-nav button,
+  .sparta-dashboard .side-actions button,
+  .sparta-cargo .actions button,
+  .sparta-cargo .segmented button { transition: none; transform: none !important; }
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(.6rem, 2vw, 1.5rem);
+  flex-shrink: 0;
+}
+
+.header-brand img.header-pml { width: clamp(4rem, 11vw, 7rem); height: auto; }
+.header-brand img.header-beyond { width: clamp(4.5rem, 12vw, 9rem); height: auto; }
+img.header-sparta { width: clamp(5rem, 14vw, 9rem); height: auto; margin-inline-start: auto; }
+.sparta-masthead .header-sparta { order: 2; }
+.sparta-masthead .sparta-nav { order: 1; }
+
+@media (max-width: 700px) {
+  .sparta-masthead .header-sparta { order: 1; }
+  .sparta-masthead .sparta-nav { order: 2; flex-basis: 100%; }
+}
+
+@media (max-width: 40rem) {
+  .sparta-masthead .sparta-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .375rem .625rem;
+  }
+
+  .sparta-masthead .sparta-nav :is(a, button) { min-height: 2.75rem; }
+  .sparta-dashboard .workspace .mapwrap { min-height: max(23rem, 55svh); }
+  .sparta-dashboard .workspace input,
+  .sparta-cargo main :is(input, select) { font-size: 1rem; }
+}
+
+/* Glass controls in the masthead, route workspace and cargo calculator. */
+.sparta-masthead .sparta-nav :is(a, button),
+.sparta-dashboard .workspace > :is(.sidebar, .editor) button,
+.sparta-dashboard .center :is(.route-actions, .voyage) button,
+.sparta-dashboard .center #pandu-history-open,
+.sparta-cargo main button {
+  border: 1px solid var(--sparta-button-edge);
+  border-radius: .8rem;
+  background: var(--sparta-button);
+  box-shadow: var(--sparta-button-shadow);
+  color: var(--sparta-ink);
+  font-weight: 650;
+}
+
+.sparta-masthead .sparta-nav :is(a, button):hover,
+.sparta-dashboard .workspace > :is(.sidebar, .editor) button:hover:not(:disabled),
+.sparta-dashboard .center :is(.route-actions, .voyage) button:hover:not(:disabled),
+.sparta-dashboard .center #pandu-history-open:hover,
+.sparta-cargo main button:hover:not(:disabled) {
+  border-color: #5274ba;
+}
+
+.sparta-dashboard .workspace > :is(.sidebar, .editor) button.primary,
+.sparta-dashboard .sidebar .filters button.active,
+.sparta-dashboard .center :is(.route-actions, .voyage) button.primary,
+.sparta-cargo main :is(#save, .segmented button[aria-pressed="true"]) {
+  border-color: #3049a6;
+  background: var(--sparta-blue-glass);
+  box-shadow: var(--sparta-blue-shadow);
+  color: #fff;
+}
+
+.sparta-masthead .sparta-nav :is(a, button):focus-visible,
+.sparta-dashboard .workspace > :is(.sidebar, .editor) :is(button, input):focus-visible,
+.sparta-dashboard .center :is(.route-actions, .voyage) :is(button, input):focus-visible,
+.sparta-cargo main :is(button, input, select, summary):focus-visible {
+  outline: 2px solid #294bc1;
+  outline-offset: 2px;
+}
+
+.sparta-dashboard .workspace > :is(.sidebar, .editor),
+.sparta-cargo .card {
+  border-radius: 1.15rem;
+}
+
+.sparta-dashboard > .sparta-masthead h1,
+.sparta-dashboard :is(.sidebar .sectiontitle, .editor .editstatus h3) {
+  color: var(--sparta-ink);
+  font-size: 1.05rem;
+  font-weight: 740;
+  letter-spacing: -.025em;
+}
+
+.sparta-dashboard .sidebar .route {
+  margin-bottom: 5px;
+  border: 1px solid #c1d2ec;
+  border-radius: .75rem;
+  background: linear-gradient(145deg, #fffffff0, #edf4ffb8);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.sparta-dashboard .sidebar .route:hover {
+  border-color: #89a5d4;
+  background: #f9fcff;
+}
+
+.sparta-dashboard .sidebar .route.selected {
+  border-color: #869fe4;
+  background: linear-gradient(145deg, #f5f8ff, #dce6ff);
+  box-shadow: inset .22rem 0 #334cc1, inset 0 1px 0 #fff;
+}
+
+.sparta-dashboard .sidebar .route strong {
+  font-size: .95rem;
+  font-weight: 710;
+}
+
+.sparta-dashboard .sidebar .route small,
+.sparta-dashboard .center :is(.metric span, .voyage label) {
+  color: var(--sparta-muted);
+  font-size: .84rem;
+}
+
+.sparta-dashboard .center :is(.metric, .voyage) {
+  border-radius: .9rem;
+}
+
+.sparta-dashboard .center :is(.metric span, .voyage label) {
+  font-weight: 650;
+  letter-spacing: .015em;
+}
+
+.sparta-dashboard .center :is(.metric b, .arrival b),
+.sparta-dashboard .editor .calc b {
+  color: var(--sparta-ink);
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+}
+
+.sparta-dashboard .center .metric b {
+  font-size: clamp(1.15rem, 1.7vw, 1.65rem);
+}
+
+.sparta-dashboard .center .arrival b {
+  font-size: 1.15rem;
+}
+
+.sparta-dashboard .workspace > :is(.sidebar, .editor) input,
+.sparta-dashboard .center .voyage input,
+.sparta-cargo main :is(select, input:not([aria-invalid="true"])) {
+  border-color: #a9bfde;
+  border-radius: .65rem;
+  background: #fbfdff;
+  box-shadow: inset 0 1px 3px #395d9915;
+}
+
+.sparta-cargo h1 {
+  color: var(--sparta-ink);
+  font-weight: 780;
+}
+
+.sparta-cargo .card h2 {
+  font-weight: 730;
+}
+
+.sparta-cargo .cargo-card output {
+  font-size: clamp(2.35rem, 6vw, 3.65rem);
+  text-shadow: 0 2px 8px #15226165;
+}
+
+.sparta-cargo .metrics > div {
+  min-width: 0;
+  padding: .65rem .75rem;
+  border: 1px solid #c6d7ee;
+  border-radius: .8rem;
+  background: var(--sparta-glass);
+  box-shadow: inset 0 1px 0 #fff;
+  overflow-wrap: anywhere;
+}
+
+.sparta-cargo .metrics dd {
+  font-size: 1.125rem;
+}
+
+@media (max-width: 700px) {
+  .sparta-dashboard .sidebar :is(.side-actions, .filters) button,
+  .sparta-dashboard .center :is(.route-actions, .voyage) button,
+  .sparta-cargo main button {
+    min-height: 2.75rem;
+  }
+}
+
+/* Blur the backing surface once for each panel, including any controls it contains. */
+.sparta-dashboard .workspace > :is(.sidebar, .editor),
+.sparta-dashboard .center :is(.metric, .voyage, .notice),
+.sparta-cargo .card {
+  -webkit-backdrop-filter: var(--sparta-glass-blur);
+  backdrop-filter: var(--sparta-glass-blur);
+}
+
+.sparta-dashboard dialog[open] {
+  background: var(--sparta-glass-highlight), var(--sparta-dialog-tint);
+  border: 1px solid var(--sparta-glass-edge);
+  border-radius: 1.1rem;
+  box-shadow: var(--sparta-glass-shadow), 0 16px 48px #14243a33;
+  max-inline-size: calc(100% - 24px);
+  color: var(--sparta-ink);
+  -webkit-backdrop-filter: var(--sparta-dialog-blur);
+  backdrop-filter: var(--sparta-dialog-blur);
+}
+
+.sparta-dashboard dialog[open]::backdrop {
+  background: #17263a36;
+  -webkit-backdrop-filter: var(--sparta-control-blur);
+  backdrop-filter: var(--sparta-control-blur);
+}
+
+.sparta-dashboard dialog[open] :is(.dialog-head, .pandu-playback-header),
+.sparta-dashboard dialog[open] > header {
+  background: transparent;
+}
+
+.sparta-dashboard dialog[open] :is(
+  .weather-eta-output, .weather-force-detail, .voyage-position-card,
+  .simulation-summary, .pandu-playback-summary, .pandu-playback-metrics > div
+),
+.sparta-cargo :is(.point-detail, thead) {
+  background: var(--sparta-glass);
+  border-color: var(--sparta-button-edge);
+}
+
+.sparta-dashboard .workspace :is(button, summary):not(.mapwrap *, :is(.route, .primary, .active)),
+.sparta-dashboard dialog[open] :is(button, summary):not(.mapwrap *, :is(.primary, .active)),
+.sparta-cargo :is(.sparta-nav a, main summary) {
+  background: var(--sparta-button);
+  border: 1px solid var(--sparta-button-edge);
+  border-radius: .7rem;
+  box-shadow: var(--sparta-button-shadow);
+  color: var(--sparta-ink);
+}
+
+.sparta-dashboard .workspace button:not(.mapwrap *):is(.primary, .active, [aria-pressed="true"]),
+.sparta-dashboard dialog[open] button:is(.primary, .active, [aria-pressed="true"]) {
+  background: var(--sparta-blue-glass);
+  border-color: #3049a6;
+  color: white;
+  box-shadow: var(--sparta-blue-shadow);
+}
+
+.sparta-dashboard .sidebar .route {
+  background: var(--sparta-button);
+}
+
+.sparta-dashboard .sidebar .route.selected {
+  background: #eff4ff;
+}
+
+.sparta-dashboard .center .notice {
+  background: linear-gradient(145deg, #fff9efd9, #ffefcdbd);
+  box-shadow: inset 0 1px 0 #fff9;
+}
+
+.sparta-cargo main summary {
+  padding: .4rem .65rem;
+}
+
+.sparta-dashboard .center .route-actions button,
+.sparta-dashboard > #toast,
+.sparta-cargo .sparta-nav a,
+.sparta-masthead .sparta-nav :is(a, button) {
+  -webkit-backdrop-filter: var(--sparta-control-blur);
+  backdrop-filter: var(--sparta-control-blur);
+}
+
+.sparta-dashboard > #toast {
+  background: var(--sparta-blue-glass);
+  border: 1px solid #d9e5ff80;
+  box-shadow: var(--sparta-blue-shadow);
+}
+
+.sparta-dashboard .workspace :is(input:not([type="checkbox"], [type="radio"]), select):not(.mapwrap *, [aria-invalid="true"]),
+.sparta-dashboard dialog[open] :is(input:not([type="checkbox"], [type="radio"]), select, textarea):not(.mapwrap *, [aria-invalid="true"]),
+.sparta-cargo main :is(input, select):not([aria-invalid="true"]) {
+  background: var(--sparta-field, #f9fcffab);
+  border-color: var(--sparta-button-edge);
+}
+
+.sparta-dashboard .workspace :is(button, summary):not(.mapwrap *, :disabled):hover,
+.sparta-dashboard dialog[open] :is(button, summary):not(:disabled):hover,
+.sparta-cargo :is(.sparta-nav a, main button, main summary):not(:disabled):hover {
+  border-color: #6483bc;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  :root {
+    --sparta-glass-blur: blur(5px);
+    --sparta-control-blur: blur(3px);
+  }
+
+  .sparta-dashboard {
+    --sparta-dialog-blur: blur(8px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --sparta-glass-tint: #edf5ff;
+    --sparta-button: linear-gradient(165deg, #fff, #e8f0ff);
+    --sparta-blue-glass: linear-gradient(155deg, #354fac, #253689 62%, #1d286b);
+    --sparta-glass-blur: none;
+    --sparta-control-blur: none;
+  }
+
+  .sparta-dashboard {
+    --sparta-glass-tint: #f4f6f8;
+    --sparta-dialog-tint: #f7f9fb;
+    --sparta-dialog-blur: none;
+    --sparta-field: #fff;
+  }
+}
+
+/* Compact Bank Rute list, including the shared-bank controls. */
+.sparta-dashboard .workspace > .sidebar :is(button, input, .sectiontitle, .count) {
+  font-weight: 400;
+}
+.sparta-dashboard .workspace > .sidebar .sectiontitle { font-size: .9rem; }
+.sparta-dashboard .workspace > .sidebar button { font-size: .78rem; }
+.sparta-dashboard .sidebar #routes .route {
+  min-height: 44px;
+  padding: .4rem .6rem;
+  margin-bottom: .2rem;
+}
+.sparta-dashboard .sidebar #routes .route strong {
+  font-size: .8125rem;
+  line-height: 1.3;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.sparta-dashboard .sidebar #routes .code,
+.sparta-dashboard .sidebar #routes small {
+  font-size: .6875rem;
+  line-height: 1.25;
+  font-weight: 400;
+}
+.sparta-dashboard .sidebar #routes .code { margin: 0 0 .12rem; }
+.sparta-dashboard .sidebar #routes small {
+  flex-wrap: wrap;
+  gap: .1rem .5rem;
+  margin: .18rem 0 0;
+}
+
+.sparta-dashboard #route-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin-top: .4rem;
+}
+.sparta-dashboard #route-filter-toggle[aria-expanded="true"] {
+  border-color: #5274ba;
+}
+.sparta-dashboard #route-filters:not([hidden]) {
+  display: grid;
+  gap: .4rem;
+  margin-top: .5rem;
+}
+.sparta-dashboard #route-filters label {
+  display: grid;
+  gap: .2rem;
+  font-size: .75rem;
+}
+.sparta-dashboard #route-filters input { padding: .4rem .55rem; }
+.sparta-dashboard #route-filter-reset { justify-self: start; }
+
+/* Keep wrapped waypoint names aligned in the name column of the button. */
+.sparta-dashboard #wplist .coordinate-table {
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sparta-dashboard #wplist :is(th, td) {
+  padding: .5rem .4rem;
+  line-height: 1.4;
+}
+
+.sparta-dashboard #wplist th {
+  font-size: inherit;
+  font-weight: 650;
+}
+
+.sparta-dashboard #wplist [data-wp] {
+  display: grid;
+  grid-template-columns: minmax(2ch, max-content) minmax(0, 1fr);
+  align-items: start;
+  gap: .4rem;
+  border: 0;
+  border-radius: .25rem;
+  box-shadow: none;
+  font: inherit;
+  text-align: left;
+}
+
+.sparta-dashboard #wplist [data-wp] > span {
+  padding: 0;
+  background: transparent;
+  font: inherit;
+}
+
+.sparta-dashboard #wplist .waypoint-number {
+  color: var(--sparta-muted);
+}
+
+.sparta-dashboard #wplist .waypoint-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sparta-dashboard #wplist [data-wp]:hover .waypoint-name {
+  text-decoration: underline;
+}
+
+.sparta-masthead .sparta-nav .sparta-home-link {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+}

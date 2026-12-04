@@ -1,0 +1,179 @@
+/* Glass surfaces for the Dashboard Monitoring map. */
+.sparta-dashboard .mapwrap {
+  --map-glass-tint: #f8fafcc9;
+  --map-glass: linear-gradient(145deg, #ffffffbf, #ffffff14 58%, #dce4ed35), var(--map-glass-tint);
+  --map-glass-edge: #fffffff0;
+  --map-glass-shadow: inset 0 1px 0 #fff, inset 0 -1px 2px #53657d1a,
+    0 0 0 1px #263e5b29, 0 4px 14px #19314c25;
+  --map-glass-active: linear-gradient(155deg, #405ac4ed, #233984ed);
+  --map-glass-active-edge: #203e99;
+  --map-glass-active-ink: #fff;
+  --map-glass-blur: blur(10px) saturate(110%);
+  --map-glass-control-blur: blur(4px);
+  --map-glass-radius: 12px;
+}
+
+.sparta-dashboard .mapwrap :is(
+  .maptag, .maplegend, .chart-cursor, .chart-details-button,
+  .nautical-options, .weather-panel, .weather-hover, .weather-flow-legend, .location-zones,
+  .leaflet-popup-content-wrapper, .leaflet-tooltip.fleet-mini-popup,
+  .map-tool-menu > summary, .map-tool-menu > .maptools
+),
+.sparta-dashboard .mapwrap > :is(#mapfull, #passage-route-toggle, #depthlegend, #measure-panel, #manual-panel),
+.sparta-dashboard .mapwrap .fleet-control :is(#fleet-toggle, #ais-toggle, #fleet-panel),
+.sparta-dashboard .mapwrap .fleet-control > #fleet-detail,
+.sparta-dashboard .mapwrap .leaflet-control-zoom {
+  background: var(--map-glass);
+  border: 1px solid var(--map-glass-edge);
+  border-radius: var(--map-glass-radius);
+  box-shadow: var(--map-glass-shadow);
+  color: var(--sparta-ink);
+}
+
+.sparta-dashboard .mapwrap :is(.maptag, .chart-details-button, .map-tool-menu > summary),
+.sparta-dashboard .mapwrap > :is(#mapfull, #passage-route-toggle) {
+  -webkit-backdrop-filter: var(--map-glass-control-blur);
+  backdrop-filter: var(--map-glass-control-blur);
+}
+
+/* Use one filter per open panel or popup, keeping frequently painted controls lightweight. */
+.sparta-dashboard .mapwrap :is(
+  .nautical-options[open], .weather-panel, .weather-hover, .location-zones, #depthlegend,
+  .leaflet-popup-content-wrapper, .fleet-mini-popup, .map-tool-menu > .maptools,
+  #fleet-panel, #measure-panel, #manual-panel, .fleet-control > #fleet-detail
+) {
+  -webkit-backdrop-filter: var(--map-glass-blur);
+  backdrop-filter: var(--map-glass-blur);
+}
+
+.sparta-dashboard .mapwrap :is(
+  .maptag select, .maptools button, .nautical-options > button,
+  .measure-actions button, .measure-heading button, .chart-popup button,
+  .weather-tabs button, .weather-panel select, .weather-motion
+),
+.sparta-dashboard .mapwrap #fleet-panel :is(select, input:not([type="checkbox"]), #fleet-minimize),
+.sparta-dashboard .mapwrap .fleet-mini-popup #fleet-detail .fleet-detail-actions > button {
+  background: #ffffffc9;
+  border-color: #aab9cb;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 #ffffffa0;
+  color: var(--sparta-ink);
+}
+
+.sparta-dashboard .mapwrap :is(
+  .maptools button:is(.primary, [aria-pressed="true"]), .weather-tabs button.active
+),
+.sparta-dashboard .mapwrap #passage-route-toggle[aria-checked="true"],
+.sparta-dashboard .mapwrap .maptools #measure-map[aria-pressed="true"],
+.sparta-dashboard .mapwrap .fleet-control #fleet-toggle[aria-expanded="true"],
+.sparta-dashboard .mapwrap .fleet-control #ais-toggle.is-on,
+.sparta-dashboard .mapwrap .fleet-control #fleet-refresh,
+.sparta-dashboard .mapwrap .map-tool-menu[open] > summary,
+.sparta-dashboard .mapwrap > #mapfull {
+  background: var(--map-glass-active);
+  border-color: var(--map-glass-active-edge);
+  color: var(--map-glass-active-ink);
+  box-shadow: inset 0 1px 0 #ffffff65, 0 3px 8px #1b35614a;
+}
+
+.sparta-dashboard .mapwrap #passage-route-toggle[aria-checked="true"],
+.sparta-dashboard .mapwrap .maptools #measure-map[aria-pressed="true"],
+.sparta-dashboard .mapwrap .fleet-control #ais-toggle.is-on {
+  --map-glass-active: linear-gradient(155deg, #e9fff9ed, #bce8dedb);
+  --map-glass-active-edge: #27816e;
+  --map-glass-active-ink: #075243;
+}
+
+.sparta-dashboard .mapwrap .maptag #mapstatus,
+.sparta-dashboard .mapwrap :is(.nautical-options p, .nautical-data-status, .chart-popup small, .ais-vessel-popup small) {
+  color: #3b526f;
+}
+
+.sparta-dashboard .mapwrap .map-tool-menu > summary {
+  width: max-content;
+  margin-left: auto;
+}
+
+/* Keep sticky headers readable while the content scrolls under them. */
+.sparta-dashboard .mapwrap .nautical-options[open] > summary,
+.sparta-dashboard .mapwrap .weather-panel > header,
+.sparta-dashboard .mapwrap #fleet-panel th {
+  background: #f7f9fbed;
+}
+
+.sparta-dashboard .mapwrap .leaflet-control-zoom a {
+  background: transparent;
+  border-radius: 0;
+  border-bottom-color: #5b7da44a;
+  color: var(--sparta-ink);
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+}
+
+.sparta-dashboard .mapwrap .leaflet-control-zoom a:first-child {
+  border-radius: 11px 11px 0 0;
+}
+
+.sparta-dashboard .mapwrap .leaflet-control-zoom a:last-child {
+  border-radius: 0 0 11px 11px;
+}
+
+.sparta-dashboard .mapwrap .leaflet-control-zoom a.leaflet-disabled {
+  color: #5c718c;
+  opacity: .65;
+}
+
+.sparta-dashboard .mapwrap .leaflet-popup-tip {
+  background: #f4f7fbea;
+  box-shadow: 0 2px 5px #19314c30;
+}
+
+.sparta-dashboard .mapwrap .fleet-mini-popup.leaflet-tooltip-bottom::before {
+  border-bottom-color: #f4f7fbea;
+}
+
+.sparta-dashboard .mapwrap .leaflet-container a.leaflet-popup-close-button {
+  color: var(--sparta-ink);
+  border-radius: 50%;
+  margin: 3px;
+  background: #ffffffd1;
+}
+
+.sparta-dashboard .mapwrap .weather-flow-legend {
+  filter: none;
+}
+
+.sparta-dashboard .mapwrap .weather-flow-caption {
+  background: transparent;
+  color: var(--sparta-ink);
+}
+
+@media (hover: hover) {
+  .sparta-dashboard .mapwrap :is(.chart-details-button, .map-tool-menu > summary):hover,
+  .sparta-dashboard .mapwrap .leaflet-control-zoom a:hover:not(.leaflet-disabled),
+  .sparta-dashboard .mapwrap .leaflet-container a.leaflet-popup-close-button:hover {
+    background-color: #ffffffe8;
+  }
+}
+
+.sparta-dashboard .mapwrap :is(button, summary, select, input, a):focus-visible {
+  outline: 2px solid #2451be;
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  .sparta-dashboard .mapwrap {
+    --map-glass-blur: blur(5px);
+    --map-glass-control-blur: blur(3px);
+    --map-glass-tint: #f8fafcda;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .sparta-dashboard .mapwrap {
+    --map-glass-blur: none;
+    --map-glass-control-blur: none;
+    --map-glass-tint: #f8fafc;
+  }
+}
